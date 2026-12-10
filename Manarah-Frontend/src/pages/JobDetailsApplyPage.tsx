@@ -5,18 +5,20 @@ import { ApplyConfirmationModal } from '../components/ApplyConfirmationModal'
 import { StatusBadge } from '../components/StatusBadge'
 import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
+import { MatchReasonDetails } from '../components/MatchReasonDetails'
 import { useProfile } from '../context/ProfileContext'
 import { api } from '../services/api'
-import type { Job, JobApplication } from '../types'
+import type { Job, JobApplication, MatchDetailsBreakdown } from '../types'
 
 export const JobDetailsApplyPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const jobId = Number(id)
   const navigate = useNavigate()
-  const { isAuthenticated } = useProfile()
+  const { isAuthenticated, role } = useProfile()
 
   const [job, setJob] = useState<Job | null>(null)
   const [myApplications, setMyApplications] = useState<JobApplication[]>([])
+  const [liveMatch, setLiveMatch] = useState<{ final_score: number; match_breakdown?: MatchDetailsBreakdown } | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -41,13 +43,22 @@ export const JobDetailsApplyPage: React.FC = () => {
       ])
       setJob(jobData)
       setMyApplications(apps)
+      if (isAuthenticated && (role === 'GRADUATE' || role === null)) {
+        const calc = await api.getJobMatchCalculation(jobId).catch(() => null)
+        if (calc && typeof calc.final_score === 'number') {
+          setLiveMatch({
+            final_score: calc.final_score as number,
+            match_breakdown: calc.match_breakdown as MatchDetailsBreakdown | undefined,
+          })
+        }
+      }
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
       setError(msg || 'فشل تحميل تفاصيل الوظيفة')
     } finally {
       setIsLoading(false)
     }
-  }, [jobId])
+  }, [jobId, isAuthenticated, role])
 
   useEffect(() => {
     loadData()
@@ -103,8 +114,9 @@ export const JobDetailsApplyPage: React.FC = () => {
     )
   }
 
-  const matchPct = job.match_score !== undefined && job.match_score !== null
-    ? Math.round(job.match_score * 100)
+  const effectiveMatchScore = liveMatch?.final_score ?? job.match_score
+  const matchPct = effectiveMatchScore !== undefined && effectiveMatchScore !== null
+    ? Math.round(effectiveMatchScore * 100)
     : null
 
   return (
@@ -279,6 +291,12 @@ export const JobDetailsApplyPage: React.FC = () => {
               <p className="text-[11px] text-[#64748B] dark:text-slate-400 text-center">
                 يتم احتساب درجة التوافق آلياً وفق الأوزان الخمسة المحددة أعلاه ومقارنتها ببيانات ملفك المهني.
               </p>
+
+              {liveMatch?.match_breakdown && (
+                <div className="pt-2">
+                  <MatchReasonDetails matchBreakdown={liveMatch.match_breakdown} />
+                </div>
+              )}
             </div>
           </div>
 
@@ -337,15 +355,22 @@ export const JobDetailsApplyPage: React.FC = () => {
               <h4 className="font-bold text-[#0F172A] dark:text-white mb-2">معلومات إضافية</h4>
               <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
                 <span className="text-[#64748B] dark:text-slate-400">التخصص المطلوب:</span>
-                <span className="font-bold text-[#0F172A] dark:text-slate-200">{job.required_major}</span>
+                <span className="font-bold text-[#0F172A] dark:text-slate-200">
+                  {job.required_major}
+                  {job.allow_related_majors !== false ? ' (يقبل الحاسوب المتقارب)' : ' (تطابق صارم)'}
+                </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
                 <span className="text-[#64748B] dark:text-slate-400">المؤهل الأدنى:</span>
                 <span className="font-bold text-[#0F172A] dark:text-slate-200">{job.required_qualification || 'بكالوريوس'}</span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
-                <span className="text-[#64748B] dark:text-slate-400">الخبرة المطلوبة:</span>
-                <span className="font-bold text-[#0F172A] dark:text-slate-200">{job.required_exp ? `${job.required_exp} سنوات` : 'حديث التخرج'}</span>
+                <span className="text-[#64748B] dark:text-slate-400">الخبرة والتدريب المطلوبة:</span>
+                <span className="font-bold text-[#0F172A] dark:text-slate-200">
+                  {(job.required_exp_months ?? (job.required_exp || 0) * 12) > 0
+                    ? `${job.required_exp_months ?? job.required_exp * 12} شهراً`
+                    : 'حديث التخرج (0 أشهر)'}
+                </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
                 <span className="text-[#64748B] dark:text-slate-400">المشاريع الموثقة المطلوبة:</span>

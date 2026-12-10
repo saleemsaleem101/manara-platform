@@ -36,6 +36,20 @@ export interface AuthUser {
   created_at?: string
 }
 
+export interface ExperienceItem {
+  id?: number
+  job_title: string
+  company_name: string
+  experience_type: 'WORK' | 'INTERNSHIP'
+  experience_type_display?: string
+  start_date?: string | null
+  end_date?: string | null
+  duration_months?: number | null
+  months_count?: number
+  is_verified?: boolean
+  description?: string
+}
+
 export interface GraduateProfile {
   name: string
   email: string
@@ -43,9 +57,13 @@ export interface GraduateProfile {
   city: string
   university: string
   major: string
+  qualification_level?: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
   graduationYear: number
   gpa: string
   experienceYears: string
+  workExperienceMonths?: number
+  internshipMonths?: number
+  totalExperienceMonths?: number
   bio: string
   isVerified: boolean
 }
@@ -62,9 +80,14 @@ export interface BackendProfile {
   city?: string
   university?: string
   specialization?: string
+  qualification_level?: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
   graduation_year?: number
   gpa?: string
   years_of_experience?: string
+  work_experience_months?: number
+  internship_months?: number
+  total_experience_months?: number
+  experiences?: ExperienceItem[]
   bio?: string
   email_verified?: boolean
   video_cv_url?: string
@@ -163,6 +186,74 @@ export interface JobSkillRequirement {
   weight: number
 }
 
+export interface MatchSkillDetail {
+  skill_id: number
+  name: string
+  required_level?: string
+  graduate_level?: string
+  is_required?: boolean
+  level_factor?: number
+  status?: 'MET' | 'PARTIAL_LEVEL'
+}
+
+export interface MatchDetailsBreakdown {
+  skills?: {
+    score: number
+    weight?: number
+    required_count: number
+    matched: MatchSkillDetail[]
+    missing_required: MatchSkillDetail[]
+    missing_optional: MatchSkillDetail[]
+    extra?: MatchSkillDetail[]
+    extra_count: number
+    mandatory_total?: number
+    mandatory_matched?: number
+    capped_applied?: boolean
+    status?: string
+  }
+  projects?: {
+    score: number
+    weight?: number
+    required_projects: number
+    verified_count: number
+    total_submitted_count: number
+    verified_projects: { id?: number; title: string; has_github: boolean; has_demo: boolean }[]
+    unverified_count: number
+    missing_count: number
+    status?: string
+  }
+  experience?: {
+    score: number
+    weight?: number
+    required_months: number
+    work_months: number
+    internship_months: number
+    total_months: number
+    missing_months: number
+    status?: string
+  }
+  specialization?: {
+    score: number
+    weight?: number
+    required_major: string
+    graduate_major: string
+    allow_related_majors: boolean
+    match_type: 'EXACT' | 'RELATED' | 'RELATED_DISABLED' | 'MISMATCH' | 'MISSING' | 'NOT_SPECIFIED'
+    status?: string
+  }
+  qualification?: {
+    score: number
+    weight?: number
+    required_level: string
+    graduate_level: string
+    status?: 'MET' | 'NOT_MET'
+  }
+  video_impact?: number
+  final_score?: number
+  minimum_match_score?: number
+  is_eligible?: boolean
+}
+
 export interface MatchWeightsSummary {
   skills_weight?: number
   projects_weight?: number
@@ -170,6 +261,10 @@ export interface MatchWeightsSummary {
   experience_weight?: number
   qualification_weight?: number
   min_score?: number
+  required_projects?: number
+  required_exp_months?: number
+  allow_related_majors?: boolean
+  top_k_limit?: number | null
 }
 
 export interface ScoreBreakdown {
@@ -179,6 +274,7 @@ export interface ScoreBreakdown {
   experience_score: number
   qualification_score: number
   final_score: number
+  match_breakdown?: MatchDetailsBreakdown
 }
 
 export interface Job {
@@ -191,9 +287,12 @@ export interface Job {
   location: string
   job_type: 'FULL_TIME' | 'PART_TIME' | 'REMOTE' | 'HYBRID'
   required_major: string
+  allow_related_majors?: boolean
   required_qualification: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
   required_exp: number
+  required_exp_months?: number
   required_projects?: number
+  top_k_limit?: number | null
   status: 'OPEN' | 'CLOSED' | 'DRAFT'
   deadline?: string
   skills_weight?: number
@@ -231,6 +330,9 @@ export interface JobApplication {
   applicant_university: string
   applicant_qualification: string
   applicant_experience: string
+  applicant_work_months?: number
+  applicant_internship_months?: number
+  applicant_total_months?: number
   applicant_city?: string
   applicant_gpa?: string
   applicant_graduation_year?: string
@@ -246,6 +348,7 @@ export interface JobApplication {
   match_score?: number
   matching_score?: number
   score_breakdown?: ScoreBreakdown
+  match_breakdown?: MatchDetailsBreakdown
   weights?: MatchWeightsSummary
   status_history?: ApplicationStatusHistoryItem[]
   applied_at: string
@@ -257,9 +360,12 @@ export interface CreateJobPayload {
   description: string
   requirements?: string
   required_major: string
+  allow_related_majors?: boolean
   required_qualification?: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
   required_exp: number
+  required_exp_months?: number
   required_projects?: number
+  top_k_limit?: number | null
   location?: string
   job_type?: 'FULL_TIME' | 'PART_TIME' | 'REMOTE' | 'HYBRID'
   skills_weight: number
@@ -353,6 +459,9 @@ export interface CandidateProfile {
   graduation_year: number
   gpa: string
   experience_years: string
+  work_experience_months?: number
+  internship_months?: number
+  total_experience_months?: number
   bio: string
   skills: {
     id: number
@@ -361,11 +470,13 @@ export interface CandidateProfile {
     proficiency_level?: string
   }[]
   projects: ProjectItem[]
+  experiences?: ExperienceItem[]
   video_cv_url?: string | null
   video_duration_seconds?: number
   video_visibility?: 'PUBLIC' | 'COMPANIES_ONLY' | 'PRIVATE'
   match_score?: number
   score_breakdown?: ScoreBreakdown
+  match_breakdown?: MatchDetailsBreakdown
   weights?: MatchWeightsSummary
   github_url?: string | null
   linkedin_url?: string | null
@@ -395,7 +506,10 @@ export interface AdminJobItem {
   company_name: string
   company_verified: boolean
   required_major: string
+  allow_related_majors?: boolean
   required_exp: number
+  required_exp_months?: number
+  top_k_limit?: number | null
   status: 'OPEN' | 'CLOSED' | 'HIDDEN'
   applicants_count: number
   minimum_match_score: number

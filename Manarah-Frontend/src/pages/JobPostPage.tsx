@@ -27,8 +27,10 @@ export const JobPostPage: React.FC = () => {
   // Form Fields
   const [title, setTitle] = useState('')
   const [requiredMajor, setRequiredMajor] = useState('')
-  const [requiredExp, setRequiredExp] = useState(0)
+  const [allowRelatedMajors, setAllowRelatedMajors] = useState(true)
+  const [requiredExpMonths, setRequiredExpMonths] = useState(0)
   const [requiredProjects, setRequiredProjects] = useState(0)
+  const [topKLimit, setTopKLimit] = useState<number | null>(10)
   const [requiredQualification, setRequiredQualification] = useState<'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'>('BACHELOR')
   const [location, setLocation] = useState('')
   const [jobType, setJobType] = useState<'FULL_TIME' | 'PART_TIME' | 'REMOTE' | 'HYBRID'>('FULL_TIME')
@@ -152,6 +154,7 @@ export const JobPostPage: React.FC = () => {
   // Unique IDs for form controls
   const titleInputId = useId()
   const majorSelectId = useId()
+  const allowRelatedId = useId()
   const expSelectId = useId()
   const projectsSelectId = useId()
   const qualSelectId = useId()
@@ -166,6 +169,7 @@ export const JobPostPage: React.FC = () => {
   const expWeightSliderId = useId()
   const qualWeightSliderId = useId()
   const minScoreSliderId = useId()
+  const topKSelectId = useId()
 
   useEffect(() => {
     async function loadData() {
@@ -184,8 +188,10 @@ export const JobPostPage: React.FC = () => {
           const job = await api.getJobDetails(Number(id))
           setTitle(job.title)
           setRequiredMajor(job.required_major)
-          setRequiredExp(job.required_exp || 0)
+          setAllowRelatedMajors(job.allow_related_majors ?? true)
+          setRequiredExpMonths(job.required_exp_months ?? (job.required_exp || 0) * 12)
           setRequiredProjects(job.required_projects || 0)
+          setTopKLimit(job.top_k_limit === undefined ? 10 : job.top_k_limit)
           setRequiredQualification(job.required_qualification || 'BACHELOR')
           setLocation(job.location || '')
           setJobType(job.job_type || 'FULL_TIME')
@@ -266,8 +272,11 @@ export const JobPostPage: React.FC = () => {
         title,
         description,
         required_major: requiredMajor,
-        required_exp: Number(requiredExp) || 0,
+        allow_related_majors: allowRelatedMajors,
+        required_exp: Math.floor((Number(requiredExpMonths) || 0) / 12),
+        required_exp_months: Number(requiredExpMonths) || 0,
         required_projects: Number(requiredProjects) || 0,
+        top_k_limit: topKLimit,
         required_qualification: requiredQualification,
         location,
         job_type: jobType,
@@ -470,33 +479,73 @@ export const JobPostPage: React.FC = () => {
                       className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
                     >
                       <option value="">اختر التخصص الأكاديمي المطلوب</option>
-                      <option value="علوم الحاسب">علوم الحاسب</option>
+                      <option value="علوم الحاسوب">علوم الحاسوب</option>
                       <option value="هندسة البرمجيات">هندسة البرمجيات</option>
                       <option value="تقنية المعلومات">تقنية المعلومات</option>
                       <option value="نظم المعلومات الحاسوبية">نظم المعلومات الحاسوبية</option>
-                      <option value="علم البيانات">علم البيانات والتحليل الرقمي</option>
+                      <option value="علوم البيانات">علوم البيانات والتحليل الرقمي</option>
                       <option value="الأمن السيبراني">الأمن السيبراني</option>
-                      <option value="هندسة الحاسب">هندسة الحاسب</option>
+                      <option value="هندسة الحاسوب">هندسة الحاسوب والشبكات</option>
+                      {requiredMajor &&
+                        ![
+                          'علوم الحاسوب',
+                          'هندسة البرمجيات',
+                          'تقنية المعلومات',
+                          'نظم المعلومات الحاسوبية',
+                          'علوم البيانات',
+                          'الأمن السيبراني',
+                          'هندسة الحاسوب',
+                        ].includes(requiredMajor) && (
+                          <option value={requiredMajor}>{requiredMajor}</option>
+                        )}
                     </select>
+                    <label htmlFor={allowRelatedId} className="flex items-start gap-2 mt-2 text-[11px] font-bold text-[#0F172A] dark:text-slate-300 cursor-pointer">
+                      <input
+                        id={allowRelatedId}
+                        type="checkbox"
+                        checked={allowRelatedMajors}
+                        onChange={(e) => setAllowRelatedMajors(e.target.checked)}
+                        className="mt-0.5 rounded accent-[#0284C7] cursor-pointer"
+                      />
+                      <span>قبول التخصصات الحاسوبية المتقاربة (يمنح 0.5 من وزن المعيار)</span>
+                    </label>
                   </div>
 
                   <div>
                     <label htmlFor={expSelectId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
-                      سنوات الخبرة المطلوبة <span className="text-rose-500">*</span>
+                      الخبرة والتدريب المطلوبة بالأشهر <span className="text-rose-500">*</span>
                     </label>
-                    <select
+                    <input
                       id={expSelectId}
-                      value={requiredExp}
-                      onChange={(e) => setRequiredExp(Number(e.target.value))}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
-                    >
-                      <option value={0}>حديث تخرج (بدون خبرة سابقة)</option>
-                      <option value={1}>سنة واحدة</option>
-                      <option value={2}>سنتان</option>
-                      <option value={3}>3 سنوات</option>
-                      <option value={4}>4 سنوات</option>
-                      <option value={5}>5 سنوات فأكثر</option>
-                    </select>
+                      type="number"
+                      min={0}
+                      max={240}
+                      value={requiredExpMonths}
+                      onChange={(e) => setRequiredExpMonths(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white font-mono focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
+                    />
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {[
+                        { val: 0, label: '0 (حديث تخرج)' },
+                        { val: 6, label: '6 أشهر' },
+                        { val: 12, label: '12 شهراً' },
+                        { val: 24, label: '24 شهراً' },
+                        { val: 36, label: '36 شهراً' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.val}
+                          type="button"
+                          onClick={() => setRequiredExpMonths(preset.val)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition cursor-pointer ${
+                            requiredExpMonths === preset.val
+                              ? 'bg-[#0284C7] text-white border-[#0284C7]'
+                              : 'bg-[#FAF7F2] dark:bg-slate-800 text-[#64748B] dark:text-slate-300 border-[#E8DEC8] dark:border-slate-700 hover:border-[#0284C7]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -923,7 +972,7 @@ export const JobPostPage: React.FC = () => {
                 {/* Weight 3: Experience */}
                 <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
                   <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={expWeightSliderId} className="text-[#0F172A] dark:text-white">3. وزن سنوات الخبرة العملية</label>
+                    <label htmlFor={expWeightSliderId} className="text-[#0F172A] dark:text-white">3. وزن الخبرة والتدريب الميداني (بالأشهر)</label>
                     <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
                       <bdi dir="ltr">{(expWeight * 100).toFixed(0)}% ({expWeight.toFixed(2)})</bdi>
                     </span>
@@ -1016,7 +1065,34 @@ export const JobPostPage: React.FC = () => {
                     className="w-full accent-[#0284C7] dark:accent-[#38BDF8] cursor-pointer"
                   />
                   <p className="text-[11px] text-[#6C4F3D] dark:text-slate-400 mt-1">
-                    المرشحون الحاصلون على درجة أقل من هذا الحد لن يظهروا في قوائم الترشيح المباشرة.
+                    يحدد عتبة المرشحين المؤهلين في القائمة المختصرة Top-K (مع بقاء استعراض جميع الطلبات متاحاً دون رفض آلي).
+                  </p>
+                </div>
+
+                {/* Top-K Limit Selector (FR-17) */}
+                <div className="pt-2">
+                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+                    <label htmlFor={topKSelectId} className="text-[#0F172A] dark:text-white">نطاق عرض أبرز المرشحين (Top-K)</label>
+                    <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-800 px-2 py-0.5 rounded-md">
+                      {topKLimit === null ? 'عرض الكل' : `Top ${topKLimit}`}
+                    </span>
+                  </div>
+                  <select
+                    id={topKSelectId}
+                    value={topKLimit === null ? 'ALL' : String(topKLimit)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setTopKLimit(val === 'ALL' ? null : Number(val))
+                    }}
+                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] transition cursor-pointer"
+                  >
+                    <option value="5">أبرز 5 مرشحين (Top 5)</option>
+                    <option value="10">أبرز 10 مرشحين (Top 10 — الافتراضي)</option>
+                    <option value="15">أبرز 15 مرشحاً (Top 15)</option>
+                    <option value="ALL">عرض جميع المرشحين المستوفين (الكل)</option>
+                  </select>
+                  <p className="text-[11px] text-[#6C4F3D] dark:text-slate-400 mt-1">
+                    تُرتّب الخوارزمية الطلبات تنازلياً وتعرض هذا النطاق أولاً لدعم الاختيار الأولي (Shortlisting).
                   </p>
                 </div>
               </div>

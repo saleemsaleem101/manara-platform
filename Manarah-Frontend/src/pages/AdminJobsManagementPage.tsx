@@ -298,7 +298,9 @@ export const AdminJobsManagementPage: React.FC = () => {
 
                         {/* Experience */}
                         <td className="py-4 px-4 text-[#6C4F3D] dark:text-slate-300 font-mono font-bold">
-                          {job.required_exp === 0 ? 'حديث تخرج' : `${job.required_exp} سنوات`}
+                          {(job.required_exp_months ?? job.required_exp * 12) === 0
+                            ? 'حديث تخرج'
+                            : `${job.required_exp_months ?? job.required_exp * 12} شهراً`}
                         </td>
 
                         {/* Applicants Count */}

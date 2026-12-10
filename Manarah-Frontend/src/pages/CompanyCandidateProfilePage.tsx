@@ -4,6 +4,7 @@ import { Navbar } from '../components/Navbar'
 import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
 import { StatusBadge } from '../components/StatusBadge'
+import { MatchReasonDetails } from '../components/MatchReasonDetails'
 import { api } from '../services/api'
 import type { CandidateProfile, ApplicationStatusHistoryItem, MatchWeightsSummary } from '../types'
 import { getEmbedVideoInfo, getVideoSourceUrl } from '../utils/video'
@@ -55,10 +56,15 @@ export const CompanyCandidateProfilePage: React.FC = () => {
               bio: matchResult.bio || 'خريج متميز متخصص في التقنيات الحديثة وتطوير الأنظمة البرمجية.',
               skills: matchResult.skills || [],
               projects: matchResult.projects || [],
+              experiences: matchResult.experiences || [],
+              work_experience_months: matchResult.work_experience_months ?? 0,
+              internship_months: matchResult.internship_months ?? 0,
+              total_experience_months: matchResult.total_experience_months ?? 0,
               video_cv_url: matchResult.video_cv_url || null,
               video_visibility: matchResult.video_visibility || 'COMPANIES_ONLY',
               match_score: matchResult.matching_score || matchResult.match_score || 0,
               score_breakdown: matchResult.score_breakdown,
+              match_breakdown: matchResult.match_breakdown || matchResult.score_breakdown?.match_breakdown,
               weights: loadedWeights,
               status: matchResult.status || 'UNDER_REVIEW',
               applied_at: matchResult.applied_at || new Date().toISOString(),
@@ -207,7 +213,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-4 text-xs text-[#6C4F3D] dark:text-slate-400 mt-2 font-mono">
                   <span>المدينة: {candidate.city || 'صنعاء'}</span>
                   <span>•</span>
-                  <span>سنوات الخبرة: {candidate.experience_years}</span>
+                  <span>الخبرة والتدريب: <bdi dir="ltr">{candidate.total_experience_months ?? 0}</bdi> شهر ({candidate.work_experience_months ?? 0} عمل + {candidate.internship_months ?? 0} تدريب ميداني)</span>
                   <span>•</span>
                   <span>المعدل الأكاديمي: <bdi dir="ltr">{candidate.gpa}</bdi></span>
                 </div>
@@ -277,31 +283,74 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                     </div>
 
                     <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700 text-center">
-                      <span className="text-xs font-bold text-[#6C4F3D] dark:text-slate-400 block mb-1">سنوات الخبرة</span>
+                      <span className="text-xs font-bold text-[#6C4F3D] dark:text-slate-400 block mb-1">الخبرة والتدريب</span>
                       <div className="text-2xl font-black text-[#0F172A] dark:text-white font-mono">
                         <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.experience_score, weMax)}/{weMax}</bdi>
                       </div>
-                      <span className="text-[10px] text-[#6C4F3D] dark:text-slate-400 font-medium mt-1 block">معيار الخبرة</span>
+                      <span className="text-[10px] text-[#6C4F3D] dark:text-slate-400 font-medium mt-1 block">بالأشهر (عمل + تدريب)</span>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-[#E0F2FE]/60 dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800 text-center">
-                      <span className="text-xs font-bold text-[#0284C7] dark:text-[#38BDF8] block mb-1">التخصص الأكاديمي</span>
+                      <span className="text-xs font-bold text-[#0284C7] dark:text-[#38BDF8] block mb-1">التخصص الهرمي</span>
                       <div className="text-2xl font-black text-[#0284C7] dark:text-[#38BDF8] font-mono">
                         <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.specialization_score, wmMax)}/{wmMax}</bdi>
                       </div>
-                      <span className="text-[10px] text-[#0284C7]/80 dark:text-[#38BDF8]/80 font-medium mt-1 block">مطابقة التخصص</span>
+                      <span className="text-[10px] text-[#0284C7]/80 dark:text-[#38BDF8]/80 font-medium mt-1 block">1.0 تام / 0.5 متقارب</span>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 text-center col-span-2 sm:col-span-1">
-                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block mb-1">المؤهل والدرجة</span>
+                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block mb-1">المؤهل العلمي</span>
                       <div className="text-2xl font-black text-emerald-700 dark:text-emerald-300 font-mono">
                         <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.qualification_score, wqMax)}/{wqMax}</bdi>
                       </div>
-                      <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium mt-1 block">الحد الأدنى للمؤهل</span>
+                      <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium mt-1 block">ثنائي (1 أو 0)</span>
                     </div>
                   </div>
                 )
               })()}
+
+              <div className="mt-5">
+                <MatchReasonDetails matchBreakdown={candidate.match_breakdown || candidate.score_breakdown?.match_breakdown} />
+              </div>
+            </div>
+
+            {/* 1.5 Experiences & Field Training Section */}
+            <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-6 sm:p-8 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h2 className="text-lg font-black text-[#0F172A] dark:text-white">الخبرات العملية وسجلات التدريب الميداني</h2>
+                <span className="text-xs font-bold px-3 py-1 rounded-xl bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700 text-[#0284C7] dark:text-sky-300">
+                  الإجمالي المحسوب: <bdi dir="ltr">{candidate.total_experience_months ?? 0}</bdi> شهر
+                </span>
+              </div>
+              {candidate.experiences && candidate.experiences.length > 0 ? (
+                <div className="space-y-3">
+                  {candidate.experiences.map((exp, idx) => (
+                    <div key={exp.id ?? idx} className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-black text-[#0F172A] dark:text-white">{exp.job_title}</h3>
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-black border ${
+                            exp.experience_type === 'INTERNSHIP'
+                              ? 'bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border-[#BAE6FD] dark:border-sky-800'
+                              : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                          }`}>
+                            {exp.experience_type === 'INTERNSHIP' ? 'تدريب ميداني' : 'خبرة عملية'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#6C4F3D] dark:text-slate-400 mt-0.5">{exp.company_name}</p>
+                        {exp.description && <p className="text-[11px] text-[#475569] dark:text-slate-300 mt-1">{exp.description}</p>}
+                      </div>
+                      <span className="text-xs font-mono font-black text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 px-3 py-1 rounded-xl border border-[#E8DEC8] dark:border-slate-700 shrink-0">
+                        <bdi dir="ltr">{exp.months_count ?? exp.duration_months ?? 0} شهر</bdi>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#6C4F3D] dark:text-slate-400">
+                  الخبرة النصية المسجلة: {candidate.experience_years || 'حديث تخرج (0)'} • لم تُضف سجلات تفصيلية إضافية.
+                </p>
+              )}
             </div>
 
             {/* 2. Skills Portfolio */}
@@ -381,7 +430,12 @@ export const CompanyCandidateProfilePage: React.FC = () => {
 
             {/* 4. Video CV */}
             <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-6 sm:p-8 shadow-sm">
-              <h2 className="text-lg font-black text-[#0F172A] dark:text-white mb-4">الفيديو التعريفي (Video CV)</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h2 className="text-lg font-black text-[#0F172A] dark:text-white">الفيديو التعريفي (Video CV)</h2>
+                <span className="text-[10px] px-2.5 py-1 rounded-full bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700 text-[#64748B] dark:text-slate-300 font-bold">
+                  وسيلة عرض وتواصل اختيارية (0% تأثير على الدرجة)
+                </span>
+              </div>
               {candidate.video_cv_url && candidate.video_visibility !== 'PRIVATE' ? (
                 <div>
                   {(() => {

@@ -1099,8 +1099,8 @@ export const SkillsPortfolioPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-[#E8DEC8]/60 dark:border-slate-800">
-                  <span className="font-bold text-[#0F172A] dark:text-white">حالة الاعتماد:</span>
-                  <span className="font-semibold text-[#0284C7] dark:text-sky-300">موثق ومطابق للشروط</span>
+                  <span className="font-bold text-[#0F172A] dark:text-white">حالة الاعتماد والأثر:</span>
+                  <span className="font-semibold text-[#0284C7] dark:text-sky-300">اختياري للعرض (0% أثر في الدرجة)</span>
                 </div>
               </div>
 

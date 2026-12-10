@@ -11,6 +11,7 @@ import type {
   Skill,
   GraduateSkill,
   ProjectItem,
+  ExperienceItem,
   VideoCVInfo,
   CompanyProfile,
   CompanyRegisterPayload,
@@ -287,6 +288,25 @@ export const api = {
     })
   },
 
+  // 9.5 الخبرات العملية وسجلات التدريب الميداني بالأشهر (FR-05, FR-15)
+  async getGraduateExperiences(): Promise<ExperienceItem[]> {
+    const data = await request<ExperienceItem[] | { results: ExperienceItem[] }>('/profiles/graduate/experiences/')
+    return Array.isArray(data) ? data : data.results || []
+  },
+
+  async createGraduateExperience(payload: Partial<ExperienceItem>): Promise<ExperienceItem> {
+    return request<ExperienceItem>('/profiles/graduate/experiences/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteGraduateExperience(id: number): Promise<void> {
+    await request(`/profiles/graduate/experiences/${id}/`, {
+      method: 'DELETE',
+    })
+  },
+
   // 10. الفيديو التعريفي المهني (Screen 07 / FR-08, FR-09)
   async getGraduateVideo(): Promise<VideoCVInfo> {
     return request<VideoCVInfo>('/profiles/graduate/video/')
@@ -508,9 +528,19 @@ export const api = {
     return request<Record<string, unknown>>(`/matching/job/${jobId}/`)
   },
 
-  // 24. ترتيب المرشحين المتقدمين للوظيفة وفق التوافق الذكي (FR-17)
-  async getJobRankedCandidates(jobId: number): Promise<JobApplication[]> {
-    const data = await request<JobApplication[] | { results: JobApplication[] }>(`/matching/job/${jobId}/candidates/`)
+  // 24. ترتيب المرشحين المتقدمين للوظيفة وفق التوافق الذكي ونطاق العرض Top-K (FR-17)
+  async getJobRankedCandidates(
+    jobId: number,
+    params?: { range?: string; top_k?: number | 'ALL' | null }
+  ): Promise<JobApplication[]> {
+    const query = new URLSearchParams()
+    if (params?.range) query.append('range', params.range)
+    if (params?.top_k !== undefined && params?.top_k !== null) {
+      query.append('top_k', String(params.top_k))
+    }
+    const qs = query.toString()
+    const endpoint = `/matching/job/${jobId}/candidates/${qs ? `?${qs}` : ''}`
+    const data = await request<JobApplication[] | { results: JobApplication[] }>(endpoint)
     return Array.isArray(data) ? data : data.results || []
   },
 

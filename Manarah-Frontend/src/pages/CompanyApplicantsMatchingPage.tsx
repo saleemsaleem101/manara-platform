@@ -26,7 +26,8 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
   // 2. UI / Filter States
   const [isLoading, setIsLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState<string>('الكل')
-  const [rangeFilter, setRangeFilter] = useState<'ALL' | 'RECOMMENDED' | 'BELOW'>('ALL')
+  const [rangeFilter, setRangeFilter] = useState<'TOP_K' | 'ALL' | 'BELOW'>('TOP_K')
+  const [topKFilter, setTopKFilter] = useState<number | null>(10)
   const [sortBy, setSortBy] = useState<'MATCH_SCORE' | 'NEWEST'>('MATCH_SCORE')
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<number | null>(null)
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
@@ -49,10 +50,10 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
         setJobs(myJobs)
 
         if (myJobs.length > 0) {
-          const currentId = routeJobId && myJobs.some((j) => j.id === Number(routeJobId))
-            ? Number(routeJobId)
-            : myJobs[0].id
-          setSelectedJobId(currentId)
+          const matchedJob = routeJobId ? myJobs.find((j) => j.id === Number(routeJobId)) : undefined
+          const targetJob = matchedJob || myJobs[0]
+          setSelectedJobId(targetJob.id)
+          setTopKFilter(targetJob.top_k_limit === undefined ? 10 : targetJob.top_k_limit)
         }
       } catch (err: unknown) {
         const msg = (err as { message?: string })?.message
@@ -128,19 +129,28 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
     }
   }
 
-  const recommendedCandidates = applications.filter((app) => {
-    const raw = app.matching_score ?? app.match_score ?? 0
-    const pct = raw <= 1.0 ? Math.round(raw * 100) : Math.round(raw)
-    return pct >= 60
-  })
+  const selectedJob = jobs.find((j) => j.id === selectedJobId)
+  const minThresholdPct = Math.round((selectedJob?.minimum_match_score ?? 0.6) * 100)
+
+  const eligibleCandidates = applications
+    .filter((app) => {
+      const raw = app.matching_score ?? app.match_score ?? 0
+      const pct = raw <= 1.0 ? Math.round(raw * 100) : Math.round(raw)
+      return pct >= minThresholdPct
+    })
+    .sort((a, b) => (b.matching_score ?? b.match_score ?? 0) - (a.matching_score ?? a.match_score ?? 0))
+
+  const topKCandidates =
+    topKFilter !== null && topKFilter > 0 ? eligibleCandidates.slice(0, topKFilter) : eligibleCandidates
 
   const belowRangeCandidates = applications.filter((app) => {
     const raw = app.matching_score ?? app.match_score ?? 0
     const pct = raw <= 1.0 ? Math.round(raw * 100) : Math.round(raw)
-    return pct < 60
+    return pct < minThresholdPct
   })
 
-  // Filter & Sort Applications
+  // Filter & Sort Applications (with Top-K & min_score support without automatic rejection per FR-17)
+  const topKIdSet = new Set(topKCandidates.map((a) => a.id))
   const filteredApplications = applications
     .filter((app) => {
       // 1. Status Filter
@@ -151,11 +161,11 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
           return false
         }
       }
-      // 2. Standard Score Range Filter (60% standard)
+      // 2. Top-K & Job Minimum Threshold Filter
       const raw = app.matching_score ?? app.match_score ?? 0
       const pct = raw <= 1.0 ? Math.round(raw * 100) : Math.round(raw)
-      if (rangeFilter === 'RECOMMENDED') return pct >= 60
-      if (rangeFilter === 'BELOW') return pct < 60
+      if (rangeFilter === 'TOP_K') return topKIdSet.has(app.id)
+      if (rangeFilter === 'BELOW') return pct < minThresholdPct
       return true
     })
     .sort((a, b) => {
@@ -169,8 +179,6 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
       }
       return 0
     })
-
-  const selectedJob = jobs.find((j) => j.id === selectedJobId)
 
   const getBreakdownScore = (score: number | undefined, max: number): string => {
     if (score === undefined || score === null) return '0'
@@ -243,7 +251,12 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
               <select
                 id="job-select-dropdown"
                 value={selectedJobId || ''}
-                onChange={(e) => setSelectedJobId(Number(e.target.value))}
+                onChange={(e) => {
+                  const nextId = Number(e.target.value)
+                  setSelectedJobId(nextId)
+                  const nextJob = jobs.find((j) => j.id === nextId)
+                  setTopKFilter(nextJob?.top_k_limit === undefined ? 10 : nextJob.top_k_limit)
+                }}
                 className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-sm font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] transition"
               >
                 {jobs.map((j) => (
@@ -290,58 +303,81 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Score Range Tabs (الرنغ القياسي المعتمد: 0% إلى 100% مع فرز تنازلي) */}
-        <div className="flex flex-wrap items-center gap-2 mb-6 border-b border-[#E8DEC8] dark:border-slate-800 pb-3">
-          <button
-            type="button"
-            onClick={() => setRangeFilter('ALL')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
-              rangeFilter === 'ALL'
-                ? 'bg-[#0284C7] text-white shadow-xs font-black'
-                : 'bg-white dark:bg-slate-800 text-[#475569] dark:text-slate-300 border border-[#E8DEC8] dark:border-slate-700 hover:border-[#0284C7]'
-            }`}
-          >
-            <span>جميع المتقدمين (مرتبون تنازلياً 100% - 0%)</span>
-            <span className={`text-[10px] px-2 py-0.2 rounded-full font-bold ${
-              rangeFilter === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-            }`}>
-              {applications.length}
-            </span>
-          </button>
+        {/* Top-K & Job Minimum Threshold Tabs (FR-17) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 border-b border-[#E8DEC8] dark:border-slate-800 pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRangeFilter('TOP_K')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                rangeFilter === 'TOP_K'
+                  ? 'bg-emerald-600 text-white shadow-xs font-black'
+                  : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/60 hover:border-emerald-500'
+              }`}
+            >
+              <span>⭐ القائمة المختصرة ({topKFilter === null ? 'الكل' : `Top ${topKFilter}`} فوق {minThresholdPct}%)</span>
+              <span className={`text-[10px] px-2 py-0.2 rounded-full font-black ${
+                rangeFilter === 'TOP_K' ? 'bg-white/20 text-white' : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+              }`}>
+                {topKCandidates.length}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setRangeFilter('RECOMMENDED')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
-              rangeFilter === 'RECOMMENDED'
-                ? 'bg-emerald-600 text-white shadow-xs font-black'
-                : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/60 hover:border-emerald-500'
-            }`}
-          >
-            <span>⭐ المرشحون الموصى بهم (رنغ 60% إلى 100%)</span>
-            <span className={`text-[10px] px-2 py-0.2 rounded-full font-black ${
-              rangeFilter === 'RECOMMENDED' ? 'bg-white/20 text-white' : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
-            }`}>
-              {recommendedCandidates.length}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setRangeFilter('ALL')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                rangeFilter === 'ALL'
+                  ? 'bg-[#0284C7] text-white shadow-xs font-black'
+                  : 'bg-white dark:bg-slate-800 text-[#475569] dark:text-slate-300 border border-[#E8DEC8] dark:border-slate-700 hover:border-[#0284C7]'
+              }`}
+            >
+              <span>جميع المتقدمين (بدون رفض آلي)</span>
+              <span className={`text-[10px] px-2 py-0.2 rounded-full font-bold ${
+                rangeFilter === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+              }`}>
+                {applications.length}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setRangeFilter('BELOW')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
-              rangeFilter === 'BELOW'
-                ? 'bg-slate-700 text-white shadow-xs font-black'
-                : 'bg-white dark:bg-slate-800 text-[#64748B] dark:text-slate-400 border border-[#E8DEC8] dark:border-slate-700 hover:border-slate-400'
-            }`}
-          >
-            <span>قائمة المتقدمين دون الحد الموصى به (أقل من 60%)</span>
-            <span className={`text-[10px] px-2 py-0.2 rounded-full font-bold ${
-              rangeFilter === 'BELOW' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-            }`}>
-              {belowRangeCandidates.length}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setRangeFilter('BELOW')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                rangeFilter === 'BELOW'
+                  ? 'bg-slate-700 text-white shadow-xs font-black'
+                  : 'bg-white dark:bg-slate-800 text-[#64748B] dark:text-slate-400 border border-[#E8DEC8] dark:border-slate-700 hover:border-slate-400'
+              }`}
+            >
+              <span>دون الحد الأدنى للوظيفة (&lt; {minThresholdPct}%)</span>
+              <span className={`text-[10px] px-2 py-0.2 rounded-full font-bold ${
+                rangeFilter === 'BELOW' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+              }`}>
+                {belowRangeCandidates.length}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label htmlFor="topk-quick-select" className="text-[11px] font-bold text-[#64748B] dark:text-slate-400">
+              نطاق Top-K:
+            </label>
+            <select
+              id="topk-quick-select"
+              value={topKFilter === null ? 'ALL' : String(topKFilter)}
+              onChange={(e) => {
+                const v = e.target.value
+                setTopKFilter(v === 'ALL' ? null : Number(v))
+                setRangeFilter('TOP_K')
+              }}
+              className="px-3 py-1.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-[#0F172A] dark:text-white cursor-pointer"
+            >
+              <option value="5">Top 5</option>
+              <option value="10">Top 10</option>
+              <option value="15">Top 15</option>
+              <option value="ALL">الكل (فوق {minThresholdPct}%)</option>
+            </select>
+          </div>
         </div>
 
         {/* Candidates List */}
@@ -351,23 +387,39 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
               <LoadingState message="جاري تحميل وترتيب المتقدمين وفق درجات التوافق..." />
             </div>
           ) : filteredApplications.length === 0 ? (
-            <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-12 text-center shadow-sm">
+            <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-12 text-center shadow-sm space-y-4">
               <EmptyState
-                title="لا يوجد متقدمون يطابقون المعايير المحددة"
-                description="لم يتم تسجيل طلبات تقديم مطابقة لشروط التصفية أو أن الشاغر لم يستقبل متقدمين بعد."
+                title={
+                  rangeFilter === 'TOP_K' && applications.length > 0
+                    ? `لا يوجد متقدمون حالياً ضمن نطاق Top-K فوق الحد الأدنى (${minThresholdPct}%)`
+                    : 'لا يوجد متقدمون يطابقون المعايير المحددة'
+                }
+                description={
+                  rangeFilter === 'TOP_K' && applications.length > 0
+                    ? `يوجد ${applications.length} طلب تقديم بحالتهم دون رفض آلي؛ يمكنك استعراض جميع المتقدمين الآن.`
+                    : 'لم يتم تسجيل طلبات تقديم مطابقة لشروط التصفية أو أن الشاغر لم يستقبل متقدمين بعد.'
+                }
               />
+              {rangeFilter === 'TOP_K' && applications.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setRangeFilter('ALL')}
+                  className="px-5 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-black transition cursor-pointer"
+                >
+                  عرض جميع المتقدمين ({applications.length})
+                </button>
+              )}
             </div>
           ) : (
             filteredApplications.map((app, index) => {
               const rawScore = app.matching_score ?? app.match_score ?? 0
               const scorePct = rawScore <= 1.0 ? Math.round(rawScore * 100) : Math.round(rawScore)
-              const minScore = ((selectedJob?.minimum_match_score || 0.6) * 100)
+              const minScore = minThresholdPct
               const isBelowMin = scorePct < minScore
 
-              // النطاق القياسي الموحد (Standard Score Range 0% - 100%)
-              const rangeInfo = scorePct >= 60
-                ? { label: 'مرشح موصى به (Highly Recommended)', badge: '⭐ موصى به (60% - 100%)', color: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 font-bold' }
-                : { label: 'دون النطاق الموصى به (Below Range)', badge: 'دون النطاق الموصى به (< 60%)', color: 'text-[#64748B] dark:text-slate-400 bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700' }
+              const rangeInfo = !isBelowMin
+                ? { label: `مستوفٍ للحد الأدنى (>= ${minScore}%)`, badge: `⭐ ضمن النطاق (>= ${minScore}%)`, color: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 font-bold' }
+                : { label: `دون الحد الأدنى المشترط (< ${minScore}%)`, badge: `دون الحد (< ${minScore}%)`, color: 'text-[#64748B] dark:text-slate-400 bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700' }
 
               const isZeroExp = !app.applicant_experience || app.applicant_experience === '0' || app.applicant_experience.includes('حديث') || app.applicant_experience.includes('بدون')
               const isAccepted = app.status === 'ACCEPTED'
@@ -395,8 +447,14 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                         <p className="text-xs text-[#64748B] dark:text-slate-400 font-medium">
                           {app.applicant_specialization} • {app.applicant_university}
                         </p>
-                        <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-slate-400 mt-2 font-mono">
-                          <span>الخبرة: {app.applicant_experience || 'حديث تخرج'}</span>
+                        <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-slate-400 mt-2 font-mono flex-wrap">
+                          <span>
+                            الخبرة والتدريب:{' '}
+                            <bdi dir="ltr">{app.applicant_total_months ?? 0}</bdi> شهر
+                            {(app.applicant_internship_months ?? 0) > 0
+                              ? ` (منها ${app.applicant_internship_months} تدريب ميداني)`
+                              : ''}
+                          </span>
                           <span>•</span>
                           <span>المعدل: <bdi dir="ltr">{app.applicant_gpa || '90%'}</bdi></span>
                         </div>
@@ -472,7 +530,7 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                               </span>
                             </div>
                             <div className="p-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
-                              <span className="text-[#64748B] dark:text-slate-400 text-[11px] block font-semibold">الخبرة:</span>
+                              <span className="text-[#64748B] dark:text-slate-400 text-[11px] block font-semibold">الخبرة والتدريب (أشهر):</span>
                               <span className="font-bold text-[#0F172A] dark:text-white font-mono">
                                 <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.experience_score, weMax)}/{weMax}</bdi>
                               </span>
@@ -502,9 +560,7 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <span
                             className={`text-2xl font-black font-mono ${
-                              scorePct >= 80
-                                ? 'text-[#0284C7] dark:text-sky-400'
-                                : scorePct >= 60
+                              !isBelowMin
                                 ? 'text-[#0284C7] dark:text-sky-400'
                                 : 'text-slate-600 dark:text-slate-400'
                             }`}
@@ -651,6 +707,7 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
             matchScore={matchModalApp.matching_score || matchModalApp.match_score || 0}
             status={matchModalApp.status}
             scoreBreakdown={matchModalApp.score_breakdown}
+            matchBreakdown={matchModalApp.match_breakdown || matchModalApp.score_breakdown?.match_breakdown}
             weights={{
               skills_weight: selectedJob?.skills_weight ?? 0.35,
               projects_weight: selectedJob?.projects_weight ?? 0.20,

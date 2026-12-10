@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { useProfile } from '../context/ProfileContext'
+import { api } from '../services/api'
+import type { ExperienceItem } from '../types'
 
 export const ProfileEditPage: React.FC = () => {
   const navigate = useNavigate()
@@ -21,11 +23,70 @@ export const ProfileEditPage: React.FC = () => {
     city: profile.city,
     university: profile.university,
     major: profile.major,
+    qualification_level: profile.qualification_level || 'BACHELOR',
     graduationYear: profile.graduationYear,
     gpa: profile.gpa || '',
-    experienceYears: profile.experienceYears || '',
+    experienceYears: profile.experienceYears || '0',
     bio: profile.bio || '',
   })
+
+  // Work Experiences & Field Training (INTERNSHIP) records in months
+  const [experiences, setExperiences] = useState<ExperienceItem[]>([])
+  const [expLoading, setExpLoading] = useState(false)
+  const [expAdding, setExpAdding] = useState(false)
+  const [newExpTitle, setNewExpTitle] = useState('')
+  const [newExpCompany, setNewExpCompany] = useState('')
+  const [newExpType, setNewExpType] = useState<'WORK' | 'INTERNSHIP'>('INTERNSHIP')
+  const [newExpMonths, setNewExpMonths] = useState<number>(3)
+  const [newExpDesc, setNewExpDesc] = useState('')
+
+  useEffect(() => {
+    api.getGraduateExperiences()
+      .then((list) => setExperiences(list))
+      .catch(() => {})
+  }, [])
+
+  const handleAddExperience = async () => {
+    if (!newExpTitle.trim() || !newExpCompany.trim() || newExpMonths < 1) {
+      setError('يرجى إدخال المسمى واسم الجهة وعدد الأشهر (1 شهر فأكثر) لإضافة الخبرة أو التدريب الميداني.')
+      return
+    }
+    try {
+      setExpAdding(true)
+      setError('')
+      const created = await api.createGraduateExperience({
+        job_title: newExpTitle.trim(),
+        company_name: newExpCompany.trim(),
+        experience_type: newExpType,
+        duration_months: Number(newExpMonths),
+        description: newExpDesc.trim(),
+      })
+      setExperiences((prev) => [created, ...prev])
+      setNewExpTitle('')
+      setNewExpCompany('')
+      setNewExpMonths(3)
+      setNewExpDesc('')
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message
+      setError(msg || 'فشل إضافة سجل الخبرة أو التدريب الميداني.')
+    } finally {
+      setExpAdding(false)
+    }
+  }
+
+  const handleDeleteExperience = async (expId?: number) => {
+    if (!expId) return
+    try {
+      setExpLoading(true)
+      await api.deleteGraduateExperience(expId)
+      setExperiences((prev) => prev.filter((item) => item.id !== expId))
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message
+      setError(msg || 'تعذر حذف السجل المحدد.')
+    } finally {
+      setExpLoading(false)
+    }
+  }
 
   const [savedSuccess, setSavedSuccess] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -209,18 +270,51 @@ export const ProfileEditPage: React.FC = () => {
                   <option value="">اختر التخصص الأكاديمي</option>
                   <option value="هندسة البرمجيات">هندسة البرمجيات</option>
                   <option value="علوم الحاسوب">علوم الحاسوب</option>
-                  <option value="تكنولوجيا المعلومات">تكنولوجيا المعلومات</option>
+                  <option value="تقنية المعلومات">تقنية المعلومات</option>
                   <option value="نظم المعلومات الحاسوبية">نظم المعلومات الحاسوبية</option>
                   <option value="الأمن السيبراني">الأمن السيبراني</option>
-                  <option value="هندسة الشبكات والاتصالات">هندسة الشبكات والاتصالات</option>
+                  <option value="هندسة الحاسوب">هندسة الحاسوب والشبكات</option>
                   <option value="علوم البيانات">علوم البيانات والتحليل الرقمي</option>
                   <option value="أخرى">تخصص آخر</option>
+                  {form.major &&
+                    ![
+                      'هندسة البرمجيات',
+                      'علوم الحاسوب',
+                      'تقنية المعلومات',
+                      'نظم المعلومات الحاسوبية',
+                      'الأمن السيبراني',
+                      'هندسة الحاسوب',
+                      'علوم البيانات',
+                      'أخرى',
+                    ].includes(form.major) && (
+                      <option value={form.major}>{form.major}</option>
+                    )}
                 </select>
               </div>
             </div>
 
-            {/* 3 Columns */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-1">
+            {/* Qualification Degree Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-1">
+              <div className="text-start">
+                <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1.5">المؤهل العلمي *</label>
+                <select
+                  required
+                  id="input-qualification"
+                  value={form.qualification_level}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      qualification_level: e.target.value as 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE',
+                    })
+                  }
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-[13px] font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] transition"
+                >
+                  <option value="DIPLOMA">دبلوم متوسط</option>
+                  <option value="BACHELOR">بكالوريوس</option>
+                  <option value="MASTER">ماجستير</option>
+                  <option value="DOCTORATE">دكتوراه</option>
+                </select>
+              </div>
               <div className="text-start">
                 <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1.5">سنة التخرج *</label>
                 <select
@@ -260,7 +354,7 @@ export const ProfileEditPage: React.FC = () => {
 
               <div className="text-start">
                 <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1.5">
-                  سنوات الخبرة المهنية (أرقام) *
+                  سنوات الخبرة السابقة (أو 0)
                 </label>
                 <input
                   type="number"
@@ -300,6 +394,111 @@ export const ProfileEditPage: React.FC = () => {
               className="w-full p-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-[13px] text-[#0F172A] dark:text-white leading-relaxed focus:outline-none focus:border-[#38BDF8] transition"
               placeholder="اكتب نبذة مختصرة عن مهاراتك وشغفك وأهدافك الوظيفية..."
             />
+          </div>
+
+          {/* ================= SECTION 4: WORK EXPERIENCE & FIELD TRAINING (MONTHS) ================= */}
+          <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl border border-[#E8DEC8] dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5 transition-all">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8DEC8]/60 dark:border-slate-800 pb-3.5">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                <h2 className="text-[15px] font-black text-[#0F172A] dark:text-white">
+                  4. سجلات الخبرة العملية والتدريب الميداني (بالأشهر — FR-05)
+                </h2>
+              </div>
+              <span className="text-[11px] font-bold text-[#0284C7] dark:text-sky-300 bg-[#E0F2FE]/60 dark:bg-sky-950/60 px-3 py-1 rounded-xl border border-[#BAE6FD] dark:border-sky-800">
+                تُجمع أشهر العمل + أشهر التدريب الميداني آلياً في المطابقة
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-[#FAF7F2] dark:bg-slate-800/70 p-4 rounded-2xl border border-[#E8DEC8] dark:border-slate-700">
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">نوع السجل</label>
+                <select
+                  value={newExpType}
+                  onChange={(e) => setNewExpType(e.target.value as 'WORK' | 'INTERNSHIP')}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                >
+                  <option value="INTERNSHIP">تدريب ميداني / عملي</option>
+                  <option value="WORK">خبرة عمل وظيفية</option>
+                </select>
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">المسمى / البرنامج</label>
+                <input
+                  type="text"
+                  value={newExpTitle}
+                  onChange={(e) => setNewExpTitle(e.target.value)}
+                  placeholder="مثال: متدرب تطوير ويب"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">الجهة / الشركة</label>
+                <input
+                  type="text"
+                  value={newExpCompany}
+                  onChange={(e) => setNewExpCompany(e.target.value)}
+                  placeholder="مثال: شركة يمن سوفت"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">المدة بالأشهر</label>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={240}
+                    value={newExpMonths}
+                    onChange={(e) => setNewExpMonths(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold"
+                  />
+                  <button
+                    type="button"
+                    disabled={expAdding}
+                    onClick={handleAddExperience}
+                    className="px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-black shrink-0 cursor-pointer disabled:opacity-60"
+                  >
+                    {expAdding ? '...' : '+ إضافة'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {experiences.length > 0 && (
+              <div className="space-y-2.5">
+                {experiences.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/80 border border-[#E8DEC8] dark:border-slate-700 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-black text-[#0F172A] dark:text-white">{item.job_title}</span>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                          item.experience_type === 'INTERNSHIP'
+                            ? 'bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border-[#BAE6FD]'
+                            : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200'
+                        }`}>
+                          {item.experience_type === 'INTERNSHIP' ? 'تدريب ميداني' : 'خبرة عمل'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                        {item.company_name} • <bdi dir="ltr">{item.months_count ?? item.duration_months ?? 0} شهر</bdi>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={expLoading}
+                      onClick={() => handleDeleteExperience(item.id)}
+                      className="text-xs font-bold text-rose-600 hover:text-rose-700 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 cursor-pointer"
+                    >
+                      حذف
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* ================= BOTTOM ACTION BUTTONS ================= */}

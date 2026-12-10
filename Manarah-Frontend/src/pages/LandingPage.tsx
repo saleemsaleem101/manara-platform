@@ -511,7 +511,7 @@ export const LandingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold mb-1.5">
                       <span className="text-[#1E293B] dark:text-white flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#38BDF8]" />
-                        <span>معيار الخبرة العملية - الوزن: 20%</span>
+                        <span>معيار الخبرة والتدريب الميداني (بالأشهر) - الوزن: 20%</span>
                       </span>
                       <span className="text-[#0284C7] dark:text-sky-300 font-mono font-black">{currentJob.expScore}%</span>
                     </div>
@@ -528,7 +528,7 @@ export const LandingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold mb-1.5">
                       <span className="text-[#1E293B] dark:text-white flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#8C6D53]" />
-                        <span>معيار التخصص المهني والأكاديمي - الوزن: 15%</span>
+                        <span>معيار التخصص الأكاديمي الهرمي (1.0 تام / 0.5 متقارب) - الوزن: 15%</span>
                       </span>
                       <span className="text-[#8C6D53] dark:text-amber-300 font-mono font-black">{currentJob.majorScore}%</span>
                     </div>
@@ -545,7 +545,7 @@ export const LandingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold mb-1.5">
                       <span className="text-[#1E293B] dark:text-white flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#6C4F3D]" />
-                        <span>معيار المؤهل العلمي والمعدل - الوزن: 10%</span>
+                        <span>معيار المؤهل العلمي الثنائي (1 مستوفٍ / 0 غير مستوفٍ) - الوزن: 10%</span>
                       </span>
                       <span className="text-[#6C4F3D] dark:text-amber-200 font-mono font-black">{currentJob.qualScore}%</span>
                     </div>
@@ -910,11 +910,11 @@ export const LandingPage: React.FC = () => {
             {[
               {
                 q: 'كيف تضمن خوارزمية المطابقة الموزونة العدالة في الاختيار؟',
-                a: 'تقوم الخوارزمية بمقارنة ملف الخريج مع متطلبات الوظيفة عبر 5 معايير مستقلة وبأوزان افتراضية مرنة: 35% تغطية المهارات التقنية (بمستوى الإتقان ودون معاقبة المهارات الإضافية)، و20% للمشاريع البرمجية الموثقة بـ GitHub أو معاينة حية، و20% للخبرة العملية، و15% للتخصص، و10% للمؤهل العلمي، مما يعطي كل متقدم درجة موضوعية شفافة.',
+                a: 'تقوم الخوارزمية بمقارنة ملف الخريج مع متطلبات الوظيفة عبر 5 معايير مستقلة وبأوزان افتراضية مرنة: 35% تغطية المهارات التقنية (بمستوى الإتقان ودون معاقبة المهارات الإضافية)، و20% للمشاريع البرمجية الموثقة بـ GitHub أو معاينة حية، و20% للخبرة والتدريب الميداني بالأشهر، و15% للتخصص الهرمي، و10% للمؤهل العلمي الثنائي، مع تفصيل أسباب التوافق (match_breakdown) ونطاق عرض أبرز المرشحين (Top-K).',
               },
               {
-                q: 'ما هو دور الفيديو التعريفي (Video CV) وكيف تتم حماية خصوصيته؟',
-                a: 'هو مقطع فيديو احترافي مدته 60 ثانية يسمح للمرشح بتقديم نفسه ومهاراته اللغوية والتواصلية. لا يُتاح الفيديو للعامة على الإنترنت، بل يقتصر عرضه حصرياً على المنشآت المعتمدة رسمياً والتي تمتلك سجلاً تجارياً سارياً وموثقاً.',
+                q: 'ما هو دور الفيديو التعريفي (Video CV) وهل يؤثر في درجة المطابقة؟',
+                a: 'هو مقطع فيديو احترافي اختياري مدته 60-90 ثانية يتيح للمرشح تقديم نفسه بخصوصية محكمة أمام المنشآت المعتمدة، ويُستخدم كوسيلة عرض وتواصل فقط دون أي تحليل آلي لمحتواه وبصفر تأثير (0%) على درجة المطابقة الحسابية.',
               },
               {
                 q: 'كيف يتم التحقق من مصداقية الشركات وجهات التوظيف؟',

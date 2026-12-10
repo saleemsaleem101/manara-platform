@@ -309,6 +309,7 @@ export const ApplicationsTrackingPage: React.FC = () => {
           matchScore={selectedMatchApp.matching_score ?? selectedMatchApp.match_score ?? 0}
           status={selectedMatchApp.status}
           scoreBreakdown={selectedMatchApp.score_breakdown}
+          matchBreakdown={selectedMatchApp.match_breakdown || selectedMatchApp.score_breakdown?.match_breakdown}
           weights={selectedMatchWeights}
         />
       )}

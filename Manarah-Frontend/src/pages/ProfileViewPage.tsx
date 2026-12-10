@@ -64,7 +64,7 @@ export const ProfileViewPage: React.FC = () => {
 
                 {/* Line 3: Meta Details */}
                 <p className="text-[12px] font-medium text-[#64748B] dark:text-slate-400">
-                  {profile.city || 'المدينة غير محددة'}  •  دفعة <bdi dir="ltr">{profile.graduationYear || '—'}</bdi>  •  المعدل التراكمي: <bdi dir="ltr">{profile.gpa || '—'}</bdi>  •  الخبرة: {profile.experienceYears ? `${profile.experienceYears} سنوات` : 'حديث التخرج'}
+                  {profile.city || 'المدينة غير محددة'}  •  دفعة <bdi dir="ltr">{profile.graduationYear || '—'}</bdi>  •  المعدل التراكمي: <bdi dir="ltr">{profile.gpa || '—'}</bdi>  •  الخبرة والتدريب: <bdi dir="ltr">{profile.totalExperienceMonths ?? 0}</bdi> شهر
                 </p>
               </div>
             </div>
@@ -132,7 +132,14 @@ export const ProfileViewPage: React.FC = () => {
 
               <div className="text-start">
                 <div className="text-[14px] font-bold text-[#0F172A] dark:text-white">
-                  بكالوريوس {profile.major || 'غير محدد'}
+                  {profile.qualification_level === 'DIPLOMA'
+                    ? 'دبلوم'
+                    : profile.qualification_level === 'MASTER'
+                    ? 'ماجستير'
+                    : profile.qualification_level === 'DOCTORATE'
+                    ? 'دكتوراه'
+                    : 'بكالوريوس'}{' '}
+                  {profile.major || 'غير محدد'}
                 </div>
                 <div className="text-[12px] text-[#64748B] dark:text-slate-400 mt-0.5">
                   {profile.university || 'الجامعة غير محددة'}
@@ -152,8 +159,10 @@ export const ProfileViewPage: React.FC = () => {
                 </div>
 
                 <div className="p-2.5 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700 text-start">
-                  <span className="text-[11px] text-[#64748B] dark:text-slate-400 font-semibold">الخبرة: </span>
-                  <span className="text-[12px] text-[#0F172A] dark:text-white font-bold">{profile.experienceYears ? `${profile.experienceYears} سنوات` : 'حديث التخرج'}</span>
+                  <span className="text-[11px] text-[#64748B] dark:text-slate-400 font-semibold">الخبرة والتدريب: </span>
+                  <span className="text-[12px] text-[#0F172A] dark:text-white font-bold">
+                    <bdi dir="ltr">{profile.totalExperienceMonths ?? 0}</bdi> شهر ({profile.internshipMonths ?? 0} تدريب)
+                  </span>
                 </div>
               </div>
             </div>
@@ -225,7 +234,7 @@ export const ProfileViewPage: React.FC = () => {
             <div className="bg-gradient-to-br from-[#FAF7F2] via-[#E0F2FE]/40 to-[#FDFBF7] dark:from-slate-900 dark:via-sky-950/40 dark:to-slate-900 border border-[#BAE6FD]/80 dark:border-sky-900/60 rounded-3xl p-6 shadow-sm space-y-3 text-start transition-all">
               <h3 className="text-[15px] font-black text-[#0F172A] dark:text-white">ملف المهارات والمشاريع والفيديو التعريفي</h3>
               <p className="text-[12px] text-[#475569] dark:text-slate-300 leading-relaxed">
-                استكمل معرض مهاراتك التقنية ومشاريعك العملية والفيديو التقديمي لتحسين مطابقة ملفك مع متطلبات سوق العمل.
+                استكمل مهاراتك التقنية ومشاريعك البرمجية الموثقة لاحتساب نقاط المطابقة مع الشواغر، مع إمكانية إرفاق فيديو تعريفي اختياري للعرض والتواصل (لا يؤثر غيابه أو وجوده في الدرجة الرقمية).
               </p>
               <div className="pt-2">
                 <Link

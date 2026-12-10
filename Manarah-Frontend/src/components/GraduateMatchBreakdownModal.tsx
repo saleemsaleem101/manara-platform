@@ -1,4 +1,6 @@
 import React from 'react'
+import type { MatchDetailsBreakdown } from '../types'
+import { MatchReasonDetails } from './MatchReasonDetails'
 
 export interface MatchBreakdownData {
   skills_score?: number
@@ -27,6 +29,7 @@ interface GraduateMatchBreakdownModalProps {
   matchScore: number
   status?: string
   scoreBreakdown?: MatchBreakdownData
+  matchBreakdown?: MatchDetailsBreakdown
   weights?: MatchWeightsData
   onViewJobDetails?: () => void
 }
@@ -40,6 +43,7 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
   matchScore,
   status = 'UNDER_REVIEW',
   scoreBreakdown,
+  matchBreakdown,
   weights,
   onViewJobDetails,
 }) => {
@@ -249,10 +253,10 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
                   </div>
                   <div>
                     <h5 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-white">
-                      3. سنوات الخبرة العملية
+                      3. الخبرة العملية والتدريب الميداني (بالأشهر)
                     </h5>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
-                      احتساب إجمالي الخبرة المسجلة مقارنةً بالخبرة المطلوبة للشاغر كمعيار مستقل دون ازدواج مع المشاريع.
+                      احتساب إجمالي أشهر العمل وأشهر التدريب الميداني الموثق (<bdi dir="ltr">Se = min((E_work + E_intern) / E_req, 1)</bdi>) دون أي أثر رقمي للفيديو.
                     </p>
                   </div>
                 </div>
@@ -282,10 +286,10 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
                   </div>
                   <div>
                     <h5 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-white">
-                      4. ملاءمة التخصص والمجال الدراسي الأكاديمي
+                      4. التخصص الأكاديمي الهرمي (المرن)
                     </h5>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
-                      مطابقة المؤهل الجامعي والكلية والقسم مع التخصص المطلوب للوظيفة
+                      يمنح <bdi dir="ltr">1.0</bdi> للتطابق التام، و<bdi dir="ltr">0.5</bdi> للتخصصات الحاسوبية المتقاربة عند تفعيل الخيار، و<bdi dir="ltr">0.0</bdi> لغير ذلك.
                     </p>
                   </div>
                 </div>
@@ -316,10 +320,10 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
                   </div>
                   <div>
                     <h5 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-white">
-                      5. المؤهل العلمي والدرجة الأكاديمية
+                      5. المؤهل العلمي الثنائي (استيفاء الحد الأدنى)
                     </h5>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
-                      التحقق من الدرجة الأكاديمية والمعدل وسجل التخرج المعتمد
+                      تقييم ثنائي: <bdi dir="ltr">1.0</bdi> إذا استوفى المؤهل أو جاوز المطلوب في السلم الترتيبي، و<bdi dir="ltr">0.0</bdi> إذا كان أقل منه.
                     </p>
                   </div>
                 </div>
@@ -339,6 +343,9 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
               </div>
             </div>
           </div>
+
+          {/* SECTION 3: Explicit Matched & Missing Reasons (FR-16) */}
+          <MatchReasonDetails matchBreakdown={matchBreakdown} />
 
           {/* Modal Footer */}
           <div className="pt-4 border-t border-[#E8DEC8] dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
