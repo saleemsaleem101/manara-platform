@@ -32,7 +32,7 @@ ALLOWED_DOCUMENT_TYPES: Set[str] = {
 
 def validate_file(
     file,
-    max_size_mb: int = 50,
+    max_size_mb: int = 20,
     allowed_content_types: Optional[Set[str]] = None,
     raise_exception: bool = False
 ) -> Tuple[bool, Optional[str]]:
@@ -40,7 +40,7 @@ def validate_file(
     دالة التحقق المستقلة من الملفات المرفوعة (+ validateFile في مخطط الأصناف و FR-27).
     
     :param file: كائن الملف (UploadedFile / FieldFile)
-    :param max_size_mb: الحد الأقصى للحجم بالميجابايت (افتراضياً 50MB للفيديو، 5MB للصور)
+    :param max_size_mb: الحد الأقصى للحجم بالميجابايت (افتراضياً 20MB للفيديو وفق 2.4.3، و5MB للصور)
     :param allowed_content_types: مجموعة أنواع MIME المسموح بها
     :param raise_exception: إذا كانت True ترفع ValidationError، وإلا ترجع (is_valid, error_msg)
     :return: (is_valid: bool, error_message: Optional[str])
@@ -134,6 +134,6 @@ def validate_file(
     return True, None
 
 
-def validateFile(file, max_size_mb: int = 50, allowed_content_types: Optional[Set[str]] = None) -> Tuple[bool, Optional[str]]:
+def validateFile(file, max_size_mb: int = 20, allowed_content_types: Optional[Set[str]] = None) -> Tuple[bool, Optional[str]]:
     """دالة مطابقة تماماً للاسم الوارد في مخطط الأصناف (Class Diagram: validateFile)."""
     return validate_file(file, max_size_mb=max_size_mb, allowed_content_types=allowed_content_types)

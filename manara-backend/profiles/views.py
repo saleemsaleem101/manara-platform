@@ -215,7 +215,11 @@ class SubmitCompanyVerificationView(APIView):
             )
 
         commercial_reg = request.data.get('commercial_reg') or company.commercial_reg or getattr(company, 'registration_number', '')
-        cr_doc = request.data.get('cr_document_url') or company.cr_document_url
+        cr_doc = (
+            request.data.get('cr_document_url')
+            or request.data.get('verification_doc_url')
+            or company.cr_document_url
+        )
         if commercial_reg:
             company.commercial_reg = commercial_reg
         if cr_doc:
@@ -265,10 +269,18 @@ class MajorListCreateView(generics.ListCreateAPIView):
 # قائمة المهارات العامة
 # ============================================================
 class SkillListView(generics.ListCreateAPIView):
-    """قائمة المهارات المتاحة — للقراءة للجميع، والإضافة لمدير النظام فقط (NFR-02)."""
-    queryset = Skill.objects.all().order_by('name')
+    """قائمة المهارات المتاحة — للقراءة للجميع (مع دعم البحث بالاسم أو المترادف)، والإضافة لمدير النظام فقط (NFR-02)."""
     serializer_class = SkillSerializer
     pagination_class = None
+
+    def get_queryset(self):
+        qs = Skill.objects.all().order_by('name')
+        search = str(self.request.query_params.get('search') or '').strip()
+        if search:
+            qs = qs.filter(
+                models.Q(name__icontains=search) | models.Q(aliases__alias_name__icontains=search)
+            ).distinct()
+        return qs
 
     def get_permissions(self):
         if self.request.method == 'POST':
@@ -516,6 +528,53 @@ class ExperienceDetailView(generics.RetrieveUpdateDestroyAPIView):
         MatchingService.recalculate_for_profile(profile)
 
 
+class InternshipListCreateView(generics.ListCreateAPIView):
+    """عرض أو إضافة سجلات التدريب الميداني للخريج (نقطة توافقية مع جدول INTERNSHIPS في ERD و FR-05)."""
+    serializer_class = ExperienceSerializer
+    permission_classes = [IsGraduate]
+
+    def get_queryset(self):
+        if self.request.method in ("POST",):
+            profile, _ = GraduateProfile.objects.get_or_create(user=self.request.user)
+            return Experience.objects.filter(
+                graduate=profile, experience_type='INTERNSHIP'
+            ).order_by('-start_date', '-id')
+        profile = get_object_or_404(GraduateProfile, user=self.request.user)
+        return Experience.objects.filter(
+            graduate=profile, experience_type='INTERNSHIP'
+        ).order_by('-start_date', '-id')
+
+    def perform_create(self, serializer):
+        profile, _ = GraduateProfile.objects.get_or_create(user=self.request.user)
+        serializer.save(graduate=profile, experience_type='INTERNSHIP')
+        from matching.services import MatchingService
+        MatchingService.recalculate_for_profile(profile)
+
+
+class InternshipDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """استعراض أو تعديل أو حذف سجل تدريب ميداني للخريج (FR-05)."""
+    serializer_class = ExperienceSerializer
+    permission_classes = [IsGraduate]
+
+    def get_queryset(self):
+        if self.request.method in ("PUT", "PATCH", "POST"):
+            profile, _ = GraduateProfile.objects.get_or_create(user=self.request.user)
+            return Experience.objects.filter(graduate=profile, experience_type='INTERNSHIP')
+        profile = get_object_or_404(GraduateProfile, user=self.request.user)
+        return Experience.objects.filter(graduate=profile, experience_type='INTERNSHIP')
+
+    def perform_update(self, serializer):
+        exp = serializer.save(experience_type='INTERNSHIP')
+        from matching.services import MatchingService
+        MatchingService.recalculate_for_profile(exp.graduate)
+
+    def perform_destroy(self, instance):
+        profile = instance.graduate
+        instance.delete()
+        from matching.services import MatchingService
+        MatchingService.recalculate_for_profile(profile)
+
+
 # ============================================================
 # رفع وبث الفيديو التعريفي (FR-08, P82, Class Diagram)
 # ============================================================
@@ -523,7 +582,7 @@ class VideoUploadView(APIView):
     """
     يتيح للخريج رفع فيديو تعريفي (Video CV) مع تخزينه مباشرة
     كمستند عبر نظام الملفات والتخزين المحلي كـ FileField (الفقرة 82) دون أي خدمة سحابية خارجية.
-    الحد الأقصى للحجم: 50 MB.
+    الحد الأقصى للحجم: 20 MB وفق (2.4.3 / الشكل 3-3 / FR-08).
     الأنواع المقبولة: MP4, AVI, MOV, MKV, WebM.
     """
 
@@ -531,7 +590,7 @@ class VideoUploadView(APIView):
     parser_classes = [MultiPartParser, FormParser]
     throttle_scope = "video_upload"
 
-    MAX_SIZE_MB = 50
+    MAX_SIZE_MB = 20
     ALLOWED_CONTENT_TYPES = ALLOWED_VIDEO_TYPES
 
     def post(self, request):
@@ -968,7 +1027,11 @@ class UploadCRDocumentView(APIView):
             saved_path = default_storage.save(clean_name, uploaded_file)
             doc_url = default_storage.url(saved_path)
         else:
-            raw_url = str(request.data.get('cr_document_url') or '').strip()
+            raw_url = str(
+                request.data.get('cr_document_url')
+                or request.data.get('verification_doc_url')
+                or ''
+            ).strip()
             if not raw_url:
                 return Response(
                     {'error': 'يرجى إرفاق ملف وثيقة السجل التجاري الرسمي (PDF أو صورة) أو تقديم رابط المستند.'},

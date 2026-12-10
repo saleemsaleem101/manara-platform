@@ -21,6 +21,11 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
     phone = serializers.CharField(required=False, allow_blank=True, default='')
 
+    # حقول إضافية لتسجيل الخريج مباشرة (FR-01 / 1.9.3)
+    university = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
+    major = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
+    specialization = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
+
     # حقول إضافية لتسجيل حساب المنشأة / الشركة (Screen 08)
     company_name = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
     commercial_reg = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
@@ -33,6 +38,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         model = User
         fields = (
             'id', 'name', 'email', 'phone', 'role', 'password',
+            'university', 'major', 'specialization',
             'company_name', 'commercial_reg', 'industry', 'location',
             'description', 'cr_document_url'
         )
@@ -57,6 +63,9 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        university = validated_data.pop('university', '').strip()
+        major_val = validated_data.pop('major', '').strip()
+        specialization_val = validated_data.pop('specialization', '').strip() or major_val
         company_name = validated_data.pop('company_name', '').strip()
         commercial_reg = validated_data.pop('commercial_reg', '').strip()
         industry = validated_data.pop('industry', '').strip()
@@ -74,7 +83,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         )
 
         if role == 'GRADUATE':
-            # توليد الملف المهني الأساسي للخريج فورياً
+            # توليد الملف المهني الأساسي للخريج فورياً مع بيانات الجامعة والتخصص إن أُرسلت (FR-01)
             first_name = user.name.split(' ')[0] if user.name else ''
             last_name = user.name.split(' ', 1)[1] if ' ' in user.name else ''
             GraduateProfile.objects.get_or_create(
@@ -83,6 +92,8 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
                     'first_name': first_name,
                     'last_name': last_name,
                     'phone': user.phone or '',
+                    'university': university,
+                    'specialization': specialization_val,
                 }
             )
         elif role == 'COMPANY':

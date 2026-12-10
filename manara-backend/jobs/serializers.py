@@ -1,8 +1,8 @@
 from typing import Any, cast
 from django.db import transaction
 from rest_framework import serializers
-from profiles.models import Skill
-from .models import Job, JobSkill, Application
+from profiles.models import Skill, SkillAlias
+from .models import Job, JobSkill, Application, Message
 
 
 class JobSkillSerializer(serializers.ModelSerializer):
@@ -33,6 +33,16 @@ class JobSkillSerializer(serializers.ModelSerializer):
             data = data.copy()
         else:
             data = dict(data)
+        if "skill_id" in data and "skill" not in data:
+            data["skill"] = data["skill_id"]
+        elif "skill" not in data and "skill_name" in data:
+            sk = SkillAlias.resolve_skill(data["skill_name"])
+            if sk:
+                data["skill"] = sk.id
+        elif isinstance(data.get("skill"), str) and not data["skill"].isdigit():
+            sk = SkillAlias.resolve_skill(data["skill"])
+            if sk:
+                data["skill"] = sk.id
         if "min_proficiency" in data and "required_level" not in data:
             data["required_level"] = data["min_proficiency"]
         return super().to_internal_value(data)
@@ -345,38 +355,54 @@ class JobSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    @staticmethod
+    def _resolve_or_create_skill(identifier):
+        """حل اسم المهارة أو اختصارها عبر SkillAlias قبل الإنشاء لمنع تكرار المهارات."""
+        resolved = SkillAlias.resolve_skill(identifier)
+        if resolved is not None:
+            return resolved
+        name_str = str(identifier or "").strip()
+        skill, _ = Skill.objects.get_or_create(name=name_str)
+        return skill
+
+    def _sync_job_skills(self, job, skills_data):
+        for item in skills_data:
+            if isinstance(item, str):
+                skill = self._resolve_or_create_skill(item)
+                JobSkill.objects.update_or_create(
+                    job=job,
+                    skill=skill,
+                    defaults={
+                        "is_required": True,
+                        "required_level": "INTERMEDIATE",
+                        "weight": 1.0,
+                    },
+                )
+            elif isinstance(item, dict):
+                skill_id = item.get("skill") or item.get("skill_id")
+                skill_name = item.get("name") or item.get("skill_name")
+                if not skill_id and skill_name:
+                    skill_id = self._resolve_or_create_skill(skill_name).id
+                elif isinstance(skill_id, str) and not skill_id.isdigit():
+                    skill_id = self._resolve_or_create_skill(skill_id).id
+                if skill_id:
+                    JobSkill.objects.update_or_create(
+                        job=job,
+                        skill_id=skill_id,
+                        defaults={
+                            "is_required": item.get("is_required", True),
+                            "required_level": item.get("required_level")
+                            or item.get("min_proficiency", "INTERMEDIATE"),
+                            "weight": float(item.get("weight", 1.0)),
+                        },
+                    )
+
     def create(self, validated_data):
         skills_data = validated_data.pop("skills", None)
         with cast(Any, transaction.atomic()):  # type: ignore
             job = Job.objects.create(**validated_data)
             if skills_data:
-                for item in skills_data:
-                    if isinstance(item, str):
-                        skill, _ = Skill.objects.get_or_create(name=item.strip())
-                        JobSkill.objects.create(
-                            job=job,
-                            skill=skill,
-                            is_required=True,
-                            required_level="INTERMEDIATE",
-                            weight=1.0,
-                        )
-                    elif isinstance(item, dict):
-                        skill_id = item.get("skill") or item.get("skill_id")
-                        skill_name = item.get("name") or item.get("skill_name")
-                        if not skill_id and skill_name:
-                            skill, _ = Skill.objects.get_or_create(
-                                name=skill_name.strip()
-                            )
-                            skill_id = skill.id
-                        if skill_id:
-                            JobSkill.objects.create(
-                                job=job,
-                                skill_id=skill_id,
-                                is_required=item.get("is_required", True),
-                                required_level=item.get("required_level")
-                                or item.get("min_proficiency", "INTERMEDIATE"),
-                                weight=float(item.get("weight", 1.0)),
-                            )
+                self._sync_job_skills(job, skills_data)
         return job
 
     def update(self, instance, validated_data):
@@ -388,34 +414,48 @@ class JobSerializer(serializers.ModelSerializer):
 
             if skills_data is not None:
                 instance.required_skills.all().delete()
-                for item in skills_data:
-                    if isinstance(item, str):
-                        skill, _ = Skill.objects.get_or_create(name=item.strip())
-                        JobSkill.objects.create(
-                            job=instance,
-                            skill=skill,
-                            is_required=True,
-                            required_level="INTERMEDIATE",
-                            weight=1.0,
-                        )
-                    elif isinstance(item, dict):
-                        skill_id = item.get("skill") or item.get("skill_id")
-                        skill_name = item.get("name") or item.get("skill_name")
-                        if not skill_id and skill_name:
-                            skill, _ = Skill.objects.get_or_create(
-                                name=skill_name.strip()
-                            )
-                            skill_id = skill.id
-                        if skill_id:
-                            JobSkill.objects.create(
-                                job=instance,
-                                skill_id=skill_id,
-                                is_required=item.get("is_required", True),
-                                required_level=item.get("required_level")
-                                or item.get("min_proficiency", "INTERMEDIATE"),
-                                weight=float(item.get("weight", 1.0)),
-                            )
+                self._sync_job_skills(instance, skills_data)
         return instance
+
+
+class MessageSerializer(serializers.ModelSerializer):
+    """سيريالايزر الرسائل الداخلية المرتبطة بطلبات التوظيف (MESSAGES في ERD و FR-31/FR-32)."""
+
+    message_id = serializers.IntegerField(source="id", read_only=True)
+    sender_name = serializers.ReadOnlyField(source="sender.name")
+    sender_role = serializers.ReadOnlyField(source="sender.role")
+    receiver_name = serializers.ReadOnlyField(source="receiver.name")
+    sent_at = serializers.DateTimeField(source="created_at", read_only=True)
+
+    class Meta:
+        model = Message
+        fields = (
+            "id",
+            "message_id",
+            "application",
+            "sender",
+            "sender_name",
+            "sender_role",
+            "receiver",
+            "receiver_name",
+            "content",
+            "is_read",
+            "created_at",
+            "sent_at",
+        )
+        read_only_fields = (
+            "id",
+            "message_id",
+            "application",
+            "sender",
+            "sender_name",
+            "sender_role",
+            "receiver",
+            "receiver_name",
+            "is_read",
+            "created_at",
+            "sent_at",
+        )
 
 
 class ApplicationStatusHistorySerializer(serializers.ModelSerializer):
@@ -473,6 +513,8 @@ class ApplicationSerializer(serializers.ModelSerializer):
     company_email = serializers.SerializerMethodField()
     company_phone = serializers.SerializerMethodField()
     contact_unlocked = serializers.SerializerMethodField()
+    messaging_unlocked = serializers.SerializerMethodField()
+    unread_messages_count = serializers.SerializerMethodField()
     status_history = ApplicationStatusHistorySerializer(many=True, read_only=True)
 
     class Meta:
@@ -505,6 +547,8 @@ class ApplicationSerializer(serializers.ModelSerializer):
             "has_github",
             "github_url",
             "contact_unlocked",
+            "messaging_unlocked",
+            "unread_messages_count",
             "status",
             "match_score",
             "matching_score",
@@ -543,8 +587,8 @@ class ApplicationSerializer(serializers.ModelSerializer):
             and obj.profile_id == user.graduate_profile.id
         )
 
-        # التواصل المباشر (الواتساب والبريد المهني) يفتح فقط عند قبول الطلب للمقابلة المباشرة
-        if obj.status == "ACCEPTED" or is_admin:
+        # التواصل المباشر (الواتساب والبريد المهني) يفتح فقط عند القبول أو التعيين النهائي
+        if obj.status in ("ACCEPTED", "HIRED") or is_admin:
             data["contact_unlocked"] = True
             data["applicant_email"] = obj.profile.user.email
             data["applicant_phone"] = obj.profile.phone or obj.profile.user.phone or ""
@@ -573,7 +617,7 @@ class ApplicationSerializer(serializers.ModelSerializer):
         return data
 
     def get_company_email(self, obj):
-        if obj.status == "ACCEPTED":
+        if obj.status in ("ACCEPTED", "HIRED"):
             try:
                 return obj.job.company.user.email
             except Exception:
@@ -581,7 +625,7 @@ class ApplicationSerializer(serializers.ModelSerializer):
         return ""
 
     def get_company_phone(self, obj):
-        if obj.status == "ACCEPTED":
+        if obj.status in ("ACCEPTED", "HIRED"):
             try:
                 return (
                     obj.job.company.user.phone
@@ -641,10 +685,35 @@ class ApplicationSerializer(serializers.ModelSerializer):
             return None
 
     def get_contact_unlocked(self, obj):
-        return obj.status == "ACCEPTED"
+        return obj.status in ("ACCEPTED", "HIRED")
+
+    def get_messaging_unlocked(self, obj):
+        if obj.status in ("SHORTLISTED", "ACCEPTED", "HIRED"):
+            return True
+        try:
+            company_uid = obj.job.company.user_id
+            prefetched = getattr(obj, "_prefetched_objects_cache", {}).get("messages")
+            if prefetched is not None:
+                return any(m.sender_id == company_uid for m in prefetched)
+            return obj.is_messaging_unlocked
+        except Exception:
+            return False
+
+    def get_unread_messages_count(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not getattr(user, "is_authenticated", False):
+            return 0
+        try:
+            prefetched = getattr(obj, "_prefetched_objects_cache", {}).get("messages")
+            if prefetched is not None:
+                return sum(1 for m in prefetched if m.receiver_id == user.id and not m.is_read)
+            return obj.messages.filter(receiver_id=user.id, is_read=False).count()
+        except Exception:
+            return 0
 
     def get_applicant_phone(self, obj):
-        if obj.status == "ACCEPTED":
+        if obj.status in ("ACCEPTED", "HIRED"):
             return obj.profile.phone or obj.profile.user.phone or ""
         return ""
 
@@ -675,6 +744,8 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
     def get_match_breakdown(self, obj):
         """إرجاع تفصيل المستوفى والناقص (match_breakdown JSON) لطلب التوظيف (FR-16)."""
+        if getattr(obj, "match_breakdown", None):
+            return obj.match_breakdown
         try:
             mr = getattr(obj, "matching_result", None)
             if mr and mr.match_breakdown:
@@ -759,6 +830,9 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
     score_breakdown = serializers.SerializerMethodField()
     match_breakdown = serializers.SerializerMethodField()
     weights = serializers.SerializerMethodField()
+    contact_unlocked = serializers.SerializerMethodField()
+    messaging_unlocked = serializers.SerializerMethodField()
+    unread_messages_count = serializers.SerializerMethodField()
     status_history = ApplicationStatusHistorySerializer(many=True, read_only=True)
 
     class Meta:
@@ -791,6 +865,9 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
             "experiences",
             "qualifications",
             "status",
+            "contact_unlocked",
+            "messaging_unlocked",
+            "unread_messages_count",
             "match_score",
             "score_breakdown",
             "match_breakdown",
@@ -808,7 +885,7 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
             hasattr(user, "graduate_profile")
             and obj.profile_id == user.graduate_profile.id
         )
-        if not (obj.status == "ACCEPTED" or is_admin or is_owner_grad):
+        if not (obj.status in ("ACCEPTED", "HIRED") or is_admin or is_owner_grad):
             data["phone"] = ""
             data["email"] = ""
             data["contact_unlocked"] = False
@@ -885,6 +962,8 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
         return None
 
     def get_match_breakdown(self, obj):
+        if getattr(obj, "match_breakdown", None):
+            return obj.match_breakdown
         try:
             mr = getattr(obj, "matching_result", None)
             if mr and mr.match_breakdown:
@@ -892,6 +971,34 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
         except Exception:
             pass
         return None
+
+    def get_contact_unlocked(self, obj):
+        return obj.status in ("ACCEPTED", "HIRED")
+
+    def get_messaging_unlocked(self, obj):
+        if obj.status in ("SHORTLISTED", "ACCEPTED", "HIRED"):
+            return True
+        try:
+            company_uid = obj.job.company.user_id
+            prefetched = getattr(obj, "_prefetched_objects_cache", {}).get("messages")
+            if prefetched is not None:
+                return any(m.sender_id == company_uid for m in prefetched)
+            return obj.is_messaging_unlocked
+        except Exception:
+            return False
+
+    def get_unread_messages_count(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not getattr(user, "is_authenticated", False):
+            return 0
+        try:
+            prefetched = getattr(obj, "_prefetched_objects_cache", {}).get("messages")
+            if prefetched is not None:
+                return sum(1 for m in prefetched if m.receiver_id == user.id and not m.is_read)
+            return obj.messages.filter(receiver_id=user.id, is_read=False).count()
+        except Exception:
+            return 0
 
     def get_weights(self, obj):
         job = getattr(obj, "job", None)

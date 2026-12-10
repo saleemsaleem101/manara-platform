@@ -32,20 +32,21 @@ class CompanyVerificationSerializer(serializers.ModelSerializer):
     user_email = serializers.ReadOnlyField(source='user.email')
     user_phone = serializers.ReadOnlyField(source='user.phone')
     registration_number = serializers.CharField(source='commercial_reg', read_only=True)
+    verification_doc_url = serializers.URLField(source='cr_document_url', read_only=True)
 
     class Meta:
         model = Company
         fields = (
             'id', 'user_name', 'user_email', 'user_phone', 'company_name',
             'registration_number', 'commercial_reg', 'industry', 'location',
-            'description', 'website', 'logo_url', 'cr_document_url',
-            'verification_status', 'verified_by', 'verified_at',
+            'description', 'website', 'logo_url', 'cr_document_url', 'verification_doc_url',
+            'verification_status', 'rejection_reason', 'verified_by', 'verified_at',
         )
         read_only_fields = (
             'id', 'user_name', 'user_email', 'user_phone', 'company_name',
             'registration_number', 'commercial_reg', 'industry', 'location',
-            'description', 'website', 'logo_url', 'cr_document_url',
-            'verified_by', 'verified_at',
+            'description', 'website', 'logo_url', 'cr_document_url', 'verification_doc_url',
+            'rejection_reason', 'verified_by', 'verified_at',
         )
 
 

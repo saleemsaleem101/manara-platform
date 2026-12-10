@@ -57,13 +57,13 @@ class GraduateSkillSerializer(serializers.ModelSerializer):
         if 'skill_id' in data and 'skill' not in data:
             data['skill'] = data['skill_id']
         elif 'skill' not in data and 'skill_name' in data:
-            from .models import Skill
-            sk = Skill.objects.filter(name__iexact=str(data['skill_name']).strip()).first()
+            from .models import SkillAlias
+            sk = SkillAlias.resolve_skill(data['skill_name'])
             if sk:
                 data['skill'] = sk.id
         elif isinstance(data.get('skill'), str) and not data['skill'].isdigit():
-            from .models import Skill
-            sk = Skill.objects.filter(name__iexact=str(data['skill']).strip()).first()
+            from .models import SkillAlias
+            sk = SkillAlias.resolve_skill(data['skill'])
             if sk:
                 data['skill'] = sk.id
         level = data.get('proficiency_level')
@@ -90,14 +90,25 @@ class ExperienceSerializer(serializers.ModelSerializer):
     experience_type_display = serializers.CharField(source='get_experience_type_display', read_only=True)
     months_count = serializers.ReadOnlyField()
     start_date = serializers.DateField(required=False, allow_null=True)
+    certificate_url = serializers.CharField(required=False, allow_blank=True, allow_null=True, default='')
 
     class Meta:
         model = Experience
         fields = (
             'id', 'job_title', 'company_name', 'experience_type', 'experience_type_display',
-            'start_date', 'end_date', 'duration_months', 'months_count', 'is_verified', 'description',
+            'start_date', 'end_date', 'duration_months', 'months_count',
+            'certificate_url', 'is_verified', 'description',
         )
         read_only_fields = ('graduate',)
+
+    def validate_certificate_url(self, value):
+        raw = str(value or '').strip()
+        if not raw:
+            return ''
+        lower = raw.lower()
+        if lower.startswith(('javascript:', 'data:', 'vbscript:')):
+            raise serializers.ValidationError('رابط الشهادة غير آمن أو غير صالح.')
+        return raw
 
     def validate(self, attrs):
         start = attrs.get('start_date', getattr(self.instance, 'start_date', None))
@@ -230,6 +241,7 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
     sector = serializers.CharField(source='industry', required=False, allow_blank=True)
     address = serializers.CharField(source='location', required=False, allow_blank=True)
     logo = serializers.URLField(source='logo_url', required=False, allow_null=True)
+    verification_doc_url = serializers.URLField(source='cr_document_url', required=False, allow_null=True, allow_blank=True)
 
     class Meta:
         model = Company
@@ -238,9 +250,10 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
             'company_name', 'registration_number', 'commercial_reg',
             'industry', 'sector', 'company_size',
             'location', 'address', 'website', 'logo_url', 'logo',
-            'description', 'cr_document_url', 'verification_status', 'verified_at',
+            'description', 'cr_document_url', 'verification_doc_url',
+            'verification_status', 'rejection_reason', 'verified_at',
         )
-        read_only_fields = ('user', 'verification_status', 'verified_by', 'verified_at')
+        read_only_fields = ('user', 'verification_status', 'rejection_reason', 'verified_by', 'verified_at')
 
     def to_internal_value(self, data):
         if hasattr(data, 'copy'):
@@ -255,6 +268,8 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
             data['location'] = data['address']
         if 'logo' in data and 'logo_url' not in data:
             data['logo_url'] = data['logo']
+        if 'verification_doc_url' in data and 'cr_document_url' not in data:
+            data['cr_document_url'] = data['verification_doc_url']
         return super().to_internal_value(data)
 
     def to_representation(self, instance):
@@ -263,6 +278,8 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
         data['sector'] = instance.industry
         data['address'] = instance.location
         data['logo'] = instance.logo_url
+        data['verification_doc_url'] = instance.cr_document_url
+        data['rejection_reason'] = instance.rejection_reason or ''
         if instance.user:
             data['name'] = instance.user.name
             data['email'] = instance.user.email

@@ -262,7 +262,11 @@ class DashboardStatsView(APIView):
                 "under_review": Application.objects.filter(
                     status="UNDER_REVIEW"
                 ).count(),
+                "shortlisted": Application.objects.filter(
+                    status="SHORTLISTED"
+                ).count(),
                 "accepted": Application.objects.filter(status="ACCEPTED").count(),
+                "hired": Application.objects.filter(status="HIRED").count(),
                 "rejected": Application.objects.filter(status="REJECTED").count(),
                 "withdrawn": Application.objects.filter(status="WITHDRAWN").count(),
             },
@@ -326,7 +330,7 @@ class XLSXRenderer(BaseRenderer):
 class ReportsView(APIView):
     """
     تقارير تفصيلية عن عمليات النظام (FR-21).
-    المعامل: ?type=jobs | skills | match_scores | companies
+    المعامل: ?type=jobs | skills | match_scores | companies | hiring_funnel
     التصدير: &format=pdf أو &format=excel أو &format=csv
     """
 
@@ -379,10 +383,18 @@ class ReportsView(APIView):
                 )
             )
 
+        elif report_type == "hiring_funnel":
+            from jobs.views import build_hiring_funnel_data
+            data = build_hiring_funnel_data(
+                Application.objects.all(),
+                include_companies=True,
+                include_jobs=True,
+            )
+
         else:
             return Response(
                 {
-                    "error": "نوع التقرير غير صالح. القيم المسموحة: jobs, skills, match_scores, companies"
+                    "error": "نوع التقرير غير صالح. القيم المسموحة: jobs, skills, match_scores, companies, hiring_funnel"
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
@@ -416,7 +428,7 @@ class ReportsView(APIView):
         is_empty = False
         if isinstance(data, list) and len(data) == 0:
             is_empty = True
-        elif isinstance(data, dict) and data.get("total", 0) == 0:
+        elif isinstance(data, dict) and data.get("total", data.get("total_applications", 0)) == 0:
             is_empty = True
 
         response_payload = {"type": report_type, "data": data}

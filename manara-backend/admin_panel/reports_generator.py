@@ -96,6 +96,7 @@ def generate_pdf_report(report_type: str, data: Any) -> bytes:
         "skills": ("تقرير كفاءة خوارزمية المطابقة الموزونة", "تحليل أداء عوامل الأوزان ومتوسط درجات التوافق المحققة"),
         "match_scores": ("تقرير الجامعات والتخصصات الأكثر طلباً", "مؤشرات احتياج سوق العمل اليمني والمهارات الشاغرة"),
         "companies": ("تقرير المنشآت والشركات وسجلات الاعتماد", "حالة السجلات التجارية للشركات والشواغر المعتمدة"),
+        "hiring_funnel": ("تقرير مسار الاختيار الأولي والتوظيف (Hiring Funnel)", "أعداد المتقدمين والمختارين مبدئياً ونسب التعيين الكلية"),
     }
     report_title, report_subtitle = title_map.get(
         report_type, ("تقرير منصة منارة الإداري", "إحصائيات وبيانات العمليات")
@@ -246,6 +247,65 @@ def generate_pdf_report(report_type: str, data: Any) -> bytes:
         )
         elements.append(data_table)
 
+    elif report_type == "companies":
+        table_rows = [
+            [ar("عدد الشواغر"), ar("حالة الاعتماد"), ar("قطاع العمل"), ar("اسم المنشأة"), ar("#")]
+        ]
+        items = data if isinstance(data, list) else []
+        for idx, r in enumerate(items, 1):
+            table_rows.append([
+                ar(str(r.get("job_count", 0))),
+                ar(str(r.get("verification_status", ""))),
+                ar(str(r.get("industry", ""))),
+                ar(str(r.get("company_name", ""))),
+                ar(str(idx)),
+            ])
+        data_table = Table(table_rows, colWidths=[80, 110, 130, 195, 30])
+        data_table.setStyle(
+            TableStyle([
+                ("FONTNAME", (0, 0), (-1, -1), FONT_NAME),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E293B")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+        elements.append(data_table)
+
+    elif report_type == "hiring_funnel":
+        d = data if isinstance(data, dict) else {}
+        table_rows = [
+            [ar("القيمة / النسبة"), ar("مؤشر مسار الاختيار والتوظيف"), ar("#")],
+            [ar(str(d.get("total_applications", 0))), ar("إجمالي طلبات التوظيف"), ar("1")],
+            [ar(str(d.get("under_review_count", 0))), ar("طلبات قيد المراجعة"), ar("2")],
+            [ar(str(d.get("shortlisted_count", 0))), ar("المختارون مبدئياً للمقابلة (Shortlisted)"), ar("3")],
+            [ar(str(d.get("hired_count", 0))), ar("المعيّنون (Hired)"), ar("4")],
+            [ar(str(d.get("accepted_count", 0))), ar("المقبولون (Accepted)"), ar("5")],
+            [ar(str(d.get("rejected_count", 0))), ar("المستبعدون (Rejected)"), ar("6")],
+            [ar(f"{d.get('shortlist_rate', 0)}%"), ar("نسبة الاختيار الأولي"), ar("7")],
+            [ar(f"{d.get('hire_conversion_rate', 0)}%"), ar("نسبة التحويل والتعيين الكلية"), ar("8")],
+        ]
+        data_table = Table(table_rows, colWidths=[140, 375, 30])
+        data_table.setStyle(
+            TableStyle([
+                ("FONTNAME", (0, 0), (-1, -1), FONT_NAME),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E293B")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("ALIGN", (1, 1), (1, -1), "RIGHT"),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+        elements.append(data_table)
+
     # 3. تذييل التقرير (Footer Note)
     elements.append(Spacer(1, 15))
     footer_text = [
@@ -282,6 +342,7 @@ def generate_excel_report(report_type: str, data: Any) -> bytes:
         "skills": "تقرير كفاءة خوارزمية المطابقة والمهارات",
         "match_scores": "تقرير مؤشرات وأوزان المطابقة التوافقية",
         "companies": "تقرير الشركات والاعتمادات التجارية",
+        "hiring_funnel": "تقرير مسار الاختيار والتوظيف",
     }
     report_title = title_map.get(report_type, "تقرير إحصائيات منصة منارة")
     ws.title = report_title[:30]
@@ -413,6 +474,60 @@ def generate_excel_report(report_type: str, data: Any) -> bytes:
                     cell.fill = fill_alt
             ws.row_dimensions[row_idx].height = 22
 
+    elif report_type == "companies":
+        headers = ["#", "اسم المنشأة", "قطاع العمل", "حالة الاعتماد", "عدد الشواغر"]
+        for col_idx, h in enumerate(headers, 1):
+            c = ws.cell(row=start_row, column=col_idx, value=h)
+            c.font = font_header
+            c.fill = fill_header
+            c.alignment = align_center
+            c.border = border_thin
+        ws.row_dimensions[start_row].height = 26
+        items = data if isinstance(data, list) else []
+        for idx, r in enumerate(items, 1):
+            row_idx = start_row + idx
+            for col_idx, val in enumerate(
+                [idx, r.get("company_name", ""), r.get("industry", ""), r.get("verification_status", ""), r.get("job_count", 0)],
+                1,
+            ):
+                cell = ws.cell(row=row_idx, column=col_idx, value=val)
+                cell.font = font_data
+                cell.border = border_thin
+                cell.alignment = align_center if col_idx in [1, 4, 5] else align_right
+                if idx % 2 == 0:
+                    cell.fill = fill_alt
+            ws.row_dimensions[row_idx].height = 22
+
+    elif report_type == "hiring_funnel":
+        headers = ["#", "مؤشر مسار التوظيف", "القيمة الإحصائية"]
+        for col_idx, h in enumerate(headers, 1):
+            c = ws.cell(row=start_row, column=col_idx, value=h)
+            c.font = font_header
+            c.fill = fill_header
+            c.alignment = align_center
+            c.border = border_thin
+        ws.row_dimensions[start_row].height = 26
+        d = data if isinstance(data, dict) else {}
+        metrics = [
+            (1, "إجمالي طلبات التوظيف", d.get("total_applications", 0)),
+            (2, "قيد المراجعة", d.get("under_review_count", 0)),
+            (3, "المختارون مبدئياً للمقابلة (Shortlisted)", d.get("shortlisted_count", 0)),
+            (4, "المعيّنون (Hired)", d.get("hired_count", 0)),
+            (5, "المقبولون (Accepted)", d.get("accepted_count", 0)),
+            (6, "المستبعدون (Rejected)", d.get("rejected_count", 0)),
+            (7, "نسبة الاختيار الأولي (%)", f"{d.get('shortlist_rate', 0)}%"),
+            (8, "نسبة التعيين الكلية (%)", f"{d.get('hire_conversion_rate', 0)}%"),
+        ]
+        for row_idx, (num, label, val) in enumerate(metrics, start_row + 1):
+            for col_idx, val_cell in enumerate([num, label, val], 1):
+                cell = ws.cell(row=row_idx, column=col_idx, value=val_cell)
+                cell.font = font_data
+                cell.border = border_thin
+                cell.alignment = align_center if col_idx in [1, 3] else align_right
+                if (row_idx - start_row) % 2 == 0:
+                    cell.fill = fill_alt
+            ws.row_dimensions[row_idx].height = 22
+
     # ضبط العرض التلقائي للأعمدة
     for col in ws.columns:
         max_len = 0
@@ -482,5 +597,17 @@ def generate_csv_report(report_type: str, data: Any) -> str:
                 r.get("verification_status", ""),
                 r.get("job_count", 0),
             ])
+
+    elif report_type == "hiring_funnel":
+        writer.writerow(["المؤشر الإحصائي لمسار التوظيف", "القيمة"])
+        d = data if isinstance(data, dict) else {}
+        writer.writerow(["إجمالي طلبات التوظيف", d.get("total_applications", 0)])
+        writer.writerow(["طلبات قيد المراجعة", d.get("under_review_count", 0)])
+        writer.writerow(["المختارون مبدئياً (Shortlisted)", d.get("shortlisted_count", 0)])
+        writer.writerow(["المعيّنون (Hired)", d.get("hired_count", 0)])
+        writer.writerow(["المقبولون (Accepted)", d.get("accepted_count", 0)])
+        writer.writerow(["المستبعدون (Rejected)", d.get("rejected_count", 0)])
+        writer.writerow(["نسبة الاختيار الأولي (%)", f"{d.get('shortlist_rate', 0)}%"])
+        writer.writerow(["نسبة التحويل للتعيين (%)", f"{d.get('hire_conversion_rate', 0)}%"])
 
     return output.getvalue()

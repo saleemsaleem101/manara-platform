@@ -21,6 +21,8 @@ from .serializers import UserRegistrationSerializer, UserSerializer
 
 logger = logging.getLogger(__name__)
 
+PASSWORD_RESET_MAX_AGE_SECONDS = 1800  # 30 دقيقة (FR-25 — متوافق مع الواجهة الأمامية)
+
 
 def send_verification_email(user: User, otp: str, is_resend: bool = False) -> None:
     """
@@ -286,8 +288,8 @@ class VerifyEmailView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-        expected_code = user.get_verification_code()
-        if code and code == expected_code:
+        is_valid, reason = user.verify_otp(code)
+        if is_valid:
             user.verify_email()
             token, _ = Token.objects.get_or_create(user=user)
             return Response(
@@ -298,6 +300,15 @@ class VerifyEmailView(APIView):
                     "user": UserSerializer(user).data,
                 },
                 status=status.HTTP_200_OK,
+            )
+
+        if reason == "EXPIRED":
+            return Response(
+                {
+                    "error": "انتهت صلاحية رمز التحقق (10 دقائق). يرجى طلب رمز تحقق جديد.",
+                    "code": "OTP_EXPIRED",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         return Response(
@@ -345,7 +356,7 @@ class ResendOTPView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        otp = user.get_verification_code()
+        otp = user.get_verification_code(force_new=True)
         try:
             send_verification_email(user, otp, is_resend=True)
         except Exception as mail_err:
@@ -397,7 +408,7 @@ class PasswordResetRequestView(APIView):
             msg_body = (
                 f"مرحباً {user.name}،\n\n"
                 f"لقد طلبت استعادة كلمة المرور لحسابك في منصة منارة.\n"
-                f"يمكنك تعيين كلمة مرور جديدة من خلال الرابط التالي:\n{reset_url}\n\n"
+                f"يمكنك تعيين كلمة مرور جديدة من خلال الرابط التالي (صالح لمدة 30 دقيقة فقط):\n{reset_url}\n\n"
                 "إذا لم تطلب هذا التغيير، يرجى تجاهل هذه الرسالة."
             )
 
@@ -429,6 +440,7 @@ class PasswordResetRequestView(APIView):
         <a href="{reset_url}" target="_blank" class="btn">إعادة تعيين كلمة المرور ➔</a>
       </div>
       <p style="font-size: 12px; color: #64748b;">
+        ⏱️ تنويه: رابط استعادة كلمة المرور صالح لمرة واحدة ولمدة <strong>30 دقيقة</strong> فقط.<br><br>
         رابط مباشر:<br>
         <a href="{reset_url}" style="color: #2563eb;">{reset_url}</a>
       </p>
@@ -471,7 +483,7 @@ class PasswordResetRequestView(APIView):
 class PasswordResetConfirmView(APIView):
     """
     تأكيد وتعيين كلمة المرور الجديدة بعد التحقق من الرمز المشفر (FR-25).
-    الرمز مخصص لمرة واحدة ومحدد الصلاحية بساعة واحدة (max_age=3600).
+    الرمز مخصص لمرة واحدة ومحدد الصلاحية بـ 30 دقيقة (max_age=1800).
     """
     permission_classes = [AllowAny]
 
@@ -493,7 +505,7 @@ class PasswordResetConfirmView(APIView):
 
         signer = TimestampSigner(salt="password-reset-salt")
         try:
-            value = signer.unsign(token, max_age=86400)
+            value = signer.unsign(token, max_age=PASSWORD_RESET_MAX_AGE_SECONDS)
             parts = value.split(":")
             if len(parts) == 3:
                 user_id, email, pw_hash = parts
