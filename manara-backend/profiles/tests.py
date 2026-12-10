@@ -144,6 +144,25 @@ class ProfilePortfolioSkillsTestCase(TestCase):
         self.assertEqual(res.data['video_visibility'], 'COMPANIES_ONLY')
         self.assertFalse(res.data['video_verified'])
 
+    def test_create_and_list_work_and_internship_experiences_in_months(self):
+        """إضافة سجلات خبرة العمل والتدريب الميداني بالأشهر عبر /api/profiles/graduate/experiences/."""
+        res_intern = self.client.post('/api/profiles/graduate/experiences/', {
+            'job_title': 'متدرب أمن سيبراني',
+            'company_name': 'شركة الأمن الرقمي',
+            'experience_type': 'INTERNSHIP',
+            'duration_months': 6,
+            'description': 'تدريب ميداني معتمد',
+        })
+        self.assertEqual(res_intern.status_code, 201)
+        self.assertEqual(res_intern.data['experience_type'], 'INTERNSHIP')
+        self.assertEqual(res_intern.data['months_count'], 6.0)
+
+        res_bad = self.client.post('/api/profiles/graduate/experiences/', {
+            'job_title': 'ناقص',
+            'company_name': 'شركة',
+        })
+        self.assertEqual(res_bad.status_code, 400)
+
 
 class CompanyProfileTestCase(TestCase):
     """

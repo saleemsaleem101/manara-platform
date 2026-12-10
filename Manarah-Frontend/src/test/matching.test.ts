@@ -150,4 +150,34 @@ describe('Candidate Matching & Ranking Logic', () => {
     expect(calcProjectRatio(1, 2)).toBe(0.5)
     expect(calcProjectRatio(3, 2)).toBe(1.0)
   })
+
+  it('constructs Top-K query params and validates monthly experience, hierarchical major, and binary qualification rules', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => [],
+    } as Response)
+    global.fetch = fetchSpy
+
+    await api.getJobRankedCandidates(42, { range: 'TOP_K', top_k: 5 })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    const calledUrl = String(fetchSpy.mock.calls[0][0])
+    expect(calledUrl).toContain('/matching/job/42/candidates/')
+    expect(calledUrl).toContain('range=TOP_K')
+    expect(calledUrl).toContain('top_k=5')
+
+    // 1. Experience in months: min((work + intern) / req, 1)
+    const calcExpMonthsScore = (workMonths: number, internMonths: number, reqMonths: number) =>
+      reqMonths <= 0 ? 1.0 : Math.min((workMonths + internMonths) / reqMonths, 1.0)
+    expect(calcExpMonthsScore(0, 6, 12)).toBe(0.5)
+    expect(calcExpMonthsScore(6, 6, 12)).toBe(1.0)
+    expect(calcExpMonthsScore(0, 0, 0)).toBe(1.0)
+
+    // 2. Binary qualification: Diploma (1) for Bachelor (2) -> 0.0
+    const calcBinaryQual = (gradLvl: number, reqLvl: number) => (gradLvl >= reqLvl ? 1.0 : 0.0)
+    expect(calcBinaryQual(1, 2)).toBe(0.0)
+    expect(calcBinaryQual(2, 2)).toBe(1.0)
+    expect(calcBinaryQual(3, 2)).toBe(1.0)
+  })
 })

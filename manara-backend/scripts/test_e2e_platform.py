@@ -122,6 +122,16 @@ def run_e2e_verification():
     }, format='json')
     check("إضافة مشروع برمجي مع رابط GitHub", add_proj_res.status_code in [200, 201], f"Status: {add_proj_res.status_code}")
 
+    # Field Training (INTERNSHIP) in months
+    add_exp_res = grad_client.post('/api/profiles/graduate/experiences/', {
+        "job_title": "تدريب ميداني تطوير ويب",
+        "company_name": "شركة التقنية المتقدمة",
+        "experience_type": "INTERNSHIP",
+        "duration_months": 6,
+        "description": "تدريب صيفي معتمد بالأشهر"
+    }, format='json')
+    check("إضافة سجل تدريب ميداني بالأشهر (6 أشهر)", add_exp_res.status_code == 201 and add_exp_res.data.get('months_count') == 6.0, f"Status: {add_exp_res.status_code}")
+
     # Video CV: أولاً رفع وتخزين فيديو حقيقي ثم تحديث إعدادات الخصوصية والمسار الداخلي
     dummy_video_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 1024
     dummy_video = SimpleUploadedFile("grad_cv.mp4", dummy_video_bytes, content_type="video/mp4")
@@ -240,10 +250,12 @@ def run_e2e_verification():
         "title": "مطور Full Stack (Python / React)",
         "description": "مطلوب مطور واجهات خلفية وأمامية للانضمام للفريق",
         "required_skills": "Python, React",
-        "required_major": "تقنية معلومات",
-        "required_exp": 1,
+        "required_major": "علوم الحاسوب",
+        "allow_related_majors": True,
+        "required_exp_months": 12,
         "required_projects": 1,
         "required_qualification": "BACHELOR",
+        "top_k_limit": 10,
         "location": "صنعاء",
         "job_type": "FULL_TIME",
         "skills_weight": 0.35,
@@ -275,16 +287,25 @@ def run_e2e_verification():
     }, format='json')
     check("منع تكرار التقديم على نفس الوظيفة (FR-28)", dup_apply_res.status_code == 400, f"Status: {dup_apply_res.status_code}")
 
-    # Check match result (including independent projects_score)
+    # Check match result (including independent projects_score & match_breakdown)
     match_res = grad_client.get(f'/api/matching/application/{app_id}/')
+    mb = match_res.data.get('match_breakdown') if match_res.status_code == 200 else {}
     check(
-        "احتساب درجات المطابقة الموزونة الخماسية ومعيار المشاريع المستقل للطلب",
-        match_res.status_code == 200 and match_res.data.get('projects_score') == 1.0,
+        "احتساب درجات المطابقة الخماسية وتفصيل match_breakdown بدون أثر للفيديو",
+        match_res.status_code == 200
+        and match_res.data.get('projects_score') == 1.0
+        and isinstance(mb, dict)
+        and mb.get('video_impact') == 0.0
+        and mb.get('specialization', {}).get('match_type') == 'RELATED',
         f"Status: {match_res.status_code}, Data: {getattr(match_res, 'data', {})}"
     )
     if match_res.status_code == 200:
         score_val = match_res.data.get('final_score') or match_res.data.get('score')
         print(f"    -> الدرجة النهائية المحسوبة: {score_val} (Sp={match_res.data.get('projects_score')})")
+
+    # Check Top-K endpoint
+    topk_res = comp_client.get(f'/api/matching/job/{job_id}/candidates/?range=TOP_K')
+    check("نطاق عرض أبرز المرشحين Top-K فوق الحد الأدنى للوظيفة (FR-17)", topk_res.status_code == 200 and len(topk_res.data) == 1)
 
     # 11. Test FR-14, FR-17, FR-29: Review Candidates, Update Status & Status History
     print("\n--- 10. اختبار مراجعة المتقدمين وسجل الحالات التاريخي (FR-14, 17, 29) ---")

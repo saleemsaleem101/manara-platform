@@ -16,8 +16,128 @@ class MatchingService:
         "EXPERT": 4,
     }
 
+    QUALIFICATION_LEVELS = {
+        "DIPLOMA": 1,
+        "BACHELOR": 2,
+        "MASTER": 3,
+        "DOCTORATE": 4,
+    }
+
+    CANONICAL_MAJOR_GROUPS = {
+        "computer_science": {
+            "علوم الحاسب",
+            "علوم الحاسوب",
+            "علوم الكمبيوتر",
+            "computer science",
+            "cs",
+        },
+        "software_engineering": {
+            "هندسة البرمجيات",
+            "هندسة برمجيات",
+            "software engineering",
+            "se",
+        },
+        "information_technology": {
+            "تقنية المعلومات",
+            "تكنولوجيا المعلومات",
+            "تكنولوجيا معلومات",
+            "تقنيه المعلومات",
+            "information technology",
+            "it",
+        },
+        "information_systems": {
+            "نظم المعلومات",
+            "نظم المعلومات الحاسوبية",
+            "نظم المعلومات الادارية",
+            "نظم معلومات",
+            "information systems",
+            "computer information systems",
+            "cis",
+            "mis",
+        },
+        "cybersecurity": {
+            "الامن السيبراني",
+            "امن المعلومات",
+            "الامن السيبراني والشبكات",
+            "امن سيبراني",
+            "cybersecurity",
+            "cyber security",
+            "information security",
+            "infosec",
+        },
+        "data_ai": {
+            "علوم البيانات",
+            "علم البيانات",
+            "علوم البيانات والتحليل الرقمي",
+            "الذكاء الاصطناعي",
+            "ذكاء اصطناعي",
+            "data science",
+            "artificial intelligence",
+            "ai",
+        },
+        "computer_networks_engineering": {
+            "هندسة الحاسب",
+            "هندسة الحاسوب",
+            "هندسة الشبكات",
+            "هندسة الشبكات والاتصالات",
+            "شبكات الحاسوب",
+            "computer engineering",
+            "network engineering",
+            "computer networks",
+            "ce",
+        },
+    }
+
+    COMPUTING_TEXT_KEYWORDS = (
+        "حاسوب",
+        "حاسب",
+        "برمجيات",
+        "برمجة",
+        "معلومات",
+        "سيبراني",
+        "شبكات",
+        "بيانات",
+        "ذكاء اصطناعي",
+        "اتصالات",
+        "computer",
+        "computing",
+        "software",
+        "information technology",
+        "information systems",
+        "cyber",
+        "network",
+        "data science",
+        "artificial intelligence",
+    )
+
     # الحد الأقصى للمهارات التقنية المعتمدة في الحساب لمنع تضخيم المهارات (Skill Stuffing - 11.2.2)
     MAX_TECHNICAL_SKILLS = 15
+
+    @staticmethod
+    def _normalize_major_text(value):
+        """تطبيع النص العربي والإنجليزي لاسم التخصص الأكاديمي لمقارنة دقيقة."""
+        text = str(value or "").strip().lower()
+        for src, dst in (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ة", "ه"), ("ى", "ي")):
+            text = text.replace(src, dst)
+        return " ".join(text.split())
+
+    @classmethod
+    def _classify_major_text(cls, value, major_obj=None):
+        """تحديد التخصص المعياري وما إذا كان من عائلة تخصصات الحاسوب وتقنية المعلومات."""
+        norm = cls._normalize_major_text(value)
+        if not norm and major_obj is not None:
+            norm = cls._normalize_major_text(getattr(major_obj, "major_name", ""))
+        canonical = None
+        for group_key, aliases in cls.CANONICAL_MAJOR_GROUPS.items():
+            if norm in aliases:
+                canonical = group_key
+                break
+        is_computing = bool(canonical)
+        if not is_computing and major_obj is not None and getattr(major_obj, "is_computing_major", False):
+            is_computing = True
+        if not is_computing and norm:
+            is_computing = any(kw in norm for kw in cls.COMPUTING_TEXT_KEYWORDS)
+        return norm, canonical, is_computing
 
     @staticmethod
     def jaccard_similarity(set_a, set_b):
@@ -47,22 +167,33 @@ class MatchingService:
         return getattr(skill_obj, "category", "TECHNICAL") != "SOFT"
 
     @classmethod
-    def calculate_skills_match(cls, graduate_skills, required_skills):
-        r"""
-        حساب معامل تغطية المهارات المطلوبة غير المتماثل بمستويات الإتقان (حالة Tversky بدون عقوبة الإضافات):
-        Ss = (sum_{s in G and R} w_s * level_factor) / (sum_{s in R} w_s + sum_{s in G \ R} w_extra)
-        حيث w_extra = 0.0 لمنع معاقبة الخريج على مهاراته الإضافية، مع قصر الحساب على المهارات التقنية
-        وسقف MAX_TECHNICAL_SKILLS = 15 لمنع تضخيم المهارات (Skill Stuffing).
-        وفي حال وجود مهارات إلزامية (is_required=True)، يتم تطبيق نسبة استيفاء المهارات الإلزامية:
-        Ss_final = Ss * (mandatory_matched / mandatory_total)
-        """
+    def _evaluate_skills_with_breakdown(cls, graduate_skills, required_skills):
+        """حساب معامل تغطية المهارات المطلوبة مع إرجاع تفصيل المستوفاة والناقصة (FR-16)."""
         tech_required = [rs for rs in required_skills if cls._is_technical_skill(rs)]
-        if not tech_required:
-            return 1.0
+        all_tech_graduate = [gs for gs in graduate_skills if cls._is_technical_skill(gs)]
+        tech_graduate = all_tech_graduate[: cls.MAX_TECHNICAL_SKILLS]
 
-        tech_graduate = [gs for gs in graduate_skills if cls._is_technical_skill(gs)][
-            : cls.MAX_TECHNICAL_SKILLS
-        ]
+        if not tech_required:
+            return 1.0, {
+                "score": 1.0,
+                "required_count": 0,
+                "matched": [],
+                "missing_required": [],
+                "missing_optional": [],
+                "extra": [
+                    {
+                        "skill_id": gs.skill_id,
+                        "name": gs.skill.name,
+                        "graduate_level": gs.proficiency_level,
+                    }
+                    for gs in tech_graduate
+                ],
+                "extra_count": len(tech_graduate),
+                "mandatory_total": 0,
+                "mandatory_matched": 0,
+                "capped_applied": len(all_tech_graduate) > cls.MAX_TECHNICAL_SKILLS,
+                "status": "MET",
+            }
 
         grad_map = {gs.skill_id: gs for gs in tech_graduate}
         req_map = {rs.skill_id: rs for rs in tech_required}
@@ -70,11 +201,14 @@ class MatchingService:
         intersection_sum = 0.0
         union_sum = sum(rs.weight for rs in tech_required)
 
-        # المهارات الإلزامية
         mandatory_total = sum(1 for rs in tech_required if rs.is_required)
         mandatory_matched = 0
+        matched_list = []
+        missing_required = []
+        missing_optional = []
 
         for rs in tech_required:
+            skill_name = rs.skill.name
             if rs.skill_id in grad_map:
                 gs = grad_map[rs.skill_id]
                 grad_lvl = cls.LEVEL_RANKS.get(gs.proficiency_level, 2)
@@ -83,10 +217,39 @@ class MatchingService:
                 intersection_sum += rs.weight * level_factor
                 if rs.is_required:
                     mandatory_matched += 1
+                matched_list.append(
+                    {
+                        "skill_id": rs.skill_id,
+                        "name": skill_name,
+                        "required_level": rs.required_level,
+                        "graduate_level": gs.proficiency_level,
+                        "is_required": bool(rs.is_required),
+                        "level_factor": round(level_factor, 2),
+                        "status": "MET" if level_factor >= 1.0 else "PARTIAL_LEVEL",
+                    }
+                )
+            else:
+                item = {
+                    "skill_id": rs.skill_id,
+                    "name": skill_name,
+                    "required_level": rs.required_level,
+                    "is_required": bool(rs.is_required),
+                }
+                if rs.is_required:
+                    missing_required.append(item)
+                else:
+                    missing_optional.append(item)
 
-        # مهارات الخريج الإضافية غير المطلوبة في الوظيفة بوزن 0.0 (تغطية غير متماثلة)
-        extra_skills_count = len(set(grad_map.keys()) - set(req_map.keys()))
-        union_sum += extra_skills_count * cls.EXTRA_SKILLS_WEIGHT
+        extra_ids = set(grad_map.keys()) - set(req_map.keys())
+        extra_list = [
+            {
+                "skill_id": sid,
+                "name": grad_map[sid].skill.name,
+                "graduate_level": grad_map[sid].proficiency_level,
+            }
+            for sid in sorted(extra_ids)
+        ]
+        union_sum += len(extra_ids) * cls.EXTRA_SKILLS_WEIGHT
 
         if union_sum == 0:
             base_score = 1.0
@@ -94,10 +257,66 @@ class MatchingService:
             base_score = intersection_sum / union_sum
 
         if mandatory_total > 0:
-            mandatory_ratio = mandatory_matched / mandatory_total
-            base_score *= mandatory_ratio
+            base_score *= mandatory_matched / mandatory_total
 
-        return round(min(max(base_score, 0.0), 1.0), 4)
+        final_score = round(min(max(base_score, 0.0), 1.0), 4)
+        status_label = "MET" if final_score >= 1.0 else ("PARTIAL" if matched_list else "MISSING")
+
+        return final_score, {
+            "score": final_score,
+            "required_count": len(tech_required),
+            "matched": matched_list,
+            "missing_required": missing_required,
+            "missing_optional": missing_optional,
+            "extra": extra_list,
+            "extra_count": len(extra_list),
+            "mandatory_total": mandatory_total,
+            "mandatory_matched": mandatory_matched,
+            "capped_applied": len(all_tech_graduate) > cls.MAX_TECHNICAL_SKILLS,
+            "status": status_label,
+        }
+
+    @classmethod
+    def calculate_skills_match(cls, graduate_skills, required_skills):
+        r"""
+        حساب معامل تغطية المهارات المطلوبة غير المتماثل بمستويات الإتقان (حالة Tversky بدون عقوبة الإضافات):
+        Ss = (sum_{s in G and R} w_s * level_factor) / (sum_{s in R} w_s + sum_{s in G \ R} w_extra)
+        حيث w_extra = 0.0 لمنع معاقبة الخريج على مهاراته الإضافية، مع قصر الحساب على المهارات التقنية
+        وسقف MAX_TECHNICAL_SKILLS = 15 لمنع تضخيم المهارات (Skill Stuffing).
+        """
+        score, _ = cls._evaluate_skills_with_breakdown(graduate_skills, required_skills)
+        return score
+
+    @classmethod
+    def _evaluate_projects_with_breakdown(cls, graduate_projects, required_projects=0):
+        """تقييم معيار المشاريع البرمجية الموثقة Sp وتفاصيله (12.2.2 و FR-16)."""
+        req = int(required_projects or 0)
+        verified_projects = [
+            p
+            for p in graduate_projects
+            if (getattr(p, "github_url", None) or "").strip()
+            or (getattr(p, "project_url", None) or "").strip()
+        ]
+        score = 1.0 if req <= 0 else round(min(len(verified_projects) / req, 1.0), 4)
+        status_label = "MET" if score >= 1.0 else ("PARTIAL" if verified_projects else "MISSING")
+        return score, {
+            "score": score,
+            "required_projects": req,
+            "verified_count": len(verified_projects),
+            "total_submitted_count": len(graduate_projects),
+            "verified_projects": [
+                {
+                    "id": getattr(p, "id", None),
+                    "title": getattr(p, "title", ""),
+                    "has_github": bool((getattr(p, "github_url", None) or "").strip()),
+                    "has_demo": bool((getattr(p, "project_url", None) or "").strip()),
+                }
+                for p in verified_projects
+            ],
+            "unverified_count": max(0, len(graduate_projects) - len(verified_projects)),
+            "missing_count": max(0, req - len(verified_projects)),
+            "status": status_label,
+        }
 
     @classmethod
     def calculate_projects_match(cls, graduate_projects, required_projects=0):
@@ -106,22 +325,202 @@ class MatchingService:
         Sp = min(P_grad / P_req, 1.0) عند اشتراط مشاريع (required_projects > 0)، و 1.0 عند عدم الاشتراط.
         يُحتسب فقط المشروع الموثق برابط GitHub أو رابط عمل حي (project_url).
         """
-        req = int(required_projects or 0)
-        if req <= 0:
-            return 1.0
-
-        verified_count = sum(
-            1
-            for p in graduate_projects
-            if (getattr(p, "github_url", None) or "").strip()
-            or (getattr(p, "project_url", None) or "").strip()
-        )
-        return round(min(verified_count / req, 1.0), 4)
+        score, _ = cls._evaluate_projects_with_breakdown(graduate_projects, required_projects)
+        return score
 
     @classmethod
     def calculateProjectsMatch(cls, graduate_projects, required_projects=0):
         """الاسم التوافقي لدالة معيار المشاريع."""
         return cls.calculate_projects_match(graduate_projects, required_projects)
+
+    @classmethod
+    def _evaluate_major_with_breakdown(cls, profile, job, qual_records=None):
+        """
+        حساب مطابقة التخصص الأكاديمي الهرمي Sm وفق الفقرة (12.2.2) وجدول (2-1):
+        - 1.0 للتطابق التام (أو عبر المرادفات المعتمدة/معرف التخصص).
+        - 0.5 لتخصص حاسوبي متقارب عند تفعيل allow_related_majors.
+        - 0.0 لغير ذلك.
+        """
+        if qual_records is None:
+            qual_records = list(profile.qualifications.select_related("major").all())
+
+        allow_related = bool(getattr(job, "allow_related_majors", True))
+        job_major_obj = getattr(job, "major", None) if getattr(job, "major_id", None) else None
+        job_spec_raw = (
+            getattr(job, "required_major", "")
+            or getattr(job, "specialization_required", "")
+            or (job_major_obj.major_name if job_major_obj else "")
+            or ""
+        ).strip()
+        job_norm, job_canonical, job_is_computing = cls._classify_major_text(
+            job_spec_raw, job_major_obj
+        )
+
+        # تجميع كافة تخصصات الخريج (الملف الشخصي + جدول المؤهلات)
+        grad_candidates = []
+        p_spec_raw = (getattr(profile, "specialization", "") or "").strip()
+        if p_spec_raw:
+            grad_candidates.append((p_spec_raw, None))
+        for q in qual_records:
+            q_major = getattr(q, "major", None)
+            if q_major and q_major.major_name:
+                grad_candidates.append((q_major.major_name.strip(), q_major))
+
+        grad_major_display = p_spec_raw or (
+            grad_candidates[0][0] if grad_candidates else ""
+        )
+
+        if not job_major_obj and not job_norm:
+            return 0.0, {
+                "score": 0.0,
+                "required_major": job_spec_raw,
+                "graduate_major": grad_major_display,
+                "allow_related_majors": allow_related,
+                "match_type": "NOT_SPECIFIED",
+                "status": "MISSING",
+            }
+
+        best_score = 0.0
+        best_type = "MISMATCH" if grad_candidates else "MISSING"
+
+        for text_val, g_major_obj in grad_candidates:
+            # 1. تطابق مباشر بمعرف Major في ERD
+            if job_major_obj and g_major_obj and job_major_obj.id == g_major_obj.id:
+                best_score = 1.0
+                best_type = "EXACT"
+                break
+
+            g_norm, g_canonical, g_is_computing = cls._classify_major_text(
+                text_val, g_major_obj
+            )
+
+            # 2. تطابق تام عبر الاسم المعياري أو الصيغ المترادفة (مثل: علوم الحاسب == علوم الحاسوب)
+            if job_canonical and g_canonical and job_canonical == g_canonical:
+                best_score = 1.0
+                best_type = "EXACT"
+                break
+            if job_norm and g_norm and (job_norm == g_norm or job_norm in g_norm or g_norm in job_norm):
+                best_score = 1.0
+                best_type = "EXACT"
+                break
+
+            # 3. تطابق هرمي مرن لتخصص حاسوبي متقارب (0.5) عند تفعيل allow_related_majors
+            is_hierarchical_pair = bool(
+                job_major_obj
+                and g_major_obj
+                and (
+                    job_major_obj.parent_major_id == g_major_obj.id
+                    or g_major_obj.parent_major_id == job_major_obj.id
+                    or (
+                        job_major_obj.parent_major_id is not None
+                        and job_major_obj.parent_major_id == g_major_obj.parent_major_id
+                    )
+                )
+            )
+            if (is_hierarchical_pair or (job_is_computing and g_is_computing)) and best_score < 0.5:
+                if allow_related:
+                    best_score = 0.5
+                    best_type = "RELATED"
+                elif best_type == "MISMATCH":
+                    best_type = "RELATED_DISABLED"
+
+        status_label = "MET" if best_score >= 1.0 else ("PARTIAL" if best_score > 0 else "MISSING")
+        return best_score, {
+            "score": best_score,
+            "required_major": job_spec_raw,
+            "graduate_major": grad_major_display,
+            "allow_related_majors": allow_related,
+            "match_type": best_type,
+            "status": status_label,
+        }
+
+    @classmethod
+    def _evaluate_experience_with_breakdown(cls, profile, job, exp_records=None):
+        """
+        حساب معيار الخبرة العملية والتدريب الميداني بالأشهر Se وفق الفقرة (12.2.2):
+        Se = min((E_work + E_intern) / E_req, 1.0)، و 1.0 عند عدم اشتراط خبرة.
+        ملاحظة: الفيديو التعريفي اختياري (FR-08) ولا يضيف أي درجة هنا.
+        """
+        if exp_records is None:
+            exp_records = list(profile.experiences.all())
+
+        work_months_records = 0.0
+        intern_months_records = 0.0
+        for exp in exp_records:
+            if not getattr(exp, "is_verified", True):
+                continue
+            months = float(getattr(exp, "months_count", 0.0) or 0.0)
+            if getattr(exp, "experience_type", "WORK") == "INTERNSHIP":
+                intern_months_records += months
+            else:
+                work_months_records += months
+
+        from profiles.models import GraduateProfile
+
+        scalar_work_months = GraduateProfile.parse_experience_text_to_months(
+            getattr(profile, "years_of_experience", "0")
+        )
+        work_months = round(max(work_months_records, scalar_work_months), 1)
+        intern_months = round(intern_months_records, 1)
+        total_months = round(work_months + intern_months, 1)
+
+        if hasattr(job, "effective_required_exp_months"):
+            req_months = float(job.effective_required_exp_months)
+        else:
+            req_months_field = getattr(job, "required_exp_months", None)
+            if req_months_field is not None:
+                req_months = float(req_months_field)
+            else:
+                req_years = float(
+                    getattr(job, "minimum_experience_years", 0.0)
+                    or getattr(job, "required_exp", 0.0)
+                    or 0.0
+                )
+                req_months = round(req_years * 12.0, 1)
+
+        if req_months <= 0.0:
+            score = 1.0
+        else:
+            score = round(min(total_months / req_months, 1.0), 4)
+
+        status_label = "MET" if score >= 1.0 else ("PARTIAL" if total_months > 0 else "MISSING")
+        return score, {
+            "score": score,
+            "required_months": round(req_months, 1),
+            "work_months": work_months,
+            "internship_months": intern_months,
+            "total_months": total_months,
+            "missing_months": round(max(0.0, req_months - total_months), 1),
+            "status": status_label,
+        }
+
+    @classmethod
+    def _evaluate_qualification_with_breakdown(cls, profile, job, qual_records=None):
+        """
+        حساب توافق المؤهل العلمي الثنائي Sq وفق الشكل (3-5) والفقرة (12.2.2):
+        1.0 إذا استوفى أو تجاوز السلم الترتيبي المطلوب (دبلوم=1..دكتوراه=4)، و 0.0 خلاف ذلك.
+        """
+        if qual_records is None:
+            qual_records = list(profile.qualifications.all())
+
+        reverse_levels = {v: k for k, v in cls.QUALIFICATION_LEVELS.items()}
+        if qual_records:
+            grad_lvl = max(cls.QUALIFICATION_LEVELS.get(q.degree, 2) for q in qual_records)
+            grad_code = reverse_levels.get(grad_lvl, "BACHELOR")
+        else:
+            grad_code = getattr(profile, "qualification_level", None) or "BACHELOR"
+            grad_lvl = cls.QUALIFICATION_LEVELS.get(grad_code, 2)
+
+        job_code = getattr(job, "qualification_required", None) or getattr(job, "required_qualification", None) or "BACHELOR"
+        job_lvl = cls.QUALIFICATION_LEVELS.get(job_code, 2)
+
+        score = 1.0 if grad_lvl >= job_lvl else 0.0
+        return score, {
+            "score": score,
+            "required_level": job_code,
+            "graduate_level": grad_code,
+            "status": "MET" if score >= 1.0 else "NOT_MET",
+        }
 
     @staticmethod
     def calculate_score(skills_score, *args, **kwargs):
@@ -168,13 +567,13 @@ class MatchingService:
     @classmethod
     def calculate_match_scores(cls, profile, job):
         """
-        حساب معايير التوافق الخمسة بين الخريج والوظيفة وفق الفصل الثاني (10.2.2 - 12.2.2) و FR-15:
-        1. مطابقة المهارات التقنية Ss (التغطية غير المتماثلة بدون عقوبة الإضافات)
+        حساب معايير التوافق الخمسة وتفصيل الأسباب بين الخريج والوظيفة وفق الفصل الثاني (10.2.2 - 12.2.2) و FR-15 / FR-16:
+        1. مطابقة المهارات التقنية Ss (التغطية غير المتماثلة بدون عقوبة الإضافات وسقف 15 مهارة)
         2. مطابقة المشاريع البرمجية الموثقة Sp (مستقل، برابط GitHub أو Live Demo)
-        3. مطابقة سنوات الخبرة Se
-        4. مطابقة التخصص Sm
-        5. مطابقة المؤهل العلمي Sq
-        6. الدرجة النهائية Score = ws*Ss + wp*Sp + we*Se + wm*Sm + wq*Sq
+        3. مطابقة الخبرة العملية والتدريب الميداني بالأشهر Se = min((E_work + E_intern) / E_req, 1)
+        4. مطابقة التخصص الأكاديمي الهرمي Sm (1.0 تام / 0.5 متقارب عند تفعيل allow_related_majors / 0.0)
+        5. مطابقة المؤهل العلمي الثنائي Sq (1.0 إذا >= المطلوب، 0.0 خلاف ذلك)
+        6. الدرجة النهائية Score = ws*Ss + wp*Sp + we*Se + wm*Sm + wq*Sq (الفيديو = 0.0 تأثير)
         """
         # 1. حساب مطابقة المهارات التقنية (Skills Score)
         if hasattr(job, "required_skills_set") and hasattr(
@@ -188,122 +587,32 @@ class MatchingService:
         else:
             required_skills = []
         graduate_skills = list(profile.skills.select_related("skill").all())
-        skills_score = cls.calculate_skills_match(graduate_skills, required_skills)
+        skills_score, skills_details = cls._evaluate_skills_with_breakdown(
+            graduate_skills, required_skills
+        )
 
         # 2. حساب مطابقة المشاريع البرمجية الموثقة كمعيار مستقل (Projects Score)
         projects_list = list(profile.projects.all())
-        projects_score = cls.calculate_projects_match(
+        projects_score, projects_details = cls._evaluate_projects_with_breakdown(
             projects_list, getattr(job, "required_projects", 0)
         )
 
-        # 3. حساب مطابقة التخصص (Specialization Score)
-        # توثيق: مطابقة التخصص تعتمد أولاً على الربط العلائقي مع Major، ثم المطابقة النصية بـ icontains لمرونة الصيغ العربية
-        p_spec = (profile.specialization or "").strip().lower()
-        j_spec = (
-            (
-                getattr(job, "specialization_required", "")
-                or getattr(job, "required_major", "")
-                or ""
-            )
-            .strip()
-            .lower()
+        # 3. تحميل المؤهلات مرة واحدة لحساب التخصص الهرمي والمؤهل الثنائي دون استعلامات مكررة
+        qual_records = list(profile.qualifications.select_related("major").all())
+        specialization_score, major_details = cls._evaluate_major_with_breakdown(
+            profile, job, qual_records=qual_records
         )
 
-        major_matched = False
-        if getattr(job, "major_id", None):
-            if profile.qualifications.filter(major_id=job.major_id).exists():
-                major_matched = True
-            elif job.major and (
-                job.major.major_name.strip().lower() in p_spec
-                or p_spec in job.major.major_name.strip().lower()
-            ):
-                major_matched = True
-            elif (
-                job.major
-                and profile.qualifications.filter(
-                    major__major_name__icontains=job.major.major_name
-                ).exists()
-            ):
-                major_matched = True
-        elif j_spec:
-            if p_spec and (p_spec in j_spec or j_spec in p_spec):
-                major_matched = True
-            elif profile.qualifications.filter(
-                major__major_name__icontains=j_spec
-            ).exists():
-                major_matched = True
-
-        specialization_score = 1.0 if major_matched else 0.0
-
-        # 3. حساب مطابقة سنوات الخبرة (Experience Score)
-        req_exp = float(
-            getattr(job, "minimum_experience_years", 0.0)
-            or getattr(job, "required_exp", 0.0)
-            or 0.0
+        # 4. حساب مطابقة الخبرة العملية والتدريب الميداني بالأشهر (Experience Score)
+        exp_records = list(profile.experiences.all())
+        experience_score, exp_details = cls._evaluate_experience_with_breakdown(
+            profile, job, exp_records=exp_records
         )
 
-        # حساب الخبرة التراكمية من جدول experiences العلائقي
-        from django.utils import timezone
-
-        today = timezone.now().date()
-        total_exp_days = 0
-        for exp in profile.experiences.all():
-            start = exp.start_date
-            end = exp.end_date or today
-            if start and end >= start:
-                total_exp_days += (end - start).days
-
-        calculated_years = round(total_exp_days / 365.25, 1)
-
-        # تحليل نص الخبرة باللغة العربية عبر mapping صريح يسبق Regex
-        val_str = str(profile.years_of_experience or "").strip()
-        EXP_ARABIC_MAPPING = {
-            "حديث التخرج": 0.0,
-            "حديث تخرج": 0.0,
-            "بدون خبرة": 0.0,
-            "لا يوجد": 0.0,
-            "صفر": 0.0,
-            "أقل من سنة": 0.5,
-            "سنة": 1.0,
-            "سنة واحدة": 1.0,
-            "سنتين": 2.0,
-            "ثلاث سنوات": 3.0,
-            "أربع سنوات": 4.0,
-            "خمس سنوات": 5.0,
-        }
-
-        grad_exp_val = None
-        for arabic_term, mapped_val in EXP_ARABIC_MAPPING.items():
-            if arabic_term in val_str:
-                grad_exp_val = mapped_val
-                break
-
-        if grad_exp_val is None:
-            try:
-                import re
-
-                m = re.findall(r"\d+\.?\d*", val_str)
-                grad_exp_val = float(m[0]) if m else 0.0
-            except (ValueError, TypeError):
-                grad_exp_val = 0.0
-
-        grad_exp = max(grad_exp_val, calculated_years)
-        experience_score = 1.0 if req_exp == 0.0 else min(grad_exp / req_exp, 1.0)
-
-        # 5. حساب مطابقة المؤهل العلمي (Qualification Score)
-        qualification_levels = {
-            "DIPLOMA": 1,
-            "BACHELOR": 2,
-            "MASTER": 3,
-            "DOCTORATE": 4,
-        }
-        qual_records = profile.qualifications.all()
-        if qual_records.exists():
-            grad_lvl = max(qualification_levels.get(q.degree, 2) for q in qual_records)
-        else:
-            grad_lvl = qualification_levels.get(profile.qualification_level, 2)
-        job_lvl = qualification_levels.get(job.qualification_required, 2)
-        qualification_score = min(grad_lvl / job_lvl, 1.0)
+        # 5. حساب مطابقة المؤهل العلمي الثنائي (Qualification Score)
+        qualification_score, qual_details = cls._evaluate_qualification_with_breakdown(
+            profile, job, qual_records=qual_records
+        )
 
         # 6. حساب النتيجة الإجمالية الموزونة الخماسية (Final Score)
         final_score = cls.calculate_score(
@@ -315,6 +624,25 @@ class MatchingService:
             job,
         )
 
+        skills_details["weight"] = float(job.skills_weight)
+        projects_details["weight"] = float(getattr(job, "projects_weight", 0.20))
+        exp_details["weight"] = float(job.experience_weight)
+        major_details["weight"] = float(job.specialization_weight)
+        qual_details["weight"] = float(job.qualification_weight)
+
+        min_score = float(getattr(job, "minimum_match_score", 0.60) or 0.60)
+        match_breakdown = {
+            "skills": skills_details,
+            "projects": projects_details,
+            "experience": exp_details,
+            "specialization": major_details,
+            "qualification": qual_details,
+            "video_impact": 0.0,
+            "final_score": final_score,
+            "minimum_match_score": min_score,
+            "is_eligible": final_score >= min_score,
+        }
+
         return {
             "skills_score": round(skills_score, 4),
             "projects_score": round(projects_score, 4),
@@ -322,6 +650,7 @@ class MatchingService:
             "experience_score": round(experience_score, 4),
             "qualification_score": round(qualification_score, 4),
             "final_score": final_score,
+            "match_breakdown": match_breakdown,
         }
 
     @classmethod
@@ -334,7 +663,7 @@ class MatchingService:
 
         scores = cls.calculate_match_scores(profile, job)
 
-        # حفظ أو تحديث النتيجة في قاعدة البيانات
+        # حفظ أو تحديث النتيجة وتفاصيلها (match_breakdown) في قاعدة البيانات
         result, _ = MatchingResult.objects.update_or_create(
             application=application,
             defaults={"job": job, "graduate": profile, **scores},
@@ -348,7 +677,7 @@ class MatchingService:
 
     @classmethod
     def calculate_graduate_job_match(cls, graduate, job):
-        """حساب المطابقة المباشرة بين خريج ووظيفة وحفظ النتيجة في MATCH_RESULTS."""
+        """حساب المطابقة المباشرة بين خريج ووظيفة وحفظ النتيجة والتفاصيل في MATCH_RESULTS."""
         scores = cls.calculate_match_scores(graduate, job)
         result, _ = MatchingResult.objects.update_or_create(
             job=job, graduate=graduate, application=None, defaults=scores
@@ -361,38 +690,53 @@ class MatchingService:
         return cls.compare_profiles(application)
 
     @staticmethod
-    def rank_candidates(job, applications=None):
+    def rank_candidates(
+        job,
+        applications=None,
+        *,
+        min_score=None,
+        top_k=None,
+        enforce_min_score=False,
+    ):
         """
         ترتيب المرشحين المتقدمين لوظيفة وفق درجة التوافق (+ rankCandidates في مخطط الأصناف و FR-17).
-        تسريع الأداء عبر prefetch للمهارات والمشاريع واستخدام annotate لدرجة المطابقة (NFR-03).
+        يدعم التصفية بالحد الأدنى للتوافق ونطاق العرض Top-K مع إتاحة عرض الباقين دون رفض آلي (NFR-03).
         """
         from jobs.models import Application
         from django.db.models import F
 
         if applications is None:
             applications = Application.objects.filter(job=job)
-        return (
+        qs = (
             applications.select_related("profile", "profile__user", "matching_result")
             .prefetch_related(
                 "profile__skills__skill",
                 "profile__projects",
-                "profile__qualifications",
+                "profile__qualifications__major",
                 "profile__experiences",
             )
             .annotate(ranked_score=F("matching_result__final_score"))
-            .order_by("-ranked_score", "-applied_at")
+            .order_by(F("ranked_score").desc(nulls_last=True), "-applied_at")
         )
+        if enforce_min_score:
+            threshold = float(
+                job.minimum_match_score if min_score is None else min_score
+            )
+            qs = qs.filter(matching_result__final_score__gte=threshold)
+        if top_k is not None and int(top_k) > 0:
+            qs = qs[: int(top_k)]
+        return qs
 
     @classmethod
-    def rankCandidates(cls, job, applications=None):
+    def rankCandidates(cls, job, applications=None, **kwargs):
         """الاسم المطابق لـ Class Diagram (الشكل 3-4)."""
-        return cls.rank_candidates(job, applications)
+        return cls.rank_candidates(job, applications, **kwargs)
 
     @classmethod
     def _bulk_recalculate_applications(
         cls, apps, *, fixed_job=None, fixed_profile=None
     ):
-        """دالة مساعدة مشتركة لتحديث Application و MatchingResult ذرياً عبر bulk_update."""
+        """دالة مساعدة مشتركة لتحديث Application و MatchingResult و match_breakdown ذرياً عبر bulk_update."""
         from jobs.models import Application
         from django.db import transaction
 
@@ -412,6 +756,7 @@ class MatchingService:
             "experience_score",
             "qualification_score",
             "final_score",
+            "match_breakdown",
         ]
 
         with transaction.atomic():
@@ -432,6 +777,7 @@ class MatchingService:
                     mr.experience_score = scores["experience_score"]
                     mr.qualification_score = scores["qualification_score"]
                     mr.final_score = scores["final_score"]
+                    mr.match_breakdown = scores["match_breakdown"]
                     results_to_update.append(mr)
                     results.append(mr)
                 else:

@@ -573,3 +573,198 @@ class FiveCriteriaAndProjectsMatchingTestCase(TestCase):
         self.assertIn('skills', res16.data)
 
 
+class SixPointsAlignmentAndTopKTestCase(TestCase):
+    """اختبارات المرحلة 5 للنقاط الست: الفيديو 0%، الخبرة بالأشهر، التخصص الهرمي، المؤهل الثنائي، match_breakdown، و Top-K."""
+
+    def setUp(self):
+        from matching.services import MatchingService
+        self.service = MatchingService
+
+        self.company_user = User.objects.create_user(
+            email='sp_comp@example.com', name='SP Corp',
+            role='COMPANY', password='StrongPass123!', email_verified=True
+        )
+        self.company = Company.objects.create(
+            user=self.company_user, company_name='SP Corp',
+            verification_status='APPROVED'
+        )
+        self.grad_user = User.objects.create_user(
+            email='sp_grad@example.com', name='SP Grad',
+            role='GRADUATE', password='StrongPass123!', email_verified=True
+        )
+        self.profile = GraduateProfile.objects.create(
+            user=self.grad_user,
+            specialization='تقنية معلومات',
+            qualification_level='BACHELOR',
+            years_of_experience='0',
+            video_cv_url='/api/profiles/graduate/video/stream/1/',
+            video_verified=True,
+        )
+
+    def test_word_doc_exact_numeric_example_with_internship_months(self):
+        """المثال العددي المعتمد في 3-1.docx (12.2.2): 0.35*0.75 + 0.20*1 + 0.20*0.5 + 0.15*0.5 + 0.10*1 = 0.7375."""
+        from profiles.models import Experience, Project
+
+        s_py = Skill.objects.create(name='W_Python', category='TECHNICAL')
+        s_dj = Skill.objects.create(name='W_Django', category='TECHNICAL')
+        s_pg = Skill.objects.create(name='W_Postgres', category='TECHNICAL')
+        s_git = Skill.objects.create(name='W_Git', category='TECHNICAL')
+        s_rc = Skill.objects.create(name='W_React', category='TECHNICAL')
+
+        for sk in (s_py, s_dj, s_pg, s_rc):
+            GraduateSkill.objects.create(profile=self.profile, skill=sk, proficiency_level='INTERMEDIATE')
+
+        Project.objects.create(
+            profile=self.profile, title='Proj 1', description='d', technologies='Py',
+            github_url='https://github.com/grad/p1'
+        )
+        Project.objects.create(
+            profile=self.profile, title='Proj 2', description='d', technologies='React',
+            project_url='https://demo.grad.dev'
+        )
+        Experience.objects.create(
+            graduate=self.profile, job_title='Field Training', company_name='YemenTech',
+            experience_type='INTERNSHIP', duration_months=6
+        )
+
+        job = Job.objects.create(
+            company=self.company,
+            title='Backend Eng',
+            description='d',
+            required_major='علوم الحاسوب',
+            allow_related_majors=True,
+            required_exp_months=12,
+            required_projects=2,
+            required_qualification='BACHELOR',
+        )
+        for sk in (s_py, s_dj, s_pg, s_git):
+            JobSkill.objects.create(job=job, skill=sk, required_level='INTERMEDIATE', weight=1.0, is_required=False)
+
+        app = Application.objects.create(job=job, profile=self.profile)
+        mr = calculate_application_match(app)
+
+        self.assertEqual(mr.skills_score, 0.75)
+        self.assertEqual(mr.projects_score, 1.0)
+        self.assertEqual(mr.experience_score, 0.5)
+        self.assertEqual(mr.specialization_score, 0.5)
+        self.assertEqual(mr.qualification_score, 1.0)
+        self.assertEqual(mr.final_score, 0.7375)
+        self.assertEqual(mr.match_breakdown['video_impact'], 0.0)
+        self.assertEqual(mr.match_breakdown['experience']['work_months'], 0.0)
+        self.assertEqual(mr.match_breakdown['experience']['internship_months'], 6.0)
+        self.assertEqual(len(mr.match_breakdown['skills']['matched']), 3)
+        self.assertEqual([m['name'] for m in mr.match_breakdown['skills']['missing_optional']], ['W_Git'])
+        self.assertEqual(mr.match_breakdown['specialization']['match_type'], 'RELATED')
+
+    def test_hierarchical_major_toggle_and_arabic_aliases_and_binary_qualification(self):
+        """التحقق من التخصص الهرمي (1.0 / 0.5 / 0.0) وترادفات الأسماء والمؤهل الثنائي (1 / 0)."""
+        from profiles.models import Major, Qualification
+
+        job = Job.objects.create(
+            company=self.company,
+            title='AI Role',
+            description='d',
+            required_major='علوم الحاسب',
+            allow_related_majors=True,
+            required_qualification='BACHELOR',
+        )
+        # علوم الحاسوب == علوم الحاسب (ترادف تام -> 1.0)
+        self.profile.specialization = 'علوم الحاسوب'
+        self.profile.qualification_level = 'DIPLOMA'  # دبلوم أمام بكالوريوس -> 0.0 ثنائي
+        self.profile.save()
+
+        scores_alias_diploma = self.service.calculate_match_scores(self.profile, job)
+        self.assertEqual(scores_alias_diploma['specialization_score'], 1.0)
+        self.assertEqual(scores_alias_diploma['qualification_score'], 0.0)
+        self.assertEqual(scores_alias_diploma['match_breakdown']['qualification']['status'], 'NOT_MET')
+
+        # تخصص متقارب عند تعطيل allow_related_majors -> 0.0
+        self.profile.specialization = 'هندسة البرمجيات'
+        self.profile.qualification_level = 'MASTER'  # أعلى من البكالوريوس -> 1.0
+        self.profile.save()
+        job.allow_related_majors = False
+        job.save()
+
+        scores_disabled = self.service.calculate_match_scores(self.profile, job)
+        self.assertEqual(scores_disabled['specialization_score'], 0.0)
+        self.assertEqual(scores_disabled['qualification_score'], 1.0)
+
+        # تخصص غير حاسوبي مع تفعيل الخيار -> يظل 0.0
+        job.allow_related_majors = True
+        job.save()
+        self.profile.specialization = 'التاريخ'
+        self.profile.save()
+        scores_non_it = self.service.calculate_match_scores(self.profile, job)
+        self.assertEqual(scores_non_it['specialization_score'], 0.0)
+
+        # مطابقة هرمية via Major.parent_major
+        root_major = Major.objects.create(major_name='Computing Root', college='IT', major_family='COMPUTING')
+        child_major = Major.objects.create(
+            major_name='Cloud Track', college='IT', major_family='COMPUTING', parent_major=root_major
+        )
+        job.major = root_major
+        job.required_major = 'Computing Root'
+        job.save()
+        self.profile.specialization = ''
+        self.profile.save()
+        Qualification.objects.create(
+            graduate=self.profile, degree='BACHELOR', major=child_major, university='Sanaa Univ', graduation_year=2025
+        )
+        scores_parent = self.service.calculate_match_scores(self.profile, job)
+        self.assertEqual(scores_parent['specialization_score'], 0.5)
+
+    def test_top_k_limit_and_dynamic_min_score_without_auto_reject(self):
+        """FR-17: عرض القائمة المختصرة Top-K فوق min_score الفعلي للوظيفة دون رفض آلي للباقين."""
+        from rest_framework.test import APIClient
+        from matching.models import MatchingResult
+
+        job = Job.objects.create(
+            company=self.company,
+            title='TopK Role',
+            description='d',
+            required_major='علوم الحاسوب',
+            minimum_match_score=0.70,
+            top_k_limit=2,
+        )
+
+        scores_vals = [0.95, 0.85, 0.75, 0.40]
+        apps = []
+        for idx, val in enumerate(scores_vals):
+            u = User.objects.create_user(
+                email=f'topk_grad_{idx}@example.com', name=f'Cand {idx}',
+                role='GRADUATE', password='StrongPass123!'
+            )
+            gp = GraduateProfile.objects.create(user=u, specialization='علوم الحاسوب')
+            app = Application.objects.create(job=job, profile=gp, match_score=val)
+            MatchingResult.objects.create(
+                application=app, job=job, graduate=gp,
+                skills_score=val, projects_score=val, specialization_score=val,
+                experience_score=val, qualification_score=val, final_score=val,
+            )
+            apps.append(app)
+
+        client = APIClient()
+        client.force_authenticate(user=self.company_user)
+
+        res_topk = client.get(f'/api/matching/job/{job.id}/candidates/?range=TOP_K')
+        self.assertEqual(res_topk.status_code, 200)
+        self.assertEqual(len(res_topk.data), 2)
+        self.assertEqual([item['matching_score'] for item in res_topk.data], [0.95, 0.85])
+
+        res_topk3 = client.get(f'/api/matching/job/{job.id}/candidates/?range=TOP_K&top_k=3')
+        self.assertEqual(res_topk3.status_code, 200)
+        self.assertEqual([item['matching_score'] for item in res_topk3.data], [0.95, 0.85, 0.75])
+
+        res_below = client.get(f'/api/matching/job/{job.id}/candidates/?range=BELOW')
+        self.assertEqual(res_below.status_code, 200)
+        self.assertEqual([item['matching_score'] for item in res_below.data], [0.40])
+
+        res_all = client.get(f'/api/matching/job/{job.id}/candidates/')
+        self.assertEqual(res_all.status_code, 200)
+        self.assertEqual(len(res_all.data), 4)
+        for app in apps:
+            app.refresh_from_db()
+            self.assertEqual(app.status, 'SUBMITTED')
+
+
+

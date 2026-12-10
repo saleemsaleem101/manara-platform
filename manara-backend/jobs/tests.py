@@ -133,6 +133,34 @@ class JobSerializerTestCase(TestCase):
         self.assertFalse(s_bad.is_valid())
         self.assertIn('weights', s_bad.errors)
 
+    def test_required_exp_months_allow_related_majors_and_top_k_serializer(self):
+        """التحقق من حقول المرحلة 1 و3 في JobSerializer: الأشهر والتخصصات المتقاربة و Top-K."""
+        data = {
+            'title': 'Full Stack Junior',
+            'description': 'Role description',
+            'required_major': 'علوم الحاسوب',
+            'allow_related_majors': False,
+            'required_exp_months': 18,
+            'required_projects': 2,
+            'top_k_limit': 15,
+        }
+        s = JobSerializer(data=data)
+        self.assertTrue(s.is_valid(), s.errors)
+        job = s.save(company=self.company)
+        self.assertEqual(job.required_exp_months, 18)
+        self.assertEqual(job.required_exp, 1)
+        self.assertFalse(job.allow_related_majors)
+        self.assertEqual(job.top_k_limit, 15)
+
+        s_all = JobSerializer(instance=job, data={'top_k_limit': 'ALL'}, partial=True)
+        self.assertTrue(s_all.is_valid(), s_all.errors)
+        updated = s_all.save()
+        self.assertIsNone(updated.top_k_limit)
+
+        s_bad_topk = JobSerializer(instance=job, data={'top_k_limit': 1500}, partial=True)
+        self.assertFalse(s_bad_topk.is_valid())
+        self.assertIn('top_k_limit', s_bad_topk.errors)
+
 
 class ApplicationThresholdTestCase(TestCase):
     def setUp(self):
