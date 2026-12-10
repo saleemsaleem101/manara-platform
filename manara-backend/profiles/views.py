@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -278,6 +279,31 @@ class GraduateSkillListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         return GraduateSkill.objects.filter(profile__user=self.request.user).select_related("skill").order_by('id')
 
+    @staticmethod
+    def _validate_technical_skills_cap(profile, incoming_skills):
+        """التحقق من عدم تجاوز الحد الأقصى (15 مهارة تقنية أساسية) منعاً لتضخيم المهارات (Skill Stuffing)."""
+        from matching.services import MatchingService
+        max_tech = MatchingService.MAX_TECHNICAL_SKILLS
+        incoming_tech_ids = {
+            sk.id for sk in incoming_skills
+            if sk is not None and getattr(sk, 'category', 'TECHNICAL') != 'SOFT'
+        }
+        if not incoming_tech_ids:
+            return
+        existing_tech_ids = set(
+            GraduateSkill.objects.filter(
+                profile=profile, skill__category='TECHNICAL'
+            ).values_list('skill_id', flat=True)
+        )
+        total_after = len(existing_tech_ids | incoming_tech_ids)
+        if total_after > max_tech:
+            raise DRFValidationError({
+                'skills': (
+                    f'الحد الأقصى المسموح به للمهارات التقنية هو {max_tech} مهارة فقط '
+                    f'منعاً لتضخيم الملف المهني (Skill Stuffing). الإجمالي بعد الإضافة: {total_after}.'
+                )
+            })
+
     def create(self, request, *args, **kwargs):
         is_many = isinstance(request.data, list)
         profile, _ = GraduateProfile.objects.get_or_create(user=request.user)
@@ -286,6 +312,9 @@ class GraduateSkillListCreateView(generics.ListCreateAPIView):
                 return Response([], status=status.HTTP_200_OK)
             serializer = self.get_serializer(data=request.data, many=True)
             serializer.is_valid(raise_exception=True)
+            self._validate_technical_skills_cap(
+                profile, [item.get('skill') for item in serializer.validated_data]
+            )
 
             created_instances = []
             for item in serializer.validated_data:
@@ -306,6 +335,7 @@ class GraduateSkillListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         profile, _ = GraduateProfile.objects.get_or_create(user=self.request.user)
+        self._validate_technical_skills_cap(profile, [serializer.validated_data.get('skill')])
         serializer.save(profile=profile)
         from matching.services import MatchingService
         MatchingService.recalculate_for_profile(profile)
@@ -355,6 +385,8 @@ class ProjectListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         profile, _ = GraduateProfile.objects.get_or_create(user=self.request.user)
         serializer.save(profile=profile)
+        from matching.services import MatchingService
+        MatchingService.recalculate_for_profile(profile)
 
 
 class ProjectDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -369,6 +401,17 @@ class ProjectDetailView(generics.RetrieveUpdateDestroyAPIView):
             return Project.objects.filter(profile=profile)
         profile = get_object_or_404(GraduateProfile, user=self.request.user)
         return Project.objects.filter(profile=profile)
+
+    def perform_update(self, serializer):
+        project = serializer.save()
+        from matching.services import MatchingService
+        MatchingService.recalculate_for_profile(project.profile)
+
+    def perform_destroy(self, instance):
+        profile = instance.profile
+        instance.delete()
+        from matching.services import MatchingService
+        MatchingService.recalculate_for_profile(profile)
 
 
 # ============================================================

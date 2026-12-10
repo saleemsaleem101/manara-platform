@@ -67,12 +67,12 @@ class JobAdminSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'company', 'company_id', 'company_name', 'company_verified',
             'title', 'description', 'requirements', 'required_major',
-            'required_exp', 'required_qualification', 'specialization_required',
-            'qualification_required', 'minimum_experience_years',
-            'skills_weight', 'specialization_weight', 'experience_weight',
-            'qualification_weight', 'minimum_match_score', 'status',
-            'created_at', 'closing_date', 'deadline',
-            'applications_count', 'applicants_count'
+            'required_exp', 'required_qualification', 'required_projects',
+            'specialization_required', 'qualification_required',
+            'minimum_experience_years', 'skills_weight', 'projects_weight',
+            'specialization_weight', 'experience_weight', 'qualification_weight',
+            'minimum_match_score', 'status', 'created_at', 'closing_date',
+            'deadline', 'applications_count', 'applicants_count'
         )
         read_only_fields = ('company', 'created_at')
 

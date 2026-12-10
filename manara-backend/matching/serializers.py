@@ -34,7 +34,7 @@ class MatchingResultSerializer(serializers.ModelSerializer):
             'applicant_university', 'applicant_qualification', 'applicant_experience',
             'applicant_city', 'applicant_gpa', 'applicant_graduation_year',
             'bio', 'video_cv_url', 'video_visibility', 'status', 'skills', 'projects',
-            'skills_score', 'specialization_score', 'experience_score',
+            'skills_score', 'projects_score', 'specialization_score', 'experience_score',
             'qualification_score', 'final_score', 'match_score', 'matching_score',
             'score_breakdown', 'weights', 'minimum_match_score', 'is_eligible',
             'calculated_at'
@@ -152,14 +152,16 @@ class MatchingResultSerializer(serializers.ModelSerializer):
         if job:
             return {
                 'skills_weight': job.skills_weight,
+                'projects_weight': job.projects_weight,
                 'specialization_weight': job.specialization_weight,
                 'experience_weight': job.experience_weight,
                 'qualification_weight': job.qualification_weight,
                 'min_score': job.minimum_match_score,
             }
         return {
-            'skills_weight': 0.45,
-            'specialization_weight': 0.25,
+            'skills_weight': 0.35,
+            'projects_weight': 0.20,
+            'specialization_weight': 0.15,
             'experience_weight': 0.20,
             'qualification_weight': 0.10,
             'min_score': 0.60,

@@ -50,19 +50,28 @@ class JobMatchCalculationView(APIView):
         # حساب نقي (Pure Calculation) دون حفظ أو تعديل في قاعدة البيانات
         scores = MatchingService.calculate_match_scores(profile, job)
         final_score = scores['final_score']
-        min_score = job.minimum_match_score or 0.5
+        min_score = job.minimum_match_score if job.minimum_match_score is not None else 0.60
         is_eligible = final_score >= min_score
 
         data = {
             "job": job.id,
             "graduate": profile.id,
             "skills_score": scores["skills_score"],
+            "projects_score": scores["projects_score"],
             "specialization_score": scores["specialization_score"],
             "experience_score": scores["experience_score"],
             "qualification_score": scores["qualification_score"],
             "final_score": final_score,
             "is_eligible": is_eligible,
             "minimum_match_score": min_score,
+            "required_projects": getattr(job, "required_projects", 0),
+            "weights": {
+                "skills_weight": job.skills_weight,
+                "projects_weight": getattr(job, "projects_weight", 0.20),
+                "specialization_weight": job.specialization_weight,
+                "experience_weight": job.experience_weight,
+                "qualification_weight": job.qualification_weight,
+            },
         }
         return Response(data, status=status.HTTP_200_OK)
 
