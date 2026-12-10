@@ -962,4 +962,166 @@ class GraduationDocRequirementsTestCase(TestCase):
         self.assertTrue(all(code == 200 for code in status_codes), "أحد الطلبات المئة فشل تحت ضغط الاستعلامات المتزامنة")
 
 
+class JobsBatch3StatusesMessagesFunnelTests(TestCase):
+    """اختبارات الدفعة الثالثة للوظائف: حالات SHORTLISTED/HIRED والمراسلات الداخلية MESSAGES وتقرير Funnel."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.comp_user = User.objects.create_user(
+            email='comp_msg@example.com',
+            name='شركة المراسلات',
+            role='COMPANY',
+            password='StrongPassword@2026',
+            email_verified=True,
+        )
+        self.company = Company.objects.create(
+            user=self.comp_user,
+            company_name='شركة المراسلات الذكية',
+            commercial_reg='CR-MSG-01',
+            verification_status='APPROVED',
+        )
+        self.grad_user = User.objects.create_user(
+            email='grad_msg@example.com',
+            name='خريج المراسلات',
+            phone='777000111',
+            role='GRADUATE',
+            password='StrongPassword@2026',
+            email_verified=True,
+        )
+        self.profile = GraduateProfile.objects.create(
+            user=self.grad_user,
+            specialization='علوم الحاسوب',
+            qualification_level='BACHELOR',
+        )
+        self.other_grad_user = User.objects.create_user(
+            email='intruder_msg@example.com',
+            name='مستخدم خارجي',
+            role='GRADUATE',
+            password='StrongPassword@2026',
+            email_verified=True,
+        )
+        self.job = Job.objects.create(
+            company=self.company,
+            title='مهندس برمجيات متكامل',
+            description='وصف الوظيفة',
+            required_major='علوم الحاسوب',
+            required_qualification='BACHELOR',
+        )
+        self.application = Application.objects.create(job=self.job, profile=self.profile)
+
+    def test_shortlisted_and_hired_transitions_and_contact_unlock(self):
+        """FR-14 / FR-32: حالات SHORTLISTED و HIRED وفتح بيانات الاتصال عند HIRED فقط."""
+        self.client.force_authenticate(user=self.comp_user)
+
+        # 1. نقل الطلب إلى SHORTLISTED
+        res_short = self.client.patch(
+            f'/api/jobs/applications/{self.application.id}/status/',
+            {'status': 'SHORTLISTED'},
+            format='json',
+        )
+        self.assertEqual(res_short.status_code, status.HTTP_200_OK)
+        self.assertTrue(res_short.data.get('messaging_unlocked'))
+        self.assertFalse(res_short.data.get('contact_unlocked'))
+
+        # بيانات الهاتف والبريد تظل محجوبة في SHORTLISTED
+        detail_short = self.client.get(f'/api/jobs/applications/{self.application.id}/')
+        self.assertEqual(detail_short.status_code, status.HTTP_200_OK)
+        self.assertFalse(detail_short.data.get('contact_unlocked'))
+        self.assertEqual(detail_short.data.get('email'), '')
+        self.assertEqual(detail_short.data.get('phone'), '')
+
+        # 2. الترقية إلى HIRED تفتح بيانات الاتصال والتعيين
+        res_hire = self.client.patch(
+            f'/api/jobs/applications/{self.application.id}/status/',
+            {'status': 'HIRED'},
+            format='json',
+        )
+        self.assertEqual(res_hire.status_code, status.HTTP_200_OK)
+        self.assertTrue(res_hire.data.get('contact_unlocked'))
+
+        detail_hire = self.client.get(f'/api/jobs/applications/{self.application.id}/')
+        self.assertTrue(detail_hire.data.get('contact_unlocked'))
+        self.assertEqual(detail_hire.data.get('email'), 'grad_msg@example.com')
+        self.assertEqual(detail_hire.data.get('phone'), '777000111')
+
+    def test_internal_messages_lock_exchange_notifications_and_read_tracking(self):
+        """FR-31 / FR-32: قيد فتح المحادثة للخريج وتبادل الرسائل وتتبع unread/mark-read وصلاحيات الوصول."""
+        from notifications.models import Notification
+
+        # 1. الخريج لا يمكنه الإرسال قبل SHORTLISTED أو مبادرة الشركة (403)
+        self.client.force_authenticate(user=self.grad_user)
+        blocked = self.client.post(
+            f'/api/jobs/applications/{self.application.id}/messages/',
+            {'content': 'هل تم قبول طلبي؟'},
+            format='json',
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 2. طرف ثالث لا يملك صلاحية الوصول للمحادثة (403)
+        self.client.force_authenticate(user=self.other_grad_user)
+        intruder = self.client.get(f'/api/jobs/applications/{self.application.id}/messages/')
+        self.assertEqual(intruder.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 3. مبادرة الشركة بفتح المحادثة وإرسال رسالة أولى
+        self.client.force_authenticate(user=self.comp_user)
+        comp_send = self.client.post(
+            f'/api/jobs/applications/{self.application.id}/messages/',
+            {'content': 'مرحباً، نرغب في تحديد موعد مقابلة مبدئية.'},
+            format='json',
+        )
+        self.assertEqual(comp_send.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(comp_send.data.get('messaging_unlocked'))
+
+        # التحقق من وصول إشعار NEW_MESSAGE للخريج ومن عداد غير المقروء
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.grad_user, type='NEW_MESSAGE', related_application_id=self.application.id
+            ).exists()
+        )
+        self.client.force_authenticate(user=self.grad_user)
+        unread = self.client.get('/api/jobs/messages/unread-count/')
+        self.assertEqual(unread.status_code, status.HTTP_200_OK)
+        self.assertEqual(unread.data['unread_count'], 1)
+        self.assertEqual(unread.data['by_application'].get(str(self.application.id)), 1)
+
+        # 4. تمييز الرسالة كمقروءة ورد الخريج على الشركة
+        mark_read = self.client.post(f'/api/jobs/applications/{self.application.id}/messages/read/')
+        self.assertEqual(mark_read.status_code, status.HTTP_200_OK)
+        self.assertEqual(mark_read.data['updated_count'], 1)
+
+        grad_reply = self.client.post(
+            f'/api/jobs/applications/{self.application.id}/messages/',
+            {'content': 'أهلاً بكم، متاح غداً الساعة العاشرة صباحاً.'},
+            format='json',
+        )
+        self.assertEqual(grad_reply.status_code, status.HTTP_201_CREATED)
+
+        thread = self.client.get(f'/api/jobs/applications/{self.application.id}/messages/')
+        self.assertEqual(thread.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(thread.data['messages']), 2)
+        self.assertTrue(thread.data['messaging_unlocked'])
+
+    def test_company_hiring_funnel_metrics_endpoint_fr21(self):
+        """FR-21: التحقق من دقة إحصائيات مسار التوظيف للشركة /api/jobs/hiring-funnel/."""
+        self.application.status = 'SHORTLISTED'
+        self.application.save(update_fields=['status'])
+
+        grad2_user = User.objects.create_user(
+            email='grad_msg2@example.com', name='خريج معين', role='GRADUATE', password='StrongPassword@2026'
+        )
+        gp2 = GraduateProfile.objects.create(user=grad2_user, specialization='علوم الحاسوب')
+        Application.objects.create(job=self.job, profile=gp2, status='HIRED')
+
+        self.client.force_authenticate(user=self.comp_user)
+        res = self.client.get('/api/jobs/hiring-funnel/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['total_applications'], 2)
+        self.assertEqual(res.data['shortlisted_count'], 1)
+        self.assertEqual(res.data['hired_count'], 1)
+        self.assertEqual(res.data['progressed_shortlisted_count'], 2)
+        self.assertEqual(res.data['shortlist_rate'], 100.0)
+        self.assertEqual(res.data['hire_conversion_rate'], 50.0)
+        self.assertEqual(len(res.data.get('jobs', [])), 1)
+
+
 

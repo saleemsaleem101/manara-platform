@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { api } from '../services/api'
+import { TAXONOMY_TRACKS } from '../constants/skillsTaxonomy'
+import { MAX_VIDEO_SIZE_BYTES } from '../utils/supabaseStorage'
 import type { JobApplication } from '../types'
 
 describe('Candidate Matching & Ranking Logic', () => {
@@ -179,5 +181,62 @@ describe('Candidate Matching & Ranking Logic', () => {
     expect(calcBinaryQual(1, 2)).toBe(0.0)
     expect(calcBinaryQual(2, 2)).toBe(1.0)
     expect(calcBinaryQual(3, 2)).toBe(1.0)
+  })
+
+  it('maintains canonical TAXONOMY_TRACKS parity and 20MB video limit constant', () => {
+    const allSkills = TAXONOMY_TRACKS.flatMap((t) => t.skills)
+    expect(allSkills.length).toBeGreaterThanOrEqual(115)
+    expect(new Set(allSkills).size).toBe(allSkills.length)
+    expect(allSkills).toContain('AWS Cloud Services')
+    expect(allSkills).toContain('Firebase & Supabase')
+    expect(allSkills).toContain('Docker & Containerization')
+    expect(allSkills).toContain('التواصل الفعال وعرض المشاريع (Effective Communication)')
+    expect(MAX_VIDEO_SIZE_BYTES).toBe(20 * 1024 * 1024)
+  })
+
+  it('supports SHORTLISTED/HIRED statuses, internal messaging endpoints, and company hiring funnel API', async () => {
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ message: 'updated', status: 'SHORTLISTED', messaging_unlocked: true, contact_unlocked: false }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          application_id: 7,
+          status: 'SHORTLISTED',
+          job_title: 'Backend Engineer',
+          company_name: 'Manarah',
+          applicant_name: 'سالم',
+          messaging_unlocked: true,
+          unread_count: 1,
+          messages: [{ id: 1, application: 7, sender: 2, receiver: 3, content: 'مرحباً', is_read: false, created_at: '2026-12-10T10:00:00Z' }],
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ total_applications: 10, shortlisted_count: 4, hired_count: 2, shortlist_rate: 60.0, hire_conversion_rate: 20.0 }),
+      } as Response)
+    global.fetch = fetchSpy
+
+    const stRes = await api.updateApplicationStatus(7, 'SHORTLISTED')
+    expect(stRes.status).toBe('SHORTLISTED')
+    expect(stRes.messaging_unlocked).toBe(true)
+
+    const thread = await api.getApplicationMessages(7, true)
+    expect(thread.messaging_unlocked).toBe(true)
+    expect(thread.messages).toHaveLength(1)
+    expect(String(fetchSpy.mock.calls[1][0])).toContain('/jobs/applications/7/messages/?mark_read=true')
+
+    const funnel = await api.getCompanyHiringFunnel()
+    expect(funnel.hired_count).toBe(2)
+    expect(String(fetchSpy.mock.calls[2][0])).toContain('/jobs/hiring-funnel/')
   })
 })

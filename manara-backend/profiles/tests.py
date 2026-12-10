@@ -314,3 +314,114 @@ class CompanyProfileTestCase(TestCase):
         self.assertIn("لا يطابق صيغة مستند صالح", err)
 
 
+class ProfileBatch3GapTests(TestCase):
+    """اختبارات الدفعة الثالثة: سقف 15 مهارة، فيديو 20MB، مترادفات المهارات، التدريب الميداني، وصور المشاريع."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.grad_user = User.objects.create_user(
+            email='grad_b3@manara.edu.ye',
+            name='خريج الدفعة الثالثة',
+            role='GRADUATE',
+            password='SecurePassword@2026',
+            email_verified=True,
+        )
+        self.grad_token, _ = Token.objects.get_or_create(user=self.grad_user)
+        self.profile = GraduateProfile.objects.create(
+            user=self.grad_user,
+            university='جامعة صنعاء',
+            specialization='علوم الحاسوب',
+            qualification_level='BACHELOR',
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.grad_token.key}')
+
+    def test_video_limit_enforced_at_20mb_fr08(self):
+        """FR-08 / الشكل 3-3: توحيد الحد الأقصى للفيديو التعريفي على 20 ميجابايت."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from profiles.models import VideoCV
+        from profiles.views import VideoUploadView
+
+        self.assertEqual(VideoCV.MAX_FILE_SIZE_BYTES, 20 * 1024 * 1024)
+        self.assertEqual(VideoUploadView.MAX_SIZE_MB, 20)
+
+        # فيديو برأس MP4 سليم لكن حجمه 21 MB -> يجب رفضه بـ 400
+        oversized_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00isommp42" + (b"\x00" * (21 * 1024 * 1024))
+        oversized_file = SimpleUploadedFile("too_big.mp4", oversized_bytes, content_type="video/mp4")
+        res = self.client.post('/api/profiles/graduate/video/upload/', {'video': oversized_file}, format='multipart')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("20 MB", res.data.get("error", ""))
+
+    def test_technical_skills_cap_15_allows_soft_skills_fr06(self):
+        """FR-06: تطبيق حد أقصى 15 مهارة تقنية أساسية دون منع إضافة المهارات الناعمة."""
+        from profiles.models import Skill
+
+        tech_skills = [Skill.objects.create(name=f'TechSkill_{i}', category='TECHNICAL') for i in range(16)]
+        soft_skill = Skill.objects.create(name='Leadership_Soft_Test', category='SOFT')
+
+        for sk in tech_skills[:15]:
+            ok = self.client.post('/api/profiles/graduate/skills/', {
+                'skill_id': sk.id,
+                'proficiency_level': 'ADVANCED',
+            }, format='json')
+            self.assertEqual(ok.status_code, 201)
+
+        # المهارة التقنية رقم 16 تُرفض
+        blocked = self.client.post('/api/profiles/graduate/skills/', {
+            'skill_id': tech_skills[15].id,
+            'proficiency_level': 'INTERMEDIATE',
+        }, format='json')
+        self.assertEqual(blocked.status_code, 400)
+
+        # المهارة الناعمة تُقبل ولا تدخل في سقف التقنية
+        soft_ok = self.client.post('/api/profiles/graduate/skills/', {
+            'skill_id': soft_skill.id,
+            'proficiency_level': 'ADVANCED',
+        }, format='json')
+        self.assertEqual(soft_ok.status_code, 201)
+
+    def test_internships_endpoint_and_certificate_url_fr05(self):
+        """FR-05: نقطة /api/profiles/graduate/internships/ مع حفظ duration_months و certificate_url."""
+        create_res = self.client.post('/api/profiles/graduate/internships/', {
+            'job_title': 'متدرب أمن سيبراني',
+            'company_name': 'شركة الأمان الرقمي',
+            'duration_months': 6,
+            'certificate_url': 'https://certs.manarah.ye/cyber_2026.pdf',
+        }, format='json')
+        self.assertEqual(create_res.status_code, 201)
+        self.assertEqual(create_res.data['experience_type'], 'INTERNSHIP')
+        self.assertEqual(create_res.data['months_count'], 6.0)
+        self.assertEqual(create_res.data['certificate_url'], 'https://certs.manarah.ye/cyber_2026.pdf')
+
+        list_res = self.client.get('/api/profiles/graduate/internships/')
+        self.assertEqual(list_res.status_code, 200)
+        items = list_res.data.get('results', list_res.data) if isinstance(list_res.data, dict) else list_res.data
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['certificate_url'], 'https://certs.manarah.ye/cyber_2026.pdf')
+
+    def test_project_image_url_and_skill_alias_resolution(self):
+        """FR-07 & SKILL_ALIASES: حفظ image_url للمشروع وحل مترادفات المهارات في البحث والنموذج."""
+        from profiles.models import Skill, SkillAlias
+
+        # 1. صورة المشروع
+        proj_res = self.client.post('/api/profiles/graduate/projects/', {
+            'title': 'منصة تعليمية تفاعلية',
+            'description': 'مشروع ويب متكامل مع صورة توضيحية',
+            'technologies': 'Django, React',
+            'github_url': 'https://github.com/grad/edu-platform',
+            'image_url': 'https://storage.manarah.ye/projects/edu_preview.png',
+        }, format='json')
+        self.assertEqual(proj_res.status_code, 201)
+        self.assertEqual(proj_res.data['image_url'], 'https://storage.manarah.ye/projects/edu_preview.png')
+
+        # 2. مترادفات المهارات SKILL_ALIASES
+        aws_skill, _ = Skill.objects.get_or_create(name='AWS Cloud Services', category='TECHNICAL')
+        SkillAlias.objects.get_or_create(alias_name='Amazon Web Services (AWS)', defaults={'skill': aws_skill})
+        resolved = SkillAlias.resolve_skill('Amazon Web Services (AWS)')
+        self.assertEqual(resolved.id, aws_skill.id)
+
+        search_res = self.client.get('/api/profiles/skills/?search=Amazon Web Services')
+        self.assertEqual(search_res.status_code, 200)
+        results = search_res.data.get('results', search_res.data) if isinstance(search_res.data, dict) else search_res.data
+        self.assertTrue(any(item['name'] == 'AWS Cloud Services' for item in results))
+
+

@@ -56,7 +56,7 @@ FRONTEND_TRACKS = {
         'Kubernetes (K8s)', 'CI/CD Pipelines (GitHub Actions / GitLab CI)', 'Linux System Administration',
         'AWS Cloud Services', 'Microsoft Azure', 'Google Cloud Platform (GCP)',
         'Infrastructure as Code (Terraform)', 'Nginx & Reverse Proxy Architecture', 'Flutter & Dart',
-        'React Native', 'Android Native (Kotlin)', 'iOS Native (Swift)'
+        'React Native', 'Android Native (Kotlin)', 'iOS Native (Swift)', 'Mobile UI/UX Design & Figma'
     ],
     'SOFT': [
         'حل المشكلات والخوارزميات (Problem Solving)', 'العمل الجماعي والتعاون البرمجي (Teamwork)',
@@ -75,5 +75,28 @@ for track_id, skills in FRONTEND_TRACKS.items():
         if created:
             created_count += 1
 
-print(f"Sync complete. New created: {created_count}. Total in DB: {Skill.objects.count()}")
+import importlib
+from profiles.models import SkillAlias
+
+mig_mod = importlib.import_module('profiles.migrations.0004_experience_certificate_url_skillalias')
+alias_created = 0
+for canonical_name, aliases in mig_mod.ALIAS_MAP.items():
+    skill = Skill.objects.filter(name__iexact=canonical_name).first()
+    if not skill:
+        continue
+    for alias in aliases:
+        clean_alias = str(alias).strip()
+        if not clean_alias:
+            continue
+        _, a_created = SkillAlias.objects.get_or_create(
+            alias_name=clean_alias,
+            defaults={'skill': skill},
+        )
+        if a_created:
+            alias_created += 1
+
+print(
+    f"Sync complete. New skills: {created_count}. New aliases: {alias_created}. "
+    f"Total skills: {Skill.objects.count()}. Total aliases: {SkillAlias.objects.count()}"
+)
 

@@ -166,9 +166,40 @@ class MatchingService:
         skill_obj = getattr(skill_relation, "skill", None)
         return getattr(skill_obj, "category", "TECHNICAL") != "SOFT"
 
+    @staticmethod
+    def _build_skill_canonical_map():
+        """بناء خريطة توحيد معرفات المهارات باستخدام جدول SkillAlias (الفقرة 11.2.2)."""
+        try:
+            from profiles.models import Skill, SkillAlias
+
+            alias_by_norm = {
+                a.normalized_alias or SkillAlias.normalize_text(a.alias_name): a.skill_id
+                for a in SkillAlias.objects.only("normalized_alias", "alias_name", "skill_id")
+            }
+            if not alias_by_norm:
+                return {}
+            canonical_map = {}
+            for sk in Skill.objects.only("id", "name"):
+                norm = SkillAlias.normalize_text(sk.name)
+                target_id = alias_by_norm.get(norm)
+                if target_id and target_id != sk.id:
+                    canonical_map[sk.id] = target_id
+            # حل السلاسل القصيرة (إن وجدت) مع حماية من الحلقات
+            resolved = {}
+            for src_id in canonical_map:
+                curr = src_id
+                seen = set()
+                while curr in canonical_map and curr not in seen:
+                    seen.add(curr)
+                    curr = canonical_map[curr]
+                resolved[src_id] = curr
+            return resolved
+        except Exception:
+            return {}
+
     @classmethod
     def _evaluate_skills_with_breakdown(cls, graduate_skills, required_skills):
-        """حساب معامل تغطية المهارات المطلوبة مع إرجاع تفصيل المستوفاة والناقصة (FR-16)."""
+        """حساب معامل تغطية المهارات المطلوبة مع دعم مترادفات SkillAlias وتفصيل المستوفاة والناقصة (FR-16)."""
         tech_required = [rs for rs in required_skills if cls._is_technical_skill(rs)]
         all_tech_graduate = [gs for gs in graduate_skills if cls._is_technical_skill(gs)]
         tech_graduate = all_tech_graduate[: cls.MAX_TECHNICAL_SKILLS]
@@ -195,8 +226,23 @@ class MatchingService:
                 "status": "MET",
             }
 
+        canonical_map = cls._build_skill_canonical_map()
+
+        def _canon_id(skill_id):
+            return canonical_map.get(skill_id, skill_id)
+
         grad_map = {gs.skill_id: gs for gs in tech_graduate}
-        req_map = {rs.skill_id: rs for rs in tech_required}
+        grad_canonical_map = {}
+        for gs in tech_graduate:
+            cid = _canon_id(gs.skill_id)
+            prev = grad_canonical_map.get(cid)
+            if prev is None or (
+                cls.LEVEL_RANKS.get(gs.proficiency_level, 2)
+                > cls.LEVEL_RANKS.get(prev.proficiency_level, 2)
+            ):
+                grad_canonical_map[cid] = gs
+
+        req_canonical_ids = {_canon_id(rs.skill_id) for rs in tech_required}
 
         intersection_sum = 0.0
         union_sum = sum(rs.weight for rs in tech_required)
@@ -209,8 +255,8 @@ class MatchingService:
 
         for rs in tech_required:
             skill_name = rs.skill.name
-            if rs.skill_id in grad_map:
-                gs = grad_map[rs.skill_id]
+            gs = grad_map.get(rs.skill_id) or grad_canonical_map.get(_canon_id(rs.skill_id))
+            if gs is not None:
                 grad_lvl = cls.LEVEL_RANKS.get(gs.proficiency_level, 2)
                 req_lvl = cls.LEVEL_RANKS.get(rs.required_level, 2)
                 level_factor = min(grad_lvl / req_lvl, 1.0) if req_lvl > 0 else 1.0
@@ -221,6 +267,7 @@ class MatchingService:
                     {
                         "skill_id": rs.skill_id,
                         "name": skill_name,
+                        "matched_via": gs.skill.name if gs.skill_id != rs.skill_id else skill_name,
                         "required_level": rs.required_level,
                         "graduate_level": gs.proficiency_level,
                         "is_required": bool(rs.is_required),
@@ -240,16 +287,16 @@ class MatchingService:
                 else:
                     missing_optional.append(item)
 
-        extra_ids = set(grad_map.keys()) - set(req_map.keys())
         extra_list = [
             {
-                "skill_id": sid,
-                "name": grad_map[sid].skill.name,
-                "graduate_level": grad_map[sid].proficiency_level,
+                "skill_id": gs.skill_id,
+                "name": gs.skill.name,
+                "graduate_level": gs.proficiency_level,
             }
-            for sid in sorted(extra_ids)
+            for gs in tech_graduate
+            if _canon_id(gs.skill_id) not in req_canonical_ids
         ]
-        union_sum += len(extra_ids) * cls.EXTRA_SKILLS_WEIGHT
+        union_sum += len(extra_list) * cls.EXTRA_SKILLS_WEIGHT
 
         if union_sum == 0:
             base_score = 1.0
@@ -669,9 +716,10 @@ class MatchingService:
             defaults={"job": job, "graduate": profile, **scores},
         )
 
-        # تحديث حقل match_score في Application أيضاً وفق مخطط ERD الجديد
+        # تحديث حقل match_score و match_breakdown في Application أيضاً وفق مخطط ERD الجديد
         application.match_score = scores["final_score"]
-        application.save(update_fields=["match_score"])
+        application.match_breakdown = scores["match_breakdown"]
+        application.save(update_fields=["match_score", "match_breakdown"])
 
         return result
 
@@ -765,6 +813,7 @@ class MatchingService:
                 job = fixed_job or app.job
                 scores = cls.calculate_match_scores(profile, job)
                 app.match_score = scores["final_score"]
+                app.match_breakdown = scores["match_breakdown"]
                 apps_to_update.append(app)
 
                 mr = getattr(app, "matching_result", None)
@@ -791,7 +840,7 @@ class MatchingService:
                     results.append(new_mr)
 
             if apps_to_update:
-                Application.objects.bulk_update(apps_to_update, ["match_score"])
+                Application.objects.bulk_update(apps_to_update, ["match_score", "match_breakdown"])
             if results_to_update:
                 MatchingResult.objects.bulk_update(results_to_update, update_fields)
             if results_to_create:

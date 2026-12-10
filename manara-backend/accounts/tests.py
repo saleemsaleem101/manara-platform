@@ -323,3 +323,85 @@ class AccountsSprint1TestCase(TestCase):
         })
         self.assertEqual(confirm_res.status_code, 400)
         self.assertIn("error", confirm_res.data)
+
+    def test_graduate_registration_persists_university_and_major_fr01(self):
+        """FR-01: حفظ الجامعة والتخصص مباشرة في GraduateProfile عند تسجيل الخريج."""
+        res = self.client.post("/api/auth/register/", {
+            "name": "سالم عبد الله المهندس",
+            "email": "salem_uni@manara.edu.ye",
+            "password": "StrongPassword@2026",
+            "role": "GRADUATE",
+            "university": "جامعة صنعاء",
+            "major": "هندسة البرمجيات",
+        })
+        self.assertEqual(res.status_code, 201)
+        user = User.objects.get(email="salem_uni@manara.edu.ye")
+        self.assertEqual(user.graduate_profile.university, "جامعة صنعاء")
+        self.assertEqual(user.graduate_profile.specialization, "هندسة البرمجيات")
+        self.assertEqual(user.graduate_profile.major, "هندسة البرمجيات")
+
+    def test_admin_user_creates_companion_administrator_record(self):
+        """التحقق من مزامنة جدول administrators الرفيق عند إنشاء حساب مدير نظام (ERD الشكل 3-9)."""
+        from accounts.models import Administrator
+
+        admin = User.objects.create_user(
+            email="sysadmin_erd@manara.edu.ye",
+            name="مدير النظام الجديد",
+            role="ADMIN",
+            password="AdminPassword@2026",
+        )
+        self.assertTrue(Administrator.objects.filter(user=admin).exists())
+
+    def test_otp_expires_after_10_minutes_and_resend_refreshes_fr26(self):
+        """FR-26: انتهاء صلاحية رمز OTP بعد 10 دقائق وتوليد رمز جديد عند إعادة الإرسال."""
+        from datetime import timedelta
+        from django.utils import timezone
+
+        user = User.objects.create_user(
+            email="otp_expiry@manara.edu.ye",
+            name="مستخدم صلاحية الرمز",
+            role="GRADUATE",
+            password="SecurePassword@2026",
+        )
+        self.assertEqual(user.OTP_EXPIRY_SECONDS, 600)
+        expired_otp = user.get_verification_code()
+
+        # الرجوع بالزمن إلى ما قبل 11 دقيقة
+        user.otp_created_at = timezone.now() - timedelta(minutes=11)
+        user.save(update_fields=["otp_created_at"])
+
+        expired_res = self.client.post("/api/auth/verify-email/", {
+            "email": user.email,
+            "code": expired_otp,
+        })
+        self.assertEqual(expired_res.status_code, 400)
+        self.assertEqual(expired_res.data.get("code"), "OTP_EXPIRED")
+
+        # إعادة الإرسال تولد رمزاً صالحاً جديداً
+        resend_res = self.client.post("/api/auth/resend-otp/", {"email": user.email})
+        self.assertEqual(resend_res.status_code, 200)
+        user.refresh_from_db()
+        fresh_otp = user.get_verification_code()
+        self.assertFalse(user.is_otp_expired())
+
+        ok_res = self.client.post("/api/auth/verify-email/", {
+            "email": user.email,
+            "code": fresh_otp,
+        })
+        self.assertEqual(ok_res.status_code, 200)
+        self.assertTrue(ok_res.data.get("email_verified"))
+
+    def test_password_reset_ttl_is_unified_30_minutes_fr25(self):
+        """FR-25: توحيد مدة صلاحية استعادة كلمة المرور على 30 دقيقة (1800 ثانية)."""
+        from unittest.mock import patch
+        from django.core.signing import SignatureExpired
+        from accounts.views import PASSWORD_RESET_MAX_AGE_SECONDS
+
+        self.assertEqual(PASSWORD_RESET_MAX_AGE_SECONDS, 1800)
+        with patch("accounts.views.TimestampSigner.unsign", side_effect=SignatureExpired("expired")):
+            res = self.client.post("/api/auth/password-reset-confirm/", {
+                "token": "1:test@manara.edu.ye:sig",
+                "new_password": "NewSecurePassword@2026",
+            })
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("انتهت صلاحية", res.data.get("error", ""))

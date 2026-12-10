@@ -14,7 +14,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from profiles.models import GraduateProfile, Company, Skill, GraduateSkill, Project, VideoCV
-from jobs.models import Job, Application, ApplicationStatusHistory
+from jobs.models import Job, Application, ApplicationStatusHistory, Message
 from matching.models import MatchingResult
 from notifications.models import Notification
 
@@ -45,6 +45,7 @@ def run_e2e_verification():
     test_grad_profiles = GraduateProfile.objects.filter(user__in=test_users)
     test_companies = Company.objects.filter(user__in=test_users)
     ApplicationStatusHistory.objects.filter(models.Q(application__profile__in=test_grad_profiles) | models.Q(application__job__company__in=test_companies)).delete()
+    Message.objects.filter(models.Q(application__profile__in=test_grad_profiles) | models.Q(application__job__company__in=test_companies)).delete()
     MatchingResult.objects.filter(models.Q(graduate__in=test_grad_profiles) | models.Q(job__company__in=test_companies)).delete()
     Application.objects.filter(models.Q(profile__in=test_grad_profiles) | models.Q(job__company__in=test_companies)).delete()
     Job.objects.filter(company__in=test_companies).delete()
@@ -60,12 +61,20 @@ def run_e2e_verification():
         "email": "grad_e2e@test.com",
         "phone": "777111222",
         "password": "Password123!",
-        "role": "GRADUATE"
+        "role": "GRADUATE",
+        "university": "جامعة صنعاء",
+        "major": "علوم الحاسوب",
     }, format='json')
     check("تسجيل حساب خريج", reg_res.status_code == 201, f"Status: {reg_res.status_code}, {reg_res.data}")
     grad_user = User.objects.filter(email="grad_e2e@test.com").first()
     check("وجود مستخدم الخريج في DB", grad_user is not None)
-    check("وجود ملف خريج GraduateProfile تلقائياً", hasattr(grad_user, 'graduate_profile') and grad_user.graduate_profile is not None)
+    check(
+        "وجود ملف خريج GraduateProfile وحفظ الجامعة والتخصص تلقائياً",
+        hasattr(grad_user, 'graduate_profile')
+        and grad_user.graduate_profile is not None
+        and grad_user.graduate_profile.university == "جامعة صنعاء"
+        and grad_user.graduate_profile.specialization == "علوم الحاسوب",
+    )
 
     # 3. Test FR-26: Email Verification (OTP & Direct Token)
     print("\n--- 2. اختبار التحقق من البريد (FR-26) ---")
@@ -312,33 +321,65 @@ def run_e2e_verification():
     applicants_res = comp_client.get(f'/api/jobs/{job_id}/applicants/')
     check("استعراض قائمة المتقدمين مصنفة تنازلياً للشركة (FR-17)", applicants_res.status_code == 200 and len(applicants_res.data) > 0)
 
-    # Update status to UNDER_REVIEW
+    # Check pre-shortlist internal chat lock for graduate (FR-32)
+    locked_chat = grad_client.post(f'/api/jobs/applications/{app_id}/messages/', {
+        "content": "رسالة قبل الاختيار المبدئي"
+    }, format='json')
+    check("منع الخريج من بدء المراسلة قبل حالة Shortlisted (FR-32)", locked_chat.status_code == 403, f"Status: {locked_chat.status_code}")
+
+    # Update status to UNDER_REVIEW -> SHORTLISTED -> HIRED
     update_st1 = comp_client.patch(f'/api/jobs/applications/{app_id}/status/', {
         "status": "UNDER_REVIEW"
     }, format='json')
     check("تحديث حالة الطلب إلى UNDER_REVIEW (FR-14)", update_st1.status_code == 200)
 
-    # Update status to ACCEPTED
-    update_st2 = comp_client.patch(f'/api/jobs/applications/{app_id}/status/', {
-        "status": "ACCEPTED"
+    update_short = comp_client.patch(f'/api/jobs/applications/{app_id}/status/', {
+        "status": "SHORTLISTED"
     }, format='json')
-    check("تحديث حالة الطلب إلى ACCEPTED (FR-14)", update_st2.status_code == 200)
+    check("تحديث حالة الطلب إلى SHORTLISTED وفتح قناة المراسلات (FR-14 / FR-32)", update_short.status_code == 200 and update_short.data.get('messaging_unlocked') is True)
+
+    comp_msg_res = comp_client.post(f'/api/jobs/applications/{app_id}/messages/', {
+        "content": "تم ترشيحك للمقابلة الأولية، ما الموعد المناسب لك؟"
+    }, format='json')
+    check("إرسال رسالة داخلية من الشركة للخريج (FR-31)", comp_msg_res.status_code == 201, f"Status: {comp_msg_res.status_code}")
+
+    grad_unread = grad_client.get('/api/jobs/messages/unread-count/')
+    check("رصد الرسائل غير المقروءة للخريج (FR-32)", grad_unread.status_code == 200 and grad_unread.data.get('unread_count') == 1)
+
+    grad_read_res = grad_client.post(f'/api/jobs/applications/{app_id}/messages/read/')
+    check("تحديث حالة قراءة الرسالة من طرف الخريج", grad_read_res.status_code == 200 and grad_read_res.data.get('updated_count') == 1)
+
+    grad_reply_res = grad_client.post(f'/api/jobs/applications/{app_id}/messages/', {
+        "content": "شكراً لكم، أنا جاهز للمقابلة غداً."
+    }, format='json')
+    check("رد الخريج داخل قناة المراسلات بعد الفتح (FR-31)", grad_reply_res.status_code == 201)
+
+    update_st2 = comp_client.patch(f'/api/jobs/applications/{app_id}/status/', {
+        "status": "HIRED"
+    }, format='json')
+    check("تحديث حالة الطلب إلى HIRED (FR-14)", update_st2.status_code == 200 and update_st2.data.get('contact_unlocked') is True)
 
     # Check Status History (FR-29)
     hist_res = comp_client.get(f'/api/jobs/applications/{app_id}/history/')
-    check("استرجاع سجل الحالات التاريخي للطلب (FR-29)", hist_res.status_code == 200 and len(hist_res.data) >= 2, f"Count: {len(hist_res.data) if hist_res.status_code == 200 else 0}")
+    check("استرجاع سجل الحالات التاريخي للطلب (FR-29)", hist_res.status_code == 200 and len(hist_res.data) >= 3, f"Count: {len(hist_res.data) if hist_res.status_code == 200 else 0}")
+
+    # Company Hiring Funnel (FR-21)
+    comp_funnel_res = comp_client.get('/api/jobs/hiring-funnel/')
+    check("تقرير مسار التوظيف للشركة (Hiring Funnel - FR-21)", comp_funnel_res.status_code == 200 and comp_funnel_res.data.get('hired_count') == 1)
 
     # 12. Test FR-22: Notifications to Graduate & Company
     print("\n--- 11. اختبار الإشعارات (FR-22) ---")
     grad_notifs = grad_client.get('/api/notifications/')
     check("وصول إشعار للخريج عند تحديث حالة طلبه (FR-22)", grad_notifs.status_code == 200 and len(grad_notifs.data) > 0)
 
-    # 13. Test FR-21: Admin Reports (JSON & CSV)
+    # 13. Test FR-21: Admin Reports (JSON, CSV, Hiring Funnel)
     print("\n--- 12. اختبار استخراج تقارير النظام (FR-21) ---")
     rep_jobs_json = admin_client.get('/api/admin-panel/reports/?type=jobs&format=json')
     check("استخراج تقرير الوظائف بصيغة JSON", rep_jobs_json.status_code == 200)
     rep_jobs_csv = admin_client.get('/api/admin-panel/reports/?type=jobs&format=csv')
     check("استخراج تقرير الوظائف بصيغة CSV", rep_jobs_csv.status_code == 200 and 'text/csv' in rep_jobs_csv.get('Content-Type', ''))
+    rep_funnel_json = admin_client.get('/api/admin-panel/reports/?type=hiring_funnel&format=json')
+    check("استخراج تقرير مسار الاختيار والتوظيف للإدارة (hiring_funnel)", rep_funnel_json.status_code == 200 and isinstance(rep_funnel_json.data.get('data'), dict))
 
     # 14. Test FR-25: Password Reset
     print("\n--- 13. اختبار استعادة كلمة المرور (FR-25) ---")

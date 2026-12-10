@@ -766,5 +766,57 @@ class SixPointsAlignmentAndTopKTestCase(TestCase):
             app.refresh_from_db()
             self.assertEqual(app.status, 'SUBMITTED')
 
+    def test_skill_alias_matching_and_project_cud_recalculation(self):
+        """التحقق من توحيد المترادفات SKILL_ALIASES داخل المطابقة وإعادة الحساب الفوري عند تعديل المشاريع."""
+        from rest_framework.test import APIClient
+        from profiles.models import SkillAlias
+        from matching.models import MatchingResult
+        from matching.services import calculate_application_match
+
+        canonical_aws = Skill.objects.create(name='AWS_Canonical_Test', category='TECHNICAL')
+        alias_aws = Skill.objects.create(name='AWS_Alias_Test', category='TECHNICAL')
+        SkillAlias.objects.create(alias_name='AWS_Alias_Test', skill=canonical_aws)
+        GraduateSkill.objects.create(profile=self.profile, skill=canonical_aws, proficiency_level='ADVANCED')
+
+        job = Job.objects.create(
+            company=self.company,
+            title='Cloud DevOps Role',
+            description='AWS cloud engineering',
+            required_major='تقنية معلومات',
+            required_projects=2,
+        )
+        JobSkill.objects.create(job=job, skill=alias_aws, required_level='INTERMEDIATE', weight=1.0, is_required=True)
+
+        app = Application.objects.create(job=job, profile=self.profile)
+        mr = calculate_application_match(app)
+        app.refresh_from_db()
+        self.assertEqual(mr.skills_score, 1.0)
+        self.assertEqual(mr.projects_score, 0.0)
+        self.assertEqual(len(app.match_breakdown.get('skills', {}).get('matched', [])), 1)
+
+        # إضافة مشروع موثق عبر API تفعل إعادة الحساب الفوري للـ MatchingResult والـ Application
+        client = APIClient()
+        client.force_authenticate(user=self.grad_user)
+        proj_res = client.post('/api/profiles/graduate/projects/', {
+            'title': 'Cloud Deployment Pipeline',
+            'description': 'CI/CD AWS',
+            'technologies': 'AWS, Docker',
+            'github_url': 'https://github.com/grad/cloud-pipeline',
+        }, format='json')
+        self.assertEqual(proj_res.status_code, 201)
+
+        mr_after = MatchingResult.objects.get(application=app)
+        app.refresh_from_db()
+        self.assertEqual(mr_after.projects_score, 0.5)
+        self.assertEqual(app.match_breakdown.get('projects', {}).get('verified_count'), 1)
+        self.assertAlmostEqual(app.match_score, mr_after.final_score, places=4)
+
+        # حذف المشروع يعيد الدرجة لصفر فوراً
+        proj_id = proj_res.data['id']
+        del_res = client.delete(f'/api/profiles/graduate/projects/{proj_id}/')
+        self.assertEqual(del_res.status_code, 204)
+        mr_after_del = MatchingResult.objects.get(application=app)
+        self.assertEqual(mr_after_del.projects_score, 0.0)
+
 
 

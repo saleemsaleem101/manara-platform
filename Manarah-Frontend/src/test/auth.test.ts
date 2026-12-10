@@ -92,5 +92,58 @@ describe('Auth Services & Validation', () => {
       expect(mockLocalStorage.getItem('manarah_token')).toBeNull()
       expect(mockLocalStorage.getItem('manarah_user_role')).toBeNull()
     })
+
+    it('forwards university, major, and specialization in graduate registration payload', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 201,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          message: 'تم التسجيل',
+          email_verified: false,
+          user: { id: 10, name: 'سالم', email: 'salem@manara.edu.ye', role: 'GRADUATE' },
+        }),
+      } as Response)
+      global.fetch = fetchSpy
+
+      const res = await api.register({
+        name: 'سالم محمد',
+        email: 'salem@manara.edu.ye',
+        password: 'SecurePassword2026',
+        university: 'جامعة صنعاء',
+        major: 'علوم الحاسوب',
+        specialization: 'علوم الحاسوب',
+      })
+
+      expect(res.message).toBe('تم التسجيل')
+      expect(res.user?.email).toBe('salem@manara.edu.ye')
+      const [, init] = fetchSpy.mock.calls[0]
+      const body = JSON.parse(String((init as RequestInit).body))
+      expect(body.university).toBe('جامعة صنعاء')
+      expect(body.major).toBe('علوم الحاسوب')
+      expect(body.specialization).toBe('علوم الحاسوب')
+    })
+
+    it('uploads company CR FormData with overrideToken', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ message: 'ok', cr_document_url: '/media/cr_docs/test.pdf' }),
+      } as Response)
+      global.fetch = fetchSpy
+
+      const formData = new FormData()
+      formData.append('cr_document', new Blob(['%PDF-1.4'], { type: 'application/pdf' }), 'cr.pdf')
+
+      const res = await api.uploadCRDocument(formData, 'company-reg-token-123')
+      expect(res.cr_document_url).toBe('/media/cr_docs/test.pdf')
+
+      const [url, init] = fetchSpy.mock.calls[0]
+      expect(String(url)).toContain('/profiles/company/upload-cr/')
+      const headers = new Headers((init as RequestInit).headers)
+      expect(headers.get('Authorization')).toBe('Token company-reg-token-123')
+      expect(headers.get('Content-Type')).toBeNull()
+    })
   })
 })

@@ -46,3 +46,17 @@ class NotificationFeaturesTestCase(TestCase):
         results = resp.data.get('results', resp.data)
         self.assertEqual(len(results), 2)
 
+    def test_new_message_notification_type_creation(self):
+        """FR-22 / FR-31: دعم إشعار NEW_MESSAGE لنظام المراسلات الداخلية."""
+        n = create_notification(
+            self.user,
+            'NEW_MESSAGE',
+            'رسالة جديدة بخصوص وظيفة',
+            'شركة يمن تيك: مرحباً بك في المقابلة',
+        )
+        self.assertEqual(n.type, 'NEW_MESSAGE')
+        resp = self.client.get('/api/notifications/')
+        self.assertEqual(resp.status_code, 200)
+        results = resp.data.get('results', resp.data)
+        self.assertTrue(any(item['type'] == 'NEW_MESSAGE' for item in results))
+
