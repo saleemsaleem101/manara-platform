@@ -11,26 +11,62 @@ gpa_validator = RegexValidator(
 )
 
 years_validator = RegexValidator(
-    regex=r'^(?:\d+(?:\.\d+)?(?:\s*سنوات|\s*سنة)?|حديث التخرج|حديث تخرج|بدون خبرة|لا يوجد|صفر|أقل من سنة|سنة|سنتين|\d+\s*-\s*\d+\s*سنوات?)?$',
-    message='يرجى إدخال عدد سنوات خبرة صحيح أو عبارة مقبولة (مثال: 2 أو حديث التخرج).'
+    regex=r'^(?:\d+(?:\.\d+)?(?:\s*سنوات|\s*سنة|\s*أشهر|\s*شهر)?|حديث التخرج|حديث تخرج|بدون خبرة|لا يوجد|صفر|أقل من سنة|سنة|سنتين|\d+\s*-\s*\d+\s*(?:سنوات?|أشهر|شهور))?$',
+    message='يرجى إدخال عدد سنوات أو أشهر خبرة صحيح أو عبارة مقبولة (مثال: 2 أو 6 أشهر أو حديث التخرج).'
 )
 
 from decimal import Decimal
 
 class Major(models.Model):
+    """نموذج التخصصات الأكاديمية (majors في مخطط ERD الجديد) مع دعم الشجرة الهرمية للتخصصات المتقاربة."""
 
-    """نموذج التخصصات الأكاديمية (majors في مخطط ERD الجديد)."""
+    MAJOR_FAMILY_CHOICES = (
+        ('COMPUTING', 'Computing & IT'),
+        ('OTHER', 'Other'),
+    )
+
+    COMPUTING_KEYWORDS = (
+        'حاسوب', 'حاسب', 'برمجيات', 'معلومات', 'سيبراني', 'شبكات', 'بيانات', 'ذكاء',
+        'اتصالات', 'computer', 'computing', 'software', 'information', 'cyber',
+        'network', 'data', 'artificial intelligence', 'ai', 'it', 'cs', 'se', 'is', 'mis',
+    )
 
     major_name = models.CharField(max_length=100, unique=True)
-
     college = models.CharField(max_length=100, blank=True, default='')
+    parent_major = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sub_majors',
+    )
+    major_family = models.CharField(
+        max_length=30,
+        choices=MAJOR_FAMILY_CHOICES,
+        blank=True,
+        default='',
+    )
 
     class Meta:
-
         ordering = ['id']
 
-    def __str__(self) -> str:
+    @classmethod
+    def infer_family(cls, major_name, college=''):
+        text = f"{major_name or ''} {college or ''}".lower()
+        return 'COMPUTING' if any(kw in text for kw in cls.COMPUTING_KEYWORDS) else 'OTHER'
 
+    @property
+    def is_computing_major(self):
+        if self.major_family:
+            return self.major_family == 'COMPUTING'
+        return self.infer_family(self.major_name, self.college) == 'COMPUTING'
+
+    def save(self, *args, **kwargs):
+        if not self.major_family:
+            self.major_family = self.infer_family(self.major_name, self.college)
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
         return str(self.major_name)
 
 class Skill(models.Model):
@@ -213,29 +249,74 @@ class GraduateProfile(models.Model):
         except Exception:
             return None
 
-    @property
-    def numeric_years_of_experience(self):
-        """تحويل نص سنوات الخبرة إلى قيمة عددية مع دعم العبارات العربية (حديث التخرج -> 0)."""
-        val_str = str(self.years_of_experience or '').strip()
-        arabic_map = {
-            'حديث التخرج': 0.0,
-            'حديث تخرج': 0.0,
-            'بدون خبرة': 0.0,
-            'لا يوجد': 0.0,
-            'صفر': 0.0,
-            'أقل من سنة': 0.5,
-            'سنة': 1.0,
-            'سنتين': 2.0,
-        }
-        for k, v in arabic_map.items():
-            if k in val_str:
-                return v
+    EXPERIENCE_ARABIC_MONTHS = {
+        'حديث التخرج': 0.0,
+        'حديث تخرج': 0.0,
+        'بدون خبرة': 0.0,
+        'لا يوجد': 0.0,
+        'صفر': 0.0,
+        'أقل من سنة': 6.0,
+        'سنة واحدة': 12.0,
+        'سنتين': 24.0,
+        'ثلاث سنوات': 36.0,
+        'أربع سنوات': 48.0,
+        'خمس سنوات': 60.0,
+        'سنة': 12.0,
+    }
+
+    @classmethod
+    def parse_experience_text_to_months(cls, value):
+        """تحويل نص الخبرة إلى أشهر عمل حقيقية مع دعم الوحدات العربية (شهر/أشهر/سنة/سنوات)."""
+        val_str = str(value or '').strip()
+        if not val_str:
+            return 0.0
+        for arabic_term, months in cls.EXPERIENCE_ARABIC_MONTHS.items():
+            if arabic_term in val_str:
+                return months
         try:
             import re
             m = re.findall(r'\d+\.?\d*', val_str)
-            return float(m[0]) if m else 0.0
+            if not m:
+                return 0.0
+            num = float(m[0])
+            lowered = val_str.lower()
+            if any(u in lowered for u in ('أشهر', 'شهر', 'شهور', 'month')):
+                return round(num, 1)
+            return round(num * 12.0, 1)
         except Exception:
             return 0.0
+
+    @property
+    def numeric_years_of_experience(self):
+        """تحويل نص سنوات الخبرة إلى قيمة عددية بالسنوات."""
+        return round(self.parse_experience_text_to_months(self.years_of_experience) / 12.0, 2)
+
+    @property
+    def scalar_work_experience_months(self):
+        """أشهر الخبرة المستخلصة من الحقل النصي years_of_experience."""
+        return self.parse_experience_text_to_months(self.years_of_experience)
+
+    @property
+    def work_experience_months(self):
+        """إجمالي أشهر الخبرة العملية (WORK) من جدول الخبرات."""
+        return round(
+            sum(exp.months_count for exp in self.experiences.all() if exp.experience_type != 'INTERNSHIP'),
+            1,
+        )
+
+    @property
+    def internship_months(self):
+        """إجمالي أشهر التدريب الميداني (INTERNSHIP) من جدول الخبرات."""
+        return round(
+            sum(exp.months_count for exp in self.experiences.all() if exp.experience_type == 'INTERNSHIP'),
+            1,
+        )
+
+    @property
+    def total_experience_months(self):
+        """إجمالي أشهر الخبرة العملية والتدريب الميداني (E_work + E_intern)."""
+        effective_work = max(self.work_experience_months, self.scalar_work_experience_months)
+        return round(effective_work + self.internship_months, 1)
 
     def clean(self):
         super().clean()
@@ -636,42 +717,62 @@ class Qualification(models.Model):
         return f"{self.graduate.user.name} - {self.degree} ({self.university})"
 
 class Experience(models.Model):
+    """الخبرات العملية وسجلات التدريب الميداني للخريج (experiences في ERD الجديد)."""
 
-    """الخبرات العملية السابقة للخريج (experiences في ERD الجديد)."""
+    EXPERIENCE_TYPE_CHOICES = (
+        ('WORK', 'Work Experience'),
+        ('INTERNSHIP', 'Field Training / Internship'),
+    )
 
     graduate = models.ForeignKey(GraduateProfile, on_delete=models.CASCADE, related_name='experiences')
-
     job_title = models.CharField(max_length=100)
-
     company_name = models.CharField(max_length=100)
-
-    start_date = models.DateField()
-
+    experience_type = models.CharField(
+        max_length=20,
+        choices=EXPERIENCE_TYPE_CHOICES,
+        default='WORK',
+    )
+    start_date = models.DateField(null=True, blank=True)
     end_date = models.DateField(null=True, blank=True)
-
+    duration_months = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        validators=[MaxValueValidator(600)],
+    )
+    is_verified = models.BooleanField(default=True)
     description = models.TextField(blank=True, default='')
 
     class Meta:
+        ordering = ['-start_date', '-id']
 
-        ordering = ['-start_date', 'id']
+    @property
+    def months_count(self):
+        """حساب مدة الخبرة أو التدريب الميداني بالأشهر (من duration_months أو فرق التواريخ)."""
+        if self.duration_months is not None:
+            return float(self.duration_months)
+        if not self.start_date:
+            return 0.0
+        from django.utils import timezone
+
+        end = self.end_date or timezone.now().date()
+        if end < self.start_date:
+            return 0.0
+        days = (end - self.start_date).days
+        return round(days / 30.4375, 1)
 
     def clean(self):
-
         if self.start_date and self.end_date and self.end_date < self.start_date:
-
-            from django.core.exceptions import ValidationError
-
             raise ValidationError('تاريخ انتهاء الخبرة لا يمكن أن يكون قبل تاريخ البدء.')
+        if not self.start_date and self.duration_months is None:
+            raise ValidationError('يجب تحديد تاريخ البدء أو عدد الأشهر للخبرة أو التدريب الميداني.')
 
     def save(self, *args, **kwargs):
-
         self.clean()
-
         super().save(*args, **kwargs)
 
     def __str__(self):
-
-        return f"{self.job_title} at {self.company_name}"
+        kind = 'تدريب ميداني' if self.experience_type == 'INTERNSHIP' else 'خبرة عمل'
+        return f"{self.job_title} at {self.company_name} ({kind})"
 
 class GraduateSkill(models.Model):
 

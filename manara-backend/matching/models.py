@@ -35,6 +35,7 @@ class MatchingResult(models.Model):
     experience_score = models.FloatField(default=0.0)
     qualification_score = models.FloatField(default=0.0)
     final_score = models.FloatField(default=0.0)
+    match_breakdown = models.JSONField(default=dict, blank=True)
     calculated_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -119,7 +120,7 @@ class MatchingResult(models.Model):
         return self.get_final_score()
 
     def get_score_breakdown(self):
-        """إعادة تفصيل درجات المعايير الخمسة (+ getScoreBreakdown في مخطط الأصناف)."""
+        """إعادة تفصيل درجات المعايير الخمسة وأسباب التوافق (FR-16 / getScoreBreakdown)."""
         return {
             "skills_score": self.skills_score,
             "projects_score": self.projects_score,
@@ -132,7 +133,12 @@ class MatchingResult(models.Model):
             "major_score": self.specialization_score,
             "exp_score": self.experience_score,
             "score": self.final_score,
+            "match_breakdown": self.match_breakdown or {},
         }
+
+    @property
+    def breakdown(self):
+        return self.match_breakdown or {}
 
     def getScoreBreakdown(self):
         return self.get_score_breakdown()

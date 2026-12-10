@@ -8,6 +8,8 @@ from profiles.models import Company, GraduateProfile, Skill
 JOB_FIELD_MAP = {
     "specialization_required": "required_major",
     "minimum_experience_years": "required_exp",
+    "required_experience_months": "required_exp_months",
+    "experience_months": "required_exp_months",
     "qualification_required": "required_qualification",
     "closing_date": "deadline",
     "posted_date": "created_at",
@@ -17,6 +19,7 @@ JOB_FIELD_MAP = {
     "weight_experience": "experience_weight",
     "weight_qualification": "qualification_weight",
     "min_score": "minimum_match_score",
+    "top_k": "top_k_limit",
     "job_id": "id",
 }
 
@@ -121,14 +124,26 @@ class Job(models.Model):
     description = models.TextField()
     requirements = models.TextField(blank=True, default="")
 
-    # حقول مطابقة لمخطط ERD الرسمي 100% (الشكل 3-10)
+    # حقول مطابقة لمخطط ERD الرسمي 100% (الشكل 3-10) والفقرة (12.2.2)
     required_major = models.CharField(max_length=150, blank=True, default="")
+    allow_related_majors = models.BooleanField(default=True)
     required_exp = models.IntegerField(default=0)
+    required_exp_months = models.IntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(240)],
+    )
     required_qualification = models.CharField(
         max_length=50, blank=True, default="BACHELOR"
     )
     required_projects = models.IntegerField(
         default=0, validators=[MinValueValidator(0), MaxValueValidator(20)]
+    )
+    top_k_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        default=10,
+        validators=[MinValueValidator(1), MaxValueValidator(1000)],
     )
 
     # حقول تنظيمية محايدة
@@ -216,14 +231,34 @@ class Job(models.Model):
 
     @property
     def minimum_experience_years(self):
+        if self.required_exp_months is not None:
+            return Decimal(str(round(self.required_exp_months / 12.0, 2)))
         return Decimal(str(self.required_exp))
 
     @minimum_experience_years.setter
     def minimum_experience_years(self, value):
         try:
-            self.required_exp = int(Decimal(str(value)))
+            years = Decimal(str(value))
+            self.required_exp = int(years)
+            if self.required_exp_months is not None:
+                self.required_exp_months = int(round(float(years) * 12.0))
         except (ValueError, TypeError, Exception):
             self.required_exp = 0
+
+    @property
+    def effective_required_exp_months(self):
+        """إرجاع الأشهر المطلوبة للخبرة (من required_exp_months أو تحويل required_exp × 12)."""
+        if self.required_exp_months is not None:
+            return float(self.required_exp_months)
+        return float(self.required_exp or 0) * 12.0
+
+    @property
+    def top_k(self):
+        return self.top_k_limit
+
+    @top_k.setter
+    def top_k(self, value):
+        self.top_k_limit = value
 
     @property
     def qualification_required(self):
