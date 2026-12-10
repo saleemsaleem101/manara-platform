@@ -105,9 +105,12 @@ class JobSerializer(serializers.ModelSerializer):
             "location",
             "job_type",
             "required_major",
+            "allow_related_majors",
             "required_exp",
+            "required_exp_months",
             "required_qualification",
             "required_projects",
+            "top_k_limit",
             "specialization_required",
             "qualification_required",
             "minimum_experience_years",
@@ -147,15 +150,27 @@ class JobSerializer(serializers.ModelSerializer):
             "min_match_score": "minimum_match_score",
             "required_experience": "required_exp",
             "minimum_experience_years": "required_exp",
+            "required_experience_months": "required_exp_months",
+            "experience_months": "required_exp_months",
             "projects_required": "required_projects",
             "specialization_required": "required_major",
             "qualification_required": "required_qualification",
             "closing_date": "deadline",
             "major_id": "major",
+            "top_k": "top_k_limit",
         }
         for erd_key, model_key in mapping.items():
             if erd_key in data and model_key not in data:
                 data[model_key] = data[erd_key]
+
+        # تحويل قيم top_k_limit المفتوحة ("ALL" / "" / 0) إلى None لعرض جميع المتقدمين
+        if "top_k_limit" in data:
+            tk = data["top_k_limit"]
+            if tk is None or str(tk).strip().upper() in ("", "ALL", "NONE", "NULL", "0"):
+                data["top_k_limit"] = None
+
+        if "required_exp_months" in data and str(data["required_exp_months"]).strip() == "":
+            data["required_exp_months"] = None
 
         # دعم المدخلات كنسبة مئوية (مثال: 60 تصبح 0.60)
         score_val = data.get("minimum_match_score")
@@ -195,6 +210,12 @@ class JobSerializer(serializers.ModelSerializer):
         data["weight_qualification"] = instance.qualification_weight
         data["min_match_score"] = instance.minimum_match_score
         data["projects_required"] = instance.required_projects
+        data["allow_related_majors"] = bool(getattr(instance, "allow_related_majors", True))
+        eff_months = int(instance.effective_required_exp_months)
+        data["required_exp_months"] = eff_months
+        data["effective_required_exp_months"] = eff_months
+        data["top_k_limit"] = instance.top_k_limit
+        data["top_k"] = instance.top_k_limit
         data["required_experience"] = (
             float(instance.required_exp) if instance.required_exp is not None else 0.0
         )
@@ -284,6 +305,35 @@ class JobSerializer(serializers.ModelSerializer):
                     "minimum_match_score": f"الحد الأدنى لدرجة التوافق يجب أن يكون بين 0.0 و 1.0 (القيمة المدخلة: {min_score})."
                 }
             )
+
+        top_k = attrs.get("top_k_limit")
+        if top_k is not None and (top_k < 1 or top_k > 1000):
+            raise serializers.ValidationError(
+                {
+                    "top_k_limit": "نطاق عرض أبرز المرشحين (Top-K) يجب أن يكون بين 1 و 1000 أو فارغاً لعرض الكل."
+                }
+            )
+
+        exp_months = attrs.get("required_exp_months")
+        if exp_months is not None and (exp_months < 0 or exp_months > 240):
+            raise serializers.ValidationError(
+                {
+                    "required_exp_months": "عدد أشهر الخبرة المطلوبة يجب أن يكون بين 0 و 240 شهراً."
+                }
+            )
+
+        # مزامنة required_exp (سنوات) مع required_exp_months (أشهر) ثنائي الاتجاه للتوافق العكسي
+        initial = getattr(self, "initial_data", {}) or {}
+        has_years_input = any(
+            k in initial for k in ("required_exp", "minimum_experience_years", "required_experience")
+        )
+        has_months_input = any(
+            k in initial for k in ("required_exp_months", "required_experience_months", "experience_months")
+        )
+        if has_months_input and exp_months is not None and not has_years_input:
+            attrs["required_exp"] = int(exp_months) // 12
+        elif has_years_input and not has_months_input and self.instance and self.instance.required_exp_months is not None:
+            attrs["required_exp_months"] = int(round(float(attrs.get("required_exp") or 0) * 12))
 
         job_status = attrs.get("status")
         if job_status and job_status not in dict(Job.STATUS_CHOICES):
@@ -399,6 +449,9 @@ class ApplicationSerializer(serializers.ModelSerializer):
     applicant_experience = serializers.ReadOnlyField(
         source="profile.years_of_experience"
     )
+    applicant_work_months = serializers.SerializerMethodField()
+    applicant_internship_months = serializers.SerializerMethodField()
+    applicant_total_months = serializers.SerializerMethodField()
     applicant_city = serializers.ReadOnlyField(source="profile.city")
     applicant_gpa = serializers.ReadOnlyField(source="profile.gpa")
     applicant_graduation_year = serializers.ReadOnlyField(
@@ -410,6 +463,8 @@ class ApplicationSerializer(serializers.ModelSerializer):
     company_name = serializers.ReadOnlyField(source="job.company.company_name")
     matching_score = serializers.SerializerMethodField()
     score_breakdown = serializers.SerializerMethodField()
+    match_breakdown = serializers.SerializerMethodField()
+    weights = serializers.SerializerMethodField()
     has_graduation_project = serializers.SerializerMethodField()
     graduation_project_title = serializers.SerializerMethodField()
     has_github = serializers.SerializerMethodField()
@@ -437,6 +492,9 @@ class ApplicationSerializer(serializers.ModelSerializer):
             "applicant_university",
             "applicant_qualification",
             "applicant_experience",
+            "applicant_work_months",
+            "applicant_internship_months",
+            "applicant_total_months",
             "applicant_city",
             "applicant_gpa",
             "applicant_graduation_year",
@@ -451,6 +509,8 @@ class ApplicationSerializer(serializers.ModelSerializer):
             "match_score",
             "matching_score",
             "score_breakdown",
+            "match_breakdown",
+            "weights",
             "applied_at",
             "updated_at",
             "status_history",
@@ -604,7 +664,7 @@ class ApplicationSerializer(serializers.ModelSerializer):
             return None
 
     def get_score_breakdown(self, obj):
-        """إعادة تفصيل درجات المعايير الأربعة (FR-16)."""
+        """إعادة تفصيل درجات المعايير الخمسة وأسباب التوافق (FR-16)."""
         try:
             mr = getattr(obj, "matching_result", None)
             if mr:
@@ -612,6 +672,51 @@ class ApplicationSerializer(serializers.ModelSerializer):
         except Exception:
             pass
         return None
+
+    def get_match_breakdown(self, obj):
+        """إرجاع تفصيل المستوفى والناقص (match_breakdown JSON) لطلب التوظيف (FR-16)."""
+        try:
+            mr = getattr(obj, "matching_result", None)
+            if mr and mr.match_breakdown:
+                return mr.match_breakdown
+        except Exception:
+            pass
+        return None
+
+    def get_weights(self, obj):
+        job = getattr(obj, "job", None)
+        if not job:
+            return None
+        return {
+            "skills_weight": job.skills_weight,
+            "projects_weight": getattr(job, "projects_weight", 0.20),
+            "specialization_weight": job.specialization_weight,
+            "experience_weight": job.experience_weight,
+            "qualification_weight": job.qualification_weight,
+            "min_score": job.minimum_match_score,
+            "required_projects": getattr(job, "required_projects", 0),
+            "required_exp_months": int(job.effective_required_exp_months),
+            "allow_related_majors": bool(getattr(job, "allow_related_majors", True)),
+            "top_k_limit": getattr(job, "top_k_limit", 10),
+        }
+
+    def get_applicant_work_months(self, obj):
+        try:
+            return obj.profile.work_experience_months
+        except Exception:
+            return 0.0
+
+    def get_applicant_internship_months(self, obj):
+        try:
+            return obj.profile.internship_months
+        except Exception:
+            return 0.0
+
+    def get_applicant_total_months(self, obj):
+        try:
+            return obj.profile.total_experience_months
+        except Exception:
+            return 0.0
 
 
 class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
@@ -645,8 +750,15 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
     )
     skills = serializers.SerializerMethodField()
     projects = serializers.SerializerMethodField()
+    experiences = serializers.SerializerMethodField()
+    qualifications = serializers.SerializerMethodField()
+    work_experience_months = serializers.SerializerMethodField()
+    internship_months = serializers.SerializerMethodField()
+    total_experience_months = serializers.SerializerMethodField()
     match_score = serializers.SerializerMethodField()
     score_breakdown = serializers.SerializerMethodField()
+    match_breakdown = serializers.SerializerMethodField()
+    weights = serializers.SerializerMethodField()
     status_history = ApplicationStatusHistorySerializer(many=True, read_only=True)
 
     class Meta:
@@ -664,6 +776,9 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
             "graduation_year",
             "gpa",
             "experience_years",
+            "work_experience_months",
+            "internship_months",
+            "total_experience_months",
             "bio",
             "github_url",
             "linkedin_url",
@@ -673,9 +788,13 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
             "video_visibility",
             "skills",
             "projects",
+            "experiences",
+            "qualifications",
             "status",
             "match_score",
             "score_breakdown",
+            "match_breakdown",
+            "weights",
             "status_history",
             "applied_at",
         )
@@ -729,6 +848,25 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
 
         return ProjectSerializer(obj.profile.projects.all(), many=True).data
 
+    def get_experiences(self, obj):
+        from profiles.serializers import ExperienceSerializer
+
+        return ExperienceSerializer(obj.profile.experiences.all(), many=True).data
+
+    def get_qualifications(self, obj):
+        from profiles.serializers import QualificationSerializer
+
+        return QualificationSerializer(obj.profile.qualifications.select_related("major").all(), many=True).data
+
+    def get_work_experience_months(self, obj):
+        return obj.profile.work_experience_months
+
+    def get_internship_months(self, obj):
+        return obj.profile.internship_months
+
+    def get_total_experience_months(self, obj):
+        return obj.profile.total_experience_months
+
     def get_match_score(self, obj):
         if obj.match_score is not None:
             return obj.match_score
@@ -745,3 +883,29 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
         except Exception:
             pass
         return None
+
+    def get_match_breakdown(self, obj):
+        try:
+            mr = getattr(obj, "matching_result", None)
+            if mr and mr.match_breakdown:
+                return mr.match_breakdown
+        except Exception:
+            pass
+        return None
+
+    def get_weights(self, obj):
+        job = getattr(obj, "job", None)
+        if not job:
+            return None
+        return {
+            "skills_weight": job.skills_weight,
+            "projects_weight": getattr(job, "projects_weight", 0.20),
+            "specialization_weight": job.specialization_weight,
+            "experience_weight": job.experience_weight,
+            "qualification_weight": job.qualification_weight,
+            "min_score": job.minimum_match_score,
+            "required_projects": getattr(job, "required_projects", 0),
+            "required_exp_months": int(job.effective_required_exp_months),
+            "allow_related_majors": bool(getattr(job, "allow_related_majors", True)),
+            "top_k_limit": getattr(job, "top_k_limit", 10),
+        }

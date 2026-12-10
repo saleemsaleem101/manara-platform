@@ -94,7 +94,10 @@ class JobListCreateView(generics.ListCreateAPIView):
         if experience and experience != "الكل":
             try:
                 exp_int = int(experience)
-                qs = qs.filter(required_exp__lte=exp_int)
+                qs = qs.filter(
+                    models.Q(required_exp_months__lte=exp_int * 12)
+                    | models.Q(required_exp_months__isnull=True, required_exp__lte=exp_int)
+                )
             except (ValueError, TypeError):
                 pass
         return qs
@@ -265,7 +268,8 @@ class MyApplicationsView(generics.ListAPIView):
     def get_queryset(self):
         return (
             Application.objects.filter(profile__user=self.request.user)
-            .select_related("job", "job__company")
+            .select_related("job", "job__company", "matching_result", "profile")
+            .prefetch_related("profile__experiences", "profile__projects")
             .order_by("-applied_at")
         )
 
@@ -517,7 +521,11 @@ class CompanyJobsListView(generics.ListAPIView):
 class CandidateApplicationProfileView(generics.RetrieveAPIView):
     serializer_class = CandidateApplicationProfileSerializer
     permission_classes = [permissions.IsAuthenticated]
-    queryset = Application.objects.select_related('profile', 'profile__user', 'job', 'job__company').all()
+    queryset = (
+        Application.objects.select_related('profile', 'profile__user', 'job', 'job__company', 'matching_result')
+        .prefetch_related('profile__skills__skill', 'profile__projects', 'profile__experiences', 'profile__qualifications__major')
+        .all()
+    )
 
     def get_object(self):
         app = super().get_object()

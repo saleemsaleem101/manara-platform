@@ -60,7 +60,17 @@ class GraduateProfileView(generics.RetrieveUpdateAPIView):
         if self.request.method in ('PUT', 'PATCH', 'POST'):
             profile, _ = GraduateProfile.objects.get_or_create(user=self.request.user)
             return profile
-        return get_object_or_404(GraduateProfile.objects.select_related("user"), user=self.request.user)
+        return get_object_or_404(
+            GraduateProfile.objects.select_related("user").prefetch_related(
+                "skills__skill", "projects", "qualifications__major", "experiences"
+            ),
+            user=self.request.user,
+        )
+
+    def perform_update(self, serializer):
+        profile = serializer.save()
+        from matching.services import MatchingService
+        MatchingService.recalculate_for_profile(profile)
 
 
 class GraduateProfileDetailView(generics.RetrieveAPIView):

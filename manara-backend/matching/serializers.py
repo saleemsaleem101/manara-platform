@@ -19,9 +19,14 @@ class MatchingResultSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     skills = serializers.SerializerMethodField()
     projects = serializers.SerializerMethodField()
+    experiences = serializers.SerializerMethodField()
+    work_experience_months = serializers.SerializerMethodField()
+    internship_months = serializers.SerializerMethodField()
+    total_experience_months = serializers.SerializerMethodField()
     match_score = serializers.SerializerMethodField()
     matching_score = serializers.SerializerMethodField()
     score_breakdown = serializers.SerializerMethodField()
+    match_breakdown = serializers.ReadOnlyField()
     weights = serializers.SerializerMethodField()
     minimum_match_score = serializers.SerializerMethodField()
     is_eligible = serializers.SerializerMethodField()
@@ -34,9 +39,10 @@ class MatchingResultSerializer(serializers.ModelSerializer):
             'applicant_university', 'applicant_qualification', 'applicant_experience',
             'applicant_city', 'applicant_gpa', 'applicant_graduation_year',
             'bio', 'video_cv_url', 'video_visibility', 'status', 'skills', 'projects',
+            'experiences', 'work_experience_months', 'internship_months', 'total_experience_months',
             'skills_score', 'projects_score', 'specialization_score', 'experience_score',
             'qualification_score', 'final_score', 'match_score', 'matching_score',
-            'score_breakdown', 'weights', 'minimum_match_score', 'is_eligible',
+            'score_breakdown', 'match_breakdown', 'weights', 'minimum_match_score', 'is_eligible',
             'calculated_at'
         )
 
@@ -138,6 +144,25 @@ class MatchingResultSerializer(serializers.ModelSerializer):
             return ProjectSerializer(profile.projects.all(), many=True).data
         return []
 
+    def get_experiences(self, obj):
+        profile = self._get_profile(obj)
+        if profile:
+            from profiles.serializers import ExperienceSerializer
+            return ExperienceSerializer(profile.experiences.all(), many=True).data
+        return []
+
+    def get_work_experience_months(self, obj):
+        profile = self._get_profile(obj)
+        return profile.work_experience_months if profile else 0.0
+
+    def get_internship_months(self, obj):
+        profile = self._get_profile(obj)
+        return profile.internship_months if profile else 0.0
+
+    def get_total_experience_months(self, obj):
+        profile = self._get_profile(obj)
+        return profile.total_experience_months if profile else 0.0
+
     def get_match_score(self, obj):
         return obj.final_score
 
@@ -157,6 +182,10 @@ class MatchingResultSerializer(serializers.ModelSerializer):
                 'experience_weight': job.experience_weight,
                 'qualification_weight': job.qualification_weight,
                 'min_score': job.minimum_match_score,
+                'required_projects': job.required_projects,
+                'required_exp_months': int(job.effective_required_exp_months),
+                'allow_related_majors': bool(job.allow_related_majors),
+                'top_k_limit': job.top_k_limit,
             }
         return {
             'skills_weight': 0.35,
@@ -165,6 +194,10 @@ class MatchingResultSerializer(serializers.ModelSerializer):
             'experience_weight': 0.20,
             'qualification_weight': 0.10,
             'min_score': 0.60,
+            'required_projects': 0,
+            'required_exp_months': 0,
+            'allow_related_majors': True,
+            'top_k_limit': 10,
         }
 
     def get_minimum_match_score(self, obj):

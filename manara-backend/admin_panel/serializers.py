@@ -66,9 +66,9 @@ class JobAdminSerializer(serializers.ModelSerializer):
         model = Job
         fields = (
             'id', 'company', 'company_id', 'company_name', 'company_verified',
-            'title', 'description', 'requirements', 'required_major',
-            'required_exp', 'required_qualification', 'required_projects',
-            'specialization_required', 'qualification_required',
+            'title', 'description', 'requirements', 'required_major', 'allow_related_majors',
+            'required_exp', 'required_exp_months', 'required_qualification', 'required_projects',
+            'top_k_limit', 'specialization_required', 'qualification_required',
             'minimum_experience_years', 'skills_weight', 'projects_weight',
             'specialization_weight', 'experience_weight', 'qualification_weight',
             'minimum_match_score', 'status', 'created_at', 'closing_date',

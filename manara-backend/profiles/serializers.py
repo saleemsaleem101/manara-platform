@@ -12,9 +12,15 @@ from .models import (
 
 
 class MajorSerializer(serializers.ModelSerializer):
+    parent_major_name = serializers.ReadOnlyField(source='parent_major.major_name')
+    is_computing_major = serializers.ReadOnlyField()
+
     class Meta:
         model = Major
-        fields = '__all__'
+        fields = (
+            'id', 'major_name', 'college',
+            'parent_major', 'parent_major_name', 'major_family', 'is_computing_major',
+        )
 
 
 class SkillSerializer(serializers.ModelSerializer):
@@ -81,10 +87,27 @@ class QualificationSerializer(serializers.ModelSerializer):
 
 
 class ExperienceSerializer(serializers.ModelSerializer):
+    experience_type_display = serializers.CharField(source='get_experience_type_display', read_only=True)
+    months_count = serializers.ReadOnlyField()
+    start_date = serializers.DateField(required=False, allow_null=True)
+
     class Meta:
         model = Experience
-        fields = ('id', 'job_title', 'company_name', 'start_date', 'end_date', 'description')
+        fields = (
+            'id', 'job_title', 'company_name', 'experience_type', 'experience_type_display',
+            'start_date', 'end_date', 'duration_months', 'months_count', 'is_verified', 'description',
+        )
         read_only_fields = ('graduate',)
+
+    def validate(self, attrs):
+        start = attrs.get('start_date', getattr(self.instance, 'start_date', None))
+        end = attrs.get('end_date', getattr(self.instance, 'end_date', None))
+        duration = attrs.get('duration_months', getattr(self.instance, 'duration_months', None))
+        if start and end and end < start:
+            raise serializers.ValidationError({'end_date': 'تاريخ انتهاء الخبرة لا يمكن أن يكون قبل تاريخ البدء.'})
+        if not start and duration is None:
+            raise serializers.ValidationError({'duration_months': 'يجب تحديد تاريخ البدء أو عدد الأشهر للخبرة أو التدريب الميداني.'})
+        return attrs
 
 
 class ProjectSerializer(serializers.ModelSerializer):
@@ -105,6 +128,9 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
     projects       = ProjectSerializer(many=True, read_only=True)
     qualifications = QualificationSerializer(many=True, read_only=True)
     experiences    = ExperienceSerializer(many=True, read_only=True)
+    work_experience_months = serializers.ReadOnlyField()
+    internship_months = serializers.ReadOnlyField()
+    total_experience_months = serializers.ReadOnlyField()
     user_name      = serializers.ReadOnlyField(source='user.name')
     user_email     = serializers.ReadOnlyField(source='user.email')
     user_phone     = serializers.ReadOnlyField(source='user.phone')
@@ -118,6 +144,7 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
             'first_name', 'last_name', 'birth_date', 'gender', 'city',
             'specialization', 'university', 'graduation_year', 'gpa',
             'qualification_level', 'years_of_experience',
+            'work_experience_months', 'internship_months', 'total_experience_months',
             'bio', 'github_url', 'linkedin_url', 'cv_file', 'profile_image',
             'video_url', 'video_cv_url', 'video_duration_seconds', 'video_visibility',
             'skills', 'projects', 'qualifications', 'experiences',

@@ -65,6 +65,10 @@ class JobMatchCalculationView(APIView):
             "is_eligible": is_eligible,
             "minimum_match_score": min_score,
             "required_projects": getattr(job, "required_projects", 0),
+            "required_exp_months": int(job.effective_required_exp_months),
+            "allow_related_majors": bool(getattr(job, "allow_related_majors", True)),
+            "top_k_limit": getattr(job, "top_k_limit", 10),
+            "match_breakdown": scores.get("match_breakdown", {}),
             "weights": {
                 "skills_weight": job.skills_weight,
                 "projects_weight": getattr(job, "projects_weight", 0.20),
@@ -115,12 +119,46 @@ class JobCandidateRankView(APIView):
         if not (is_owner or is_admin):
             raise PermissionDenied("لا تملك صلاحية استعراض مرشحي هذه الوظيفة.")
 
-        ranked_apps = MatchingService.rank_candidates(job)
+        min_score = job.minimum_match_score if job.minimum_match_score is not None else 0.60
         range_param = request.query_params.get("range", "").upper()
-        if range_param in ("RECOMMENDED", "HIGHLY_RECOMMENDED"):
-            ranked_apps = ranked_apps.filter(matching_result__final_score__gte=0.60)
+        top_k_param = request.query_params.get("top_k")
+
+        # معالجة نطاق العرض Top-K ديناميكياً دون رفض آلي لبقية المتقدمين (FR-17)
+        if range_param in ("TOP_K", "SHORTLIST"):
+            if top_k_param is not None:
+                tk_clean = str(top_k_param).strip().upper()
+                if tk_clean in ("ALL", "0", ""):
+                    resolved_k = None
+                else:
+                    try:
+                        parsed_k = int(tk_clean)
+                        resolved_k = parsed_k if parsed_k > 0 else None
+                    except (ValueError, TypeError):
+                        resolved_k = getattr(job, "top_k_limit", 10)
+            else:
+                resolved_k = getattr(job, "top_k_limit", 10)
+            ranked_apps = MatchingService.rank_candidates(
+                job, min_score=min_score, top_k=resolved_k, enforce_min_score=True
+            )
+        elif range_param in ("RECOMMENDED", "HIGHLY_RECOMMENDED"):
+            ranked_apps = MatchingService.rank_candidates(
+                job, min_score=min_score, enforce_min_score=True
+            )
         elif range_param in ("BELOW", "OTHER"):
-            ranked_apps = ranked_apps.filter(matching_result__final_score__lt=0.60)
+            ranked_apps = MatchingService.rank_candidates(job).filter(
+                matching_result__final_score__lt=min_score
+            )
+        else:
+            ranked_apps = MatchingService.rank_candidates(job)
+            if top_k_param is not None:
+                tk_clean = str(top_k_param).strip().upper()
+                if tk_clean not in ("ALL", "0", ""):
+                    try:
+                        parsed_k = int(tk_clean)
+                        if parsed_k > 0:
+                            ranked_apps = ranked_apps[:parsed_k]
+                    except (ValueError, TypeError):
+                        pass
 
         from jobs.serializers import ApplicationSerializer
         serializer = ApplicationSerializer(ranked_apps, many=True, context={'request': request})
