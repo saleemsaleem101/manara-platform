@@ -1,33 +1,36 @@
 from django.db import models
 from jobs.models import Application
 
+
 class MatchingResult(models.Model):
     """
     نموذج نتيجة المطابقة الذكية (MATCH_RESULTS في مخطط ERD الشكل 3-10 و Class Diagram)
-    Score = ws*Ss + wm*Sm + we*Se + wq*Sq
+    Score = ws*Ss + wp*Sp + we*Se + wm*Sm + wq*Sq
     """
+
     application = models.OneToOneField(
         Application,
         on_delete=models.SET_NULL,
-        related_name='matching_result',
+        related_name="matching_result",
         null=True,
-        blank=True
+        blank=True,
     )
     job = models.ForeignKey(
-        'jobs.Job',
+        "jobs.Job",
         on_delete=models.SET_NULL,
-        related_name='matching_results',
+        related_name="matching_results",
         null=True,
-        blank=True
+        blank=True,
     )
     graduate = models.ForeignKey(
-        'profiles.GraduateProfile',
+        "profiles.GraduateProfile",
         on_delete=models.SET_NULL,
-        related_name='matching_results',
+        related_name="matching_results",
         null=True,
-        blank=True
+        blank=True,
     )
     skills_score = models.FloatField(default=0.0)
+    projects_score = models.FloatField(default=0.0)
     specialization_score = models.FloatField(default=0.0)
     experience_score = models.FloatField(default=0.0)
     qualification_score = models.FloatField(default=0.0)
@@ -35,22 +38,22 @@ class MatchingResult(models.Model):
     calculated_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = 'match_results'
-        ordering = ['-final_score', '-calculated_at']
+        db_table = "match_results"
+        ordering = ["-final_score", "-calculated_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=['job', 'graduate'],
+                fields=["job", "graduate"],
                 condition=models.Q(application__isnull=True),
-                name='unique_direct_job_graduate_match'
+                name="unique_direct_job_graduate_match",
             )
         ]
 
     def save(self, *args, **kwargs):
         # المزامنة التلقائية مع حقول الوظيفة والخريج من الطلب إذا كان موجوداً
         if self.application:
-            if not self.job_id and hasattr(self.application, 'job_id'):
+            if not self.job_id and hasattr(self.application, "job_id"):
                 self.job_id = self.application.job_id
-            if not self.graduate_id and hasattr(self.application, 'profile_id'):
+            if not self.graduate_id and hasattr(self.application, "profile_id"):
                 self.graduate_id = self.application.profile_id
         super().save(*args, **kwargs)
 
@@ -74,6 +77,14 @@ class MatchingResult(models.Model):
     @skill_score.setter
     def skill_score(self, value):
         self.skills_score = value
+
+    @property
+    def project_score(self):
+        return self.projects_score
+
+    @project_score.setter
+    def project_score(self, value):
+        self.projects_score = value
 
     @property
     def major_score(self):
@@ -108,17 +119,19 @@ class MatchingResult(models.Model):
         return self.get_final_score()
 
     def get_score_breakdown(self):
-        """إعادة تفصيل درجات المعايير الأربعة (+ getScoreBreakdown في مخطط الأصناف)."""
+        """إعادة تفصيل درجات المعايير الخمسة (+ getScoreBreakdown في مخطط الأصناف)."""
         return {
-            'skills_score': self.skills_score,
-            'specialization_score': self.specialization_score,
-            'experience_score': self.experience_score,
-            'qualification_score': self.qualification_score,
-            'final_score': self.final_score,
-            'skill_score': self.skills_score,
-            'major_score': self.specialization_score,
-            'exp_score': self.experience_score,
-            'score': self.final_score,
+            "skills_score": self.skills_score,
+            "projects_score": self.projects_score,
+            "specialization_score": self.specialization_score,
+            "experience_score": self.experience_score,
+            "qualification_score": self.qualification_score,
+            "final_score": self.final_score,
+            "skill_score": self.skills_score,
+            "project_score": self.projects_score,
+            "major_score": self.specialization_score,
+            "exp_score": self.experience_score,
+            "score": self.final_score,
         }
 
     def getScoreBreakdown(self):
@@ -127,7 +140,7 @@ class MatchingResult(models.Model):
     def is_eligible(self, threshold=None):
         """التحقق من تجاوز الحد الأدنى لدرجة التوافق (+ isEligible في مخطط الأصناف و FR-18)."""
         if threshold is None:
-            threshold = getattr(self.job, 'min_score', 0.0) if self.job else 0.0
+            threshold = getattr(self.job, "min_score", 0.0) if self.job else 0.0
         return self.final_score >= (threshold or 0.0)
 
     def isEligible(self, threshold=None):
@@ -137,6 +150,7 @@ class MatchingResult(models.Model):
     def calculate_match(cls, graduate, job):
         """حساب المطابقة المباشرة بين خريج ووظيفة (+ calculateMatch في مخطط الأصناف)."""
         from .services import MatchingService
+
         return MatchingService.calculate_graduate_job_match(graduate, job)
 
     @classmethod
@@ -144,5 +158,9 @@ class MatchingResult(models.Model):
         return cls.calculate_match(graduate, job)
 
     def __str__(self):
-        app_info = f"App #{self.application_id}" if self.application_id else f"Job #{self.job_id} & Grad #{self.graduate_id}"
-        return f"Match for {app_info}: {self.final_score * 100:.1f}%"
+        app_info = (
+            f"App #{self.application_id}"
+            if self.application_id
+            else f"Job #{self.job_id} & Grad #{self.graduate_id}"
+        )
+        return f"Match for {app_info}: {self.final_score * 100:.1f}%"

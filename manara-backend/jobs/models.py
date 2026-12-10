@@ -5,32 +5,32 @@ from django.core.exceptions import ValidationError
 from decimal import Decimal
 from profiles.models import Company, GraduateProfile, Skill
 
-
 JOB_FIELD_MAP = {
-    'specialization_required': 'required_major',
-    'minimum_experience_years': 'required_exp',
-    'qualification_required': 'required_qualification',
-    'closing_date': 'deadline',
-    'posted_date': 'created_at',
-    'weight_skills': 'skills_weight',
-    'weight_major': 'specialization_weight',
-    'weight_experience': 'experience_weight',
-    'weight_qualification': 'qualification_weight',
-    'min_score': 'minimum_match_score',
-    'job_id': 'id',
+    "specialization_required": "required_major",
+    "minimum_experience_years": "required_exp",
+    "qualification_required": "required_qualification",
+    "closing_date": "deadline",
+    "posted_date": "created_at",
+    "weight_skills": "skills_weight",
+    "weight_projects": "projects_weight",
+    "weight_major": "specialization_weight",
+    "weight_experience": "experience_weight",
+    "weight_qualification": "qualification_weight",
+    "min_score": "minimum_match_score",
+    "job_id": "id",
 }
 
 
 def _translate_job_kwargs(kwargs):
     translated = {}
     for k, v in kwargs.items():
-        parts = k.split('__', 1)
+        parts = k.split("__", 1)
         base = parts[0]
-        suffix = '__' + parts[1] if len(parts) > 1 else ''
+        suffix = "__" + parts[1] if len(parts) > 1 else ""
         new_base = JOB_FIELD_MAP.get(base, base)
-        if new_base == 'required_exp' and isinstance(v, (Decimal, float)):
+        if new_base == "required_exp" and isinstance(v, (Decimal, float)):
             v = int(v)
-        if new_base == 'deadline' and hasattr(v, 'date') and callable(v.date):
+        if new_base == "deadline" and hasattr(v, "date") and callable(v.date):
             v = v.date()
         translated[new_base + suffix] = v
     return translated
@@ -39,18 +39,19 @@ def _translate_job_kwargs(kwargs):
 def _translate_q_arg(arg):
     from django.db.models import Q
     import copy
+
     if isinstance(arg, Q):
         new_children = []
         for child in arg.children:
             if isinstance(child, tuple):
                 k, v = child
-                parts = k.split('__', 1)
+                parts = k.split("__", 1)
                 base = parts[0]
-                suffix = '__' + parts[1] if len(parts) > 1 else ''
+                suffix = "__" + parts[1] if len(parts) > 1 else ""
                 new_base = JOB_FIELD_MAP.get(base, base)
-                if new_base == 'required_exp' and isinstance(v, (Decimal, float)):
+                if new_base == "required_exp" and isinstance(v, (Decimal, float)):
                     v = int(v)
-                if new_base == 'deadline' and hasattr(v, 'date') and callable(v.date):
+                if new_base == "deadline" and hasattr(v, "date") and callable(v.date):
                     v = v.date()
                 new_children.append((new_base + suffix, v))
             elif isinstance(child, Q):
@@ -66,8 +67,8 @@ def _translate_q_arg(arg):
 def _translate_job_ordering(fields):
     new_fields = []
     for f in fields:
-        prefix = '-' if f.startswith('-') else ''
-        base = f.lstrip('-')
+        prefix = "-" if f.startswith("-") else ""
+        base = f.lstrip("-")
         new_base = JOB_FIELD_MAP.get(base, base)
         new_fields.append(prefix + new_base)
     return new_fields
@@ -104,39 +105,53 @@ class JobManager(models.Manager.from_queryset(JobQuerySet)):
 
 class Job(models.Model):
     STATUS_CHOICES = (
-        ('DRAFT', 'Draft'),
-        ('OPEN', 'Open'),
-        ('CLOSED', 'Closed'),
-        ('HIDDEN', 'Hidden'),
+        ("DRAFT", "Draft"),
+        ("OPEN", "Open"),
+        ("CLOSED", "Closed"),
+        ("HIDDEN", "Hidden"),
     )
     QUALIFICATION_CHOICES = (
-        ('DIPLOMA', 'Diploma'),
-        ('BACHELOR', 'Bachelor'),
-        ('MASTER', 'Master'),
-        ('DOCTORATE', 'Doctorate'),
+        ("DIPLOMA", "Diploma"),
+        ("BACHELOR", "Bachelor"),
+        ("MASTER", "Master"),
+        ("DOCTORATE", "Doctorate"),
     )
-    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name='jobs')
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="jobs")
     title = models.CharField(max_length=200)
     description = models.TextField()
-    requirements = models.TextField(blank=True, default='')
+    requirements = models.TextField(blank=True, default="")
 
     # حقول مطابقة لمخطط ERD الرسمي 100% (الشكل 3-10)
-    required_major = models.CharField(max_length=150, blank=True, default='')
+    required_major = models.CharField(max_length=150, blank=True, default="")
     required_exp = models.IntegerField(default=0)
-    required_qualification = models.CharField(max_length=50, blank=True, default='BACHELOR')
+    required_qualification = models.CharField(
+        max_length=50, blank=True, default="BACHELOR"
+    )
+    required_projects = models.IntegerField(
+        default=0, validators=[MinValueValidator(0), MaxValueValidator(20)]
+    )
 
     # حقول تنظيمية محايدة
-    major = models.ForeignKey('profiles.Major', on_delete=models.SET_NULL, null=True, blank=True, related_name='jobs')
-    location = models.CharField(max_length=100, blank=True, default='')
-    job_type = models.CharField(max_length=30, blank=True, default='FULL_TIME')
+    major = models.ForeignKey(
+        "profiles.Major",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="jobs",
+    )
+    location = models.CharField(max_length=100, blank=True, default="")
+    job_type = models.CharField(max_length=30, blank=True, default="FULL_TIME")
     deadline = models.DateField(null=True, blank=True)
 
-    # أوزان المطابقة والحد الأدنى — وفق وثيقة المتطلبات الرسمية (الفقرة 593: ∑w = 1.0)
+    # أوزان المطابقة الخمسة والحد الأدنى — وفق جدول (2-1) و FR-18 (∑w = 1.0)
     skills_weight = models.FloatField(
-        default=0.45, validators=[MinValueValidator(0.0), MaxValueValidator(1.0)]
+        default=0.35, validators=[MinValueValidator(0.0), MaxValueValidator(1.0)]
+    )
+    projects_weight = models.FloatField(
+        default=0.20, validators=[MinValueValidator(0.0), MaxValueValidator(1.0)]
     )
     specialization_weight = models.FloatField(
-        default=0.25, validators=[MinValueValidator(0.0), MaxValueValidator(1.0)]
+        default=0.15, validators=[MinValueValidator(0.0), MaxValueValidator(1.0)]
     )
     experience_weight = models.FloatField(
         default=0.20, validators=[MinValueValidator(0.0), MaxValueValidator(1.0)]
@@ -148,13 +163,47 @@ class Job(models.Model):
         default=0.60, validators=[MinValueValidator(0.0), MaxValueValidator(1.0)]
     )
 
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='OPEN')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="OPEN")
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = JobManager()
 
+    @staticmethod
+    def _apply_legacy_projects_weight_fallback(translated, is_create=True):
+        """دعم التوافق العكسي للنداءات الرباعية القديمة التي لا تمرر projects_weight وتجمع 1.0."""
+        if "projects_weight" in translated:
+            return translated
+        four_keys = (
+            "skills_weight",
+            "specialization_weight",
+            "experience_weight",
+            "qualification_weight",
+        )
+        if not any(k in translated for k in four_keys):
+            return translated
+        defaults_4 = {
+            "skills_weight": 0.35,
+            "specialization_weight": 0.15,
+            "experience_weight": 0.20,
+            "qualification_weight": 0.10,
+        }
+        if is_create:
+            s4 = sum(float(translated.get(k, defaults_4[k]) or 0) for k in four_keys)
+            if abs(s4 - 1.0) <= 0.001:
+                translated["projects_weight"] = 0.0
+        elif all(k in translated for k in four_keys):
+            s4 = sum(float(translated[k] or 0) for k in four_keys)
+            if abs(s4 - 1.0) <= 0.001:
+                translated["projects_weight"] = 0.0
+        return translated
+
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, **_translate_job_kwargs(kwargs))
+        translated = _translate_job_kwargs(kwargs) if not args else kwargs
+        if not args:
+            translated = self._apply_legacy_projects_weight_fallback(
+                translated, is_create=True
+            )
+        super().__init__(*args, **translated)
 
     # خواص التوافق العكسي الذكية (Smart Properties) لضمان عدم كسر الفرونت إند والـ APIs
     @property
@@ -163,7 +212,7 @@ class Job(models.Model):
 
     @specialization_required.setter
     def specialization_required(self, value):
-        self.required_major = value or ''
+        self.required_major = value or ""
 
     @property
     def minimum_experience_years(self):
@@ -182,7 +231,7 @@ class Job(models.Model):
 
     @qualification_required.setter
     def qualification_required(self, value):
-        self.required_qualification = value or 'BACHELOR'
+        self.required_qualification = value or "BACHELOR"
 
     @property
     def closing_date(self):
@@ -190,7 +239,7 @@ class Job(models.Model):
 
     @closing_date.setter
     def closing_date(self, value):
-        if hasattr(value, 'date') and callable(value.date):
+        if hasattr(value, "date") and callable(value.date):
             value = value.date()
         self.deadline = value
 
@@ -210,7 +259,9 @@ class Job(models.Model):
 
     def updateJob(self, **kwargs):
         """تحديث بيانات الوظيفة (+ updateJob في مخطط الأصناف الشكل 3-10)."""
-        translated = _translate_job_kwargs(kwargs)
+        translated = self._apply_legacy_projects_weight_fallback(
+            _translate_job_kwargs(kwargs), is_create=False
+        )
         for key, val in translated.items():
             setattr(self, key, val)
         self.clean()
@@ -221,16 +272,17 @@ class Job(models.Model):
         return self.updateJob(**kwargs)
 
     def clean(self):
-        """التحقق من أن مجموع الأوزان الأربعة = 1.0 (FR-18: ∑w = 1)."""
+        """التحقق من أن مجموع الأوزان الخمسة = 1.0 (FR-18: ∑w = 1)."""
         total = (
-            (self.skills_weight or 0) +
-            (self.specialization_weight or 0) +
-            (self.experience_weight or 0) +
-            (self.qualification_weight or 0)
+            (self.skills_weight or 0)
+            + (self.projects_weight or 0)
+            + (self.specialization_weight or 0)
+            + (self.experience_weight or 0)
+            + (self.qualification_weight or 0)
         )
         if abs(total - 1.0) > 0.001:
             raise ValidationError(
-                f'مجموع أوزان المطابقة يجب أن يساوي 1.0 تماماً. المجموع الحالي: {total:.3f}'
+                f"مجموع أوزان المطابقة يجب أن يساوي 1.0 تماماً. المجموع الحالي: {total:.3f}"
             )
 
     def save(self, *args, **kwargs):
@@ -241,24 +293,45 @@ class Job(models.Model):
 
     def open_job(self):
         """فتح الوظيفة لاستقبال طلبات التقديم (+ openJob في مخطط الأصناف)."""
-        self.status = 'OPEN'
-        self.save(update_fields=['status'])
+        self.status = "OPEN"
+        self.save(update_fields=["status"])
 
     def close_job(self):
         """إغلاق الوظيفة (+ closeJob في مخطط الأصناف)."""
-        self.status = 'CLOSED'
-        self.save(update_fields=['status'])
+        self.status = "CLOSED"
+        self.save(update_fields=["status"])
 
-    def add_required_skill(self, skill, required_level='INTERMEDIATE', weight=1.0, is_required=True):
+    def add_required_skill(
+        self, skill, required_level="INTERMEDIATE", weight=1.0, is_required=True
+    ):
         """إضافة مهارة مطلوبة للوظيفة (+ addRequiredSkill في مخطط الأصناف و FR-11)."""
         return JobSkill.objects.update_or_create(
-            job=self, skill=skill,
-            defaults={'required_level': required_level, 'weight': weight, 'is_required': is_required}
+            job=self,
+            skill=skill,
+            defaults={
+                "required_level": required_level,
+                "weight": weight,
+                "is_required": is_required,
+            },
         )[0]
 
-    def set_matching_weights(self, skills_w, spec_w, exp_w, qual_w, min_score=None):
-        """تحديد أوزان المطابقة والتحقق منها (+ setMatchingWeights في مخطط الأصناف و FR-18)."""
+    def set_matching_weights(
+        self, skills_w, spec_w, exp_w, qual_w, projects_w=None, min_score=None
+    ):
+        """
+        تحديد أوزان المطابقة الخمسة والتحقق منها (+ setMatchingWeights في مخطط الأصناف و FR-18).
+        يدعم التمرير الخماسي أو الرباعي القديم للتوافق العكسي مع الاختبارات.
+        """
+        if projects_w is None:
+            sum_four = float(skills_w) + float(spec_w) + float(exp_w) + float(qual_w)
+            projects_w = (
+                0.0
+                if abs(sum_four - 1.0) <= 0.001
+                else float(self.projects_weight or 0.0)
+            )
+
         self.skills_weight = float(skills_w)
+        self.projects_weight = float(projects_w)
         self.specialization_weight = float(spec_w)
         self.experience_weight = float(exp_w)
         self.qualification_weight = float(qual_w)
@@ -268,9 +341,13 @@ class Job(models.Model):
         self.save()
         return True
 
-    def set_weights(self, ws, wm, we, wq, min_score=None):
-        """مطابقة دالة مخطط الأصناف Class Diagram: setWeights."""
-        return self.set_matching_weights(ws, wm, we, wq, min_score=min_score)
+    def set_weights(self, ws, wm, we, wq, projects_w=None, wp=None, min_score=None):
+        """مطابقة دالة مخطط الأصناف Class Diagram: setWeights مع دعم 4 أو 5 أوزان."""
+        if projects_w is None and wp is not None:
+            projects_w = wp
+        return self.set_matching_weights(
+            ws, wm, we, wq, projects_w=projects_w, min_score=min_score
+        )
 
     # خواص التوافق المباشر مع أسماء حقول ERD (الشكل 3-10)
     @property
@@ -280,6 +357,14 @@ class Job(models.Model):
     @weight_skills.setter
     def weight_skills(self, value):
         self.skills_weight = value
+
+    @property
+    def weight_projects(self):
+        return self.projects_weight
+
+    @weight_projects.setter
+    def weight_projects(self, value):
+        self.projects_weight = value
 
     @property
     def weight_major(self):
@@ -335,25 +420,31 @@ class Job(models.Model):
 
 class JobSkill(models.Model):
     LEVEL_CHOICES = (
-        ('BEGINNER', 'Beginner'),
-        ('INTERMEDIATE', 'Intermediate'),
-        ('ADVANCED', 'Advanced'),
-        ('EXPERT', 'Expert'),
+        ("BEGINNER", "Beginner"),
+        ("INTERMEDIATE", "Intermediate"),
+        ("ADVANCED", "Advanced"),
+        ("EXPERT", "Expert"),
     )
-    job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name='required_skills')
+    job = models.ForeignKey(
+        Job, on_delete=models.CASCADE, related_name="required_skills"
+    )
     skill = models.ForeignKey(Skill, on_delete=models.PROTECT)
     is_required = models.BooleanField(default=True)
-    required_level = models.CharField(max_length=20, choices=LEVEL_CHOICES, default='INTERMEDIATE')
-    weight = models.FloatField(default=1.0, validators=[MinValueValidator(0.01), MaxValueValidator(10.0)])
+    required_level = models.CharField(
+        max_length=20, choices=LEVEL_CHOICES, default="INTERMEDIATE"
+    )
+    weight = models.FloatField(
+        default=1.0, validators=[MinValueValidator(0.01), MaxValueValidator(10.0)]
+    )
 
     class Meta:
-        unique_together = ('job', 'skill')
+        unique_together = ("job", "skill")
 
     def update_requirement(self, level=None, weight=None, is_required=None):
         """تحديث متطلب المهارة (+ updateRequirement في مخطط الأصناف)."""
         if level:
             if level not in dict(self.LEVEL_CHOICES):
-                raise ValidationError(f'مستوى غير صالح: {level}')
+                raise ValidationError(f"مستوى غير صالح: {level}")
             self.required_level = level
         if weight is not None:
             self.weight = weight
@@ -367,21 +458,25 @@ class JobSkill(models.Model):
 
 class Application(models.Model):
     STATUS_CHOICES = (
-        ('SUBMITTED', 'Submitted'),
-        ('UNDER_REVIEW', 'Under Review'),
-        ('ACCEPTED', 'Accepted'),
-        ('REJECTED', 'Rejected'),
-        ('WITHDRAWN', 'Withdrawn'),
+        ("SUBMITTED", "Submitted"),
+        ("UNDER_REVIEW", "Under Review"),
+        ("ACCEPTED", "Accepted"),
+        ("REJECTED", "Rejected"),
+        ("WITHDRAWN", "Withdrawn"),
     )
-    job = models.ForeignKey(Job, on_delete=models.PROTECT, related_name='applications')
-    profile = models.ForeignKey(GraduateProfile, on_delete=models.PROTECT, related_name='applications')
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='SUBMITTED')
+    job = models.ForeignKey(Job, on_delete=models.PROTECT, related_name="applications")
+    profile = models.ForeignKey(
+        GraduateProfile, on_delete=models.PROTECT, related_name="applications"
+    )
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default="SUBMITTED"
+    )
     match_score = models.FloatField(null=True, blank=True)
     applied_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        unique_together = ('job', 'profile')
+        unique_together = ("job", "profile")
 
     def save(self, *args, **kwargs):
         is_new = self.pk is None
@@ -390,13 +485,13 @@ class Application(models.Model):
             if is_new:
                 # تسجيل الحالة الأولية في سجل التغيير تلقائياً وموحداً (FR-29)
                 user = None
-                if hasattr(self, 'profile') and hasattr(self.profile, 'user'):
+                if hasattr(self, "profile") and hasattr(self.profile, "user"):
                     user = self.profile.user
                 ApplicationStatusHistory.objects.create(
                     application=self,
-                    previous_status='NONE',
-                    new_status=self.status or 'SUBMITTED',
-                    changed_by=user
+                    previous_status="NONE",
+                    new_status=self.status or "SUBMITTED",
+                    changed_by=user,
                 )
 
     @property
@@ -407,14 +502,14 @@ class Application(models.Model):
     def submit(self, changed_by=None):
         """تقديم الطلب (+ submit في مخطط الأصناف)."""
         old_status = self.status
-        self.status = 'SUBMITTED'
-        self.save(update_fields=['status', 'updated_at'])
-        if old_status != 'SUBMITTED':
+        self.status = "SUBMITTED"
+        self.save(update_fields=["status", "updated_at"])
+        if old_status != "SUBMITTED":
             ApplicationStatusHistory.objects.create(
                 application=self,
                 previous_status=old_status,
-                new_status='SUBMITTED',
-                changed_by=changed_by
+                new_status="SUBMITTED",
+                changed_by=changed_by,
             )
         return self
 
@@ -423,40 +518,40 @@ class Application(models.Model):
         تحديث حالة الطلب وتوثيق سجل التغيير (FR-14 + FR-29 + Class Diagram: updateStatus).
         يحفظ السجل التاريخي فوراً متضمناً الحالة السابقة والحالة الجديدة وتاريخ التحديث.
         """
-        if self.status == 'WITHDRAWN':
-            raise ValidationError('لا يمكن تعديل حالة طلب تم سحبه من قبل الخريج.')
+        if self.status == "WITHDRAWN":
+            raise ValidationError("لا يمكن تعديل حالة طلب تم سحبه من قبل الخريج.")
         if new_status not in dict(self.STATUS_CHOICES):
-            raise ValidationError(f'الحالة غير صالحة: {new_status}')
+            raise ValidationError(f"الحالة غير صالحة: {new_status}")
 
         old_status = self.status
         if old_status != new_status:
             self.status = new_status
-            self.save(update_fields=['status', 'updated_at'])
+            self.save(update_fields=["status", "updated_at"])
             # حفظ سجل تغير الحالة تاريخياً (FR-29 + مخطط التسلسل 3-9 ومخطط النشاط 8-3)
             ApplicationStatusHistory.objects.create(
                 application=self,
                 previous_status=old_status,
                 new_status=new_status,
-                changed_by=changed_by
+                changed_by=changed_by,
             )
         return self
 
     def withdraw(self, changed_by=None):
         """سحب الطلب (FR-13 + Class Diagram: withdraw(): void)."""
-        if self.status == 'WITHDRAWN':
-            raise ValidationError('تم سحب هذا الطلب مسبقاً.')
-        if self.status in ('ACCEPTED', 'REJECTED'):
+        if self.status == "WITHDRAWN":
+            raise ValidationError("تم سحب هذا الطلب مسبقاً.")
+        if self.status in ("ACCEPTED", "REJECTED"):
             raise ValidationError(
                 f'لا يمكن سحب الطلب بعد أن أصبحت حالته "{self.status}".'
             )
         old_status = self.status
-        self.status = 'WITHDRAWN'
-        self.save(update_fields=['status', 'updated_at'])
+        self.status = "WITHDRAWN"
+        self.save(update_fields=["status", "updated_at"])
         ApplicationStatusHistory.objects.create(
             application=self,
             previous_status=old_status,
-            new_status='WITHDRAWN',
-            changed_by=changed_by
+            new_status="WITHDRAWN",
+            changed_by=changed_by,
         )
         return self
 
@@ -469,12 +564,13 @@ class ApplicationStatusHistory(models.Model):
     سجل تغير حالة طلب التوظيف (FR-29 + مخطط التسلسل الشكل 3-9 ومخطط النشاط الشكل 8-3).
     يحتفظ بتاريخ الحالة السابقة والحالة الجديدة وتاريخ التحديث والمسؤول عن التغيير.
     """
+
     history_id = models.AutoField(primary_key=True)
     application = models.ForeignKey(
         Application,
         on_delete=models.PROTECT,
-        related_name='status_history',
-        db_column='application_id'
+        related_name="status_history",
+        db_column="application_id",
     )
     previous_status = models.CharField(max_length=20)
     new_status = models.CharField(max_length=20)
@@ -484,15 +580,14 @@ class ApplicationStatusHistory(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name='status_changes_made'
+        related_name="status_changes_made",
     )
 
     class Meta:
-        db_table = 'application_status_history'
-        ordering = ['-changed_at', '-history_id']
-        verbose_name = 'سجل حالة الطلب'
-        verbose_name_plural = 'سجلات حالات الطلبات'
+        db_table = "application_status_history"
+        ordering = ["-changed_at", "-history_id"]
+        verbose_name = "سجل حالة الطلب"
+        verbose_name_plural = "سجلات حالات الطلبات"
 
     def __str__(self):
         return f"App #{self.application_id}: {self.previous_status} -> {self.new_status} at {self.changed_at}"
-
