@@ -3,7 +3,8 @@ import { Navbar } from '../components/Navbar'
 import { api } from '../services/api'
 import type { Skill, GraduateSkill, ProjectItem, VideoCVInfo } from '../types'
 import { getEmbedVideoInfo, getVideoSourceUrl } from '../utils/video'
-import { uploadVideoToSupabase } from '../utils/supabaseStorage'
+import { uploadVideoToSupabase, MAX_VIDEO_SIZE_BYTES } from '../utils/supabaseStorage'
+import { TAXONOMY_TRACKS } from '../constants/skillsTaxonomy'
 
 export const SkillsPortfolioPage: React.FC = () => {
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -49,110 +50,6 @@ export const SkillsPortfolioPage: React.FC = () => {
   const [projectModalTrack, setProjectModalTrack] = useState<string | null>(null)
   const [projectTechsList, setProjectTechsList] = useState<string[]>([])
 
-  const TAXONOMY_TRACKS = [
-    {
-      id: 'LANGUAGES' as const,
-      name: 'لغات البرمجة والأنظمة',
-      badge: '22 لغة',
-      icon: '💻',
-      desc: 'لغات البرمجة المعتمدة في كليات الحاسبات والهندسة للأنظمة والخوارزميات والتطبيقات',
-      skills: [
-        'Python', 'Java', 'C', 'C++', 'C# (.NET)', 'JavaScript', 'TypeScript', 'Go (Golang)', 'Rust',
-        'PHP', 'Kotlin', 'Swift', 'Dart', 'Ruby', 'R Language', 'MATLAB', 'Scala',
-        'Shell Scripting (Bash / PowerShell)', 'Assembly (x86 / ARM)', 'VHDL & Verilog (Hardware Description)',
-        'SQL (Structured Query Language)', 'HTML5 & CSS3'
-      ]
-    },
-    {
-      id: 'SOFTWARE' as const,
-      name: 'هندسة البرمجيات والويب',
-      badge: '23 تقنية',
-      icon: '🌐',
-      desc: 'أطر العمل وتطوير النظم وبنيات المايكروسيرفس وضمان الجودة واختبار البرمجيات',
-      skills: [
-        'React.js', 'Next.js', 'Vue.js', 'Angular', 'Node.js & Express', 'Django & DRF',
-        'FastAPI', 'Flask', 'ASP.NET Core', 'Spring Boot', 'Laravel (PHP)', 'Tailwind CSS',
-        'Bootstrap', 'GraphQL', 'RESTful APIs', 'WebSockets', 'Microservices Architecture',
-        'Design Patterns & SOLID Principles', 'Clean Code & Software Architecture',
-        'Software Testing & QA (Unit/Integration)', 'Automated Testing (Selenium / Cypress)',
-        'Agile & Scrum Methodologies', 'Git & GitHub Version Control'
-      ]
-    },
-    {
-      id: 'AI_DATA' as const,
-      name: 'الذكاء الاصطناعي وعلم البيانات',
-      badge: '12 مجال',
-      icon: '🤖',
-      desc: 'تعلم الآلة والتعلم العميق وتحليل البيانات الضخمة والرؤية الحاسوبية ونماذج LLM',
-      skills: [
-        'Machine Learning (ML)', 'Deep Learning (DL)', 'Artificial Intelligence (AI)',
-        'Natural Language Processing (NLP)', 'Computer Vision (OpenCV)', 'TensorFlow & PyTorch',
-        'Scikit-Learn', 'Data Analysis (Pandas & NumPy)', 'Big Data Analytics (Spark & Hadoop)',
-        'Business Intelligence & Power BI', 'Data Mining & Warehousing', 'Large Language Models (LLMs) & Prompting'
-      ]
-    },
-    {
-      id: 'CYBER_NET' as const,
-      name: 'الأمن السيبراني والشبكات',
-      badge: '14 تخصص',
-      icon: '🛡️',
-      desc: 'اختبار الاختراق والتحقيق الجنائي وأمن السيرفرات وشبكات سيسكو والبروتوكولات الأمنية',
-      skills: [
-        'Cybersecurity & InfoSec', 'Penetration Testing & Ethical Hacking', 'Network Security & Firewalls',
-        'Web Application Security (OWASP Top 10)', 'Cryptography & Encryption Protocols',
-        'SOC & Incident Response', 'Vulnerability Assessment & Nessus', 'Digital Forensics',
-        'Kali Linux & Penetration Tools', 'Computer Networking (TCP/IP & OSI)',
-        'Cisco Networking (CCNA / CCNP Routing & Switching)', 'Network Administration & Wireshark',
-        'VPN & Remote Access Technologies', 'VoIP & Telecommunication Systems'
-      ]
-    },
-    {
-      id: 'EMBEDDED_IOT' as const,
-      name: 'هندسة الحاسوب والأنظمة المدمجة و IoT',
-      badge: '11 مجال',
-      icon: '⚙️',
-      desc: 'المتحكمات الدقيقة وإنترنت الأشياء وتصميم الدوائر الرقمية ومعمارية الحاسوب والروبوتات والتحكم الصناعي',
-      skills: [
-        'Embedded Systems & Embedded C/C++', 'Internet of Things (IoT & Protocols MQTT/CoAP)',
-        'Microcontrollers (Arduino, STM32, PIC, ESP32)', 'Single-Board Computers (Raspberry Pi)',
-        'RTOS (Real-Time Operating Systems)', 'Digital Logic Design & Circuits',
-        'Computer Organization & Architecture', 'FPGA & Digital Systems Design',
-        'Robotics & Control Systems (ROS)', 'Industrial Automation (PLC & SCADA)',
-        'Sensors, Actuators & Signal Processing'
-      ]
-    },
-    {
-      id: 'DATABASES_CLOUD' as const,
-      name: 'قواعد البيانات والحوسبة السحابية و DevOps',
-      badge: '22 أداة',
-      icon: '☁️',
-      desc: 'إدارة قواعد البيانات ونظم الكاش والحاويات والحوسبة السحابية وأتمتة النشر والتطبيقات الهجينة',
-      skills: [
-        'PostgreSQL', 'MySQL', 'Microsoft SQL Server', 'Oracle Database', 'SQLite',
-        'MongoDB (NoSQL)', 'Redis (In-Memory Cache)', 'Firebase & Supabase',
-        'Database Design & Normalization', 'DevOps & Automation', 'Docker & Containerization',
-        'Kubernetes (K8s)', 'CI/CD Pipelines (GitHub Actions / GitLab CI)', 'Linux System Administration',
-        'AWS Cloud Services', 'Microsoft Azure', 'Google Cloud Platform (GCP)',
-        'Infrastructure as Code (Terraform)', 'Nginx & Reverse Proxy Architecture', 'Flutter & Dart',
-        'React Native', 'Android Native (Kotlin)', 'iOS Native (Swift)'
-      ]
-    },
-    {
-      id: 'SOFT' as const,
-      name: 'المهارات الشخصية والهندسية القيادية',
-      badge: '10 مهارات',
-      icon: '🌟',
-      desc: 'القدرات القيادية والهندسية وإدارة المشاريع الرشيقة وحل المشكلات المعقدة والتواصل الفني',
-      skills: [
-        'حل المشكلات والخوارزميات (Problem Solving)', 'العمل الجماعي والتعاون البرمجي (Teamwork)',
-        'إدارة المشاريع الهندسية والتقنية (Project Management)', 'التفكير التحليلي والمنطقي (Analytical Thinking)',
-        'التواصل الفعال وعرض المشاريع (Effective Communication)', 'القيادة وتحمل المسؤولية (Leadership & Initiative)',
-        'كتابة التوثيق والتقارير الفنية (Technical Writing)', 'إدارة الوقت والمهام (Time Management)',
-        'التفكير النقدي واتخاذ القرار (Critical Thinking)', 'أخلاقيات مهنة الهندسة والحاسوب (Engineering Ethics)'
-      ]
-    }
-  ]
-
   // Project Form State
   const [projectTitle, setProjectTitle] = useState('')
   const [projectDesc, setProjectDesc] = useState('')
@@ -161,6 +58,9 @@ export const SkillsPortfolioPage: React.FC = () => {
   const [projectLiveUrl, setProjectLiveUrl] = useState('')
   const [isGraduationProject, setIsGraduationProject] = useState(false)
   const [projectFileError, setProjectFileError] = useState<string | null>(null)
+  const [selectedProjectImageFile, setSelectedProjectImageFile] = useState<File | null>(null)
+  const [projectImageUrl, setProjectImageUrl] = useState<string>('')
+  const [isSavingProject, setIsSavingProject] = useState(false)
 
   // Video Form State
   const [videoUrlInput, setVideoUrlInput] = useState('')
@@ -277,6 +177,8 @@ export const SkillsPortfolioPage: React.FC = () => {
     setProjectLiveUrl('')
     setIsGraduationProject(false)
     setProjectFileError(null)
+    setSelectedProjectImageFile(null)
+    setProjectImageUrl('')
     setShowProjectModal(true)
   }
 
@@ -365,17 +267,24 @@ export const SkillsPortfolioPage: React.FC = () => {
     }
   }
 
-  // Handle Add / Edit Project
+  // Handle Add / Edit Project (uploads illustrative image if selected — FR-07)
   const handleSaveProject = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!projectTitle || !projectDesc) return
+    if (!projectTitle || !projectDesc || isSavingProject) return
     try {
+      setIsSavingProject(true)
+      let finalImageUrl = projectImageUrl || undefined
+      if (selectedProjectImageFile) {
+        const uploaded = await api.uploadImage(selectedProjectImageFile, 'project')
+        finalImageUrl = uploaded.image_url
+      }
       const payload = {
         title: projectTitle,
         description: projectDesc,
         technologies: projectTechs,
         github_url: projectGithub,
         project_url: projectLiveUrl,
+        image_url: finalImageUrl,
         is_graduation_project: isGraduationProject,
       }
       if (editingProjectId) {
@@ -394,10 +303,14 @@ export const SkillsPortfolioPage: React.FC = () => {
       setProjectLiveUrl('')
       setIsGraduationProject(false)
       setProjectFileError(null)
+      setSelectedProjectImageFile(null)
+      setProjectImageUrl('')
       fetchData()
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
       showNotification(msg || 'فشل حفظ المشروع', 'error')
+    } finally {
+      setIsSavingProject(false)
     }
   }
 
@@ -413,6 +326,8 @@ export const SkillsPortfolioPage: React.FC = () => {
     setProjectLiveUrl(proj.project_url || '')
     setIsGraduationProject(Boolean(proj.is_graduation_project))
     setProjectFileError(null)
+    setSelectedProjectImageFile(null)
+    setProjectImageUrl(proj.image_url || '')
     setShowProjectModal(true)
   }
 
@@ -420,23 +335,29 @@ export const SkillsPortfolioPage: React.FC = () => {
   const handleProjectFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     setProjectFileError(null)
-    if (!file) return
+    if (!file) {
+      setSelectedProjectImageFile(null)
+      return
+    }
     const maxSizeBytes = 5 * 1024 * 1024
     if (file.size > maxSizeBytes) {
-      setProjectFileError('حجم الملف يتجاوز الحد المسموح به: 5 ميجابايت كحد أقصى.')
+      setProjectFileError('حجم الصورة يتجاوز الحد المسموح به: 5 ميجابايت كحد أقصى.')
+      setSelectedProjectImageFile(null)
       e.target.value = ''
       return
     }
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
     if (!allowedTypes.includes(file.type)) {
-      setProjectFileError('نوع الملف غير مدعوم. الصيغ المسموحة: JPG, PNG, WEBP, PDF فقط.')
+      setProjectFileError('نوع الملف غير مدعوم. الصيغ المسموحة للصور: JPG, PNG, WEBP, GIF فقط.')
+      setSelectedProjectImageFile(null)
       e.target.value = ''
       return
     }
-    showNotification('تم فحص الملف: الحجم والصيغة مطابقة للشروط ✓')
+    setSelectedProjectImageFile(file)
+    showNotification(`تم اختيار الصورة التوضيحية (${file.name}) وسيتم رفعها وحفظها مع المشروع ✓`)
   }
 
-  // Handle Video File Validation & Selection (50MB limit via Supabase Storage)
+  // Handle Video File Validation & Selection (20MB limit per 2.4.3 / FR-08)
   const handleVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     setVideoFileError(null)
@@ -445,12 +366,12 @@ export const SkillsPortfolioPage: React.FC = () => {
       setSelectedVideoFile(null)
       return
     }
-    const maxSizeBytes = 50 * 1024 * 1024 // 50MB (Supabase Storage max)
+    const maxSizeBytes = MAX_VIDEO_SIZE_BYTES
     const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2)
 
     if (file.size > maxSizeBytes) {
       setVideoFileError(
-        `حجم ملف الفيديو (${fileSizeMB} ميجابايت) يتجاوز الحد الأقصى المسموح به (50 ميجابايت). يمكنك ضغط الملف أو استخدام خيار "رابط سحابي" لرفعه عبر Google Drive بدون أي قيود على الحجم.`
+        `حجم ملف الفيديو (${fileSizeMB} ميجابايت) يتجاوز الحد الأقصى المسموح به (20 ميجابايت). يمكنك ضغط الملف أو استخدام خيار "رابط سحابي" لرفعه عبر Google Drive بدون أي قيود على الحجم.`
       )
       setSelectedVideoFile(null)
       e.target.value = ''
@@ -488,8 +409,8 @@ export const SkillsPortfolioPage: React.FC = () => {
     setUploadProgress(0)
     try {
       if (videoUploadTab === 'FILE' && selectedVideoFile) {
-        if (selectedVideoFile.size > 50 * 1024 * 1024) {
-          throw new Error('حجم الملف يتجاوز الحد الأقصى المسموح (50 MB). نوصي باستخدام رابط Google Drive أو YouTube.')
+        if (selectedVideoFile.size > MAX_VIDEO_SIZE_BYTES) {
+          throw new Error('حجم الملف يتجاوز الحد الأقصى المسموح (20 MB). نوصي باستخدام رابط Google Drive أو YouTube.')
         }
 
         // 1. الرفع السحابي المباشر من المتصفح إلى Supabase Storage (بوابة مستقلة تتجاوز Vercel 4.5MB تماماً)
@@ -983,6 +904,20 @@ export const SkillsPortfolioPage: React.FC = () => {
                           <p className="text-[12px] font-medium text-[#475569] dark:text-slate-300 mt-1.5 leading-relaxed">
                             {proj.description}
                           </p>
+                          {proj.image_url && (
+                            <a
+                              href={proj.image_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-block mt-2.5"
+                            >
+                              <img
+                                src={proj.image_url}
+                                alt={`صورة ${proj.title}`}
+                                className="h-24 w-40 object-cover rounded-xl border border-[#E8DEC8] dark:border-slate-700 shadow-2xs hover:opacity-90 transition"
+                              />
+                            </a>
+                          )}
                         </div>
                         <div className="flex items-center gap-1">
                           <button
@@ -1717,14 +1652,21 @@ export const SkillsPortfolioPage: React.FC = () => {
               {/* Project Image Attachment with 5MB validation */}
               <div>
                 <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">
-                  صورة توضيحية أو ملخص المشروع (اختياري - أقصى حد 5MB)
+                  صورة توضيحية للمشروع (اختياري - JPG/PNG/WEBP بحد 5MB)
                 </label>
                 <input
                   type="file"
-                  accept="image/png,image/jpeg,image/webp,application/pdf"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
                   onChange={handleProjectFileChange}
                   className="w-full text-[12px] text-slate-600 dark:text-slate-400 file:ms-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-black file:bg-gradient-to-r file:from-[#0284C7] file:via-[#0EA5E9] file:to-[#38BDF8] file:text-white hover:file:opacity-90"
                 />
+                {(selectedProjectImageFile || projectImageUrl) && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold mt-1">
+                    {selectedProjectImageFile
+                      ? `✓ ملف جاهز للرفع: ${selectedProjectImageFile.name}`
+                      : '✓ صورة مرفقة حالياً للمشروع'}
+                  </p>
+                )}
               </div>
 
               {/* Graduation / Capstone Project Trust Badge Checkbox */}
@@ -1753,6 +1695,8 @@ export const SkillsPortfolioPage: React.FC = () => {
                     setShowProjectModal(false)
                     setEditingProjectId(null)
                     setProjectFileError(null)
+                    setSelectedProjectImageFile(null)
+                    setProjectImageUrl('')
                   }}
                   className="px-4 py-2.5 rounded-xl text-[12px] font-bold text-[#475569] dark:text-slate-400 hover:bg-[#FAF7F2] dark:hover:bg-slate-800 transition cursor-pointer"
                 >
@@ -1760,9 +1704,10 @@ export const SkillsPortfolioPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl text-[12px] font-black bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white shadow-sm transition cursor-pointer"
+                  disabled={isSavingProject}
+                  className="px-5 py-2.5 rounded-xl text-[12px] font-black bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] disabled:opacity-60 text-white shadow-sm transition cursor-pointer"
                 >
-                  {editingProjectId ? 'تحديث المشروع' : 'حفظ ونشر المشروع'}
+                  {isSavingProject ? 'جاري الرفع والحفظ...' : editingProjectId ? 'تحديث المشروع' : 'حفظ ونشر المشروع'}
                 </button>
               </div>
             </form>
@@ -1813,7 +1758,7 @@ export const SkillsPortfolioPage: React.FC = () => {
                     : 'text-[#6C4F3D] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
                 }`}
               >
-                <span>⚡ رفع ملف سحابي مباشر (حتى 50 MB)</span>
+                <span>⚡ رفع ملف سحابي مباشر (حتى 20 MB)</span>
               </button>
               <button
                 type="button"
@@ -1859,7 +1804,7 @@ export const SkillsPortfolioPage: React.FC = () => {
                     اختر ملف الفيديو التعريفي من جهازك
                   </label>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
-                    الصيغ المعتمدة: MP4 أو WebM • الحجم المسموح به: حتى 50MB • رفع سحابي مباشر فائق السرعة
+                    الصيغ المعتمدة: MP4 أو WebM • الحجم المسموح به: حتى 20MB • رفع سحابي مباشر فائق السرعة
                   </p>
 
                   <input
@@ -1904,7 +1849,7 @@ export const SkillsPortfolioPage: React.FC = () => {
                   )}
 
                   <div className="mt-3 text-[11px] text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 p-2.5 rounded-xl border border-sky-200 dark:border-sky-900/60 text-start">
-                    ℹ️ يتم رفع الفيديو مباشرة عبر حاوية التخزين السحابي السريعة حتى 50MB. للفيديوهات الأكبر، يمكنك استخدام تبويب &quot;رابط Google Drive&quot; بدون أي حدود للحجم.
+                    ℹ️ يتم رفع الفيديو مباشرة عبر حاوية التخزين السحابي السريعة حتى 20MB. للفيديوهات الأكبر، يمكنك استخدام تبويب &quot;رابط Google Drive&quot; بدون أي حدود للحجم.
                   </div>
                 </div>
               )}

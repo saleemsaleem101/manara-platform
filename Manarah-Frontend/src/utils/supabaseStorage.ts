@@ -1,8 +1,10 @@
 /**
  * Supabase Storage Client-to-Storage Direct Uploader
  * سبرنت 1: رفع الفيديو التعريفي مباشرة إلى Supabase Storage (حاوية videos)
- * يتجاوز قيود Vercel (4.5MB) ويدعم ملفات حتى 50MB مع متابعة نسبة التقدم (Progress).
+ * يتجاوز قيود Vercel (4.5MB) ويدعم ملفات حتى 20MB (وفق 2.4.3 و FR-08) مع متابعة نسبة التقدم (Progress).
  */
+
+export const MAX_VIDEO_SIZE_BYTES = 20 * 1024 * 1024 // 20MB per 2.4.3 / FR-08
 
 const SUPABASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) ||

@@ -41,7 +41,7 @@ export const AdminDashboardReportsPage: React.FC = () => {
   const [previewDoc, setPreviewDoc] = useState<{ companyName: string; crNumber: string; url?: string } | null>(null)
 
   // Report Modal State
-  const [activeReport, setActiveReport] = useState<{ title: string; type: 'jobs' | 'skills' | 'match_scores'; data: Record<string, unknown>[] | Record<string, unknown> | string } | null>(null)
+  const [activeReport, setActiveReport] = useState<{ title: string; type: 'jobs' | 'skills' | 'match_scores' | 'hiring_funnel'; data: Record<string, unknown>[] | Record<string, unknown> | string } | null>(null)
   const [isExporting, setIsExporting] = useState<string | null>(null)
 
   const showNotification = (text: string, type: 'success' | 'error' = 'success') => {
@@ -114,8 +114,25 @@ export const AdminDashboardReportsPage: React.FC = () => {
     }
   }
 
+  const handlePreviewFunnelReport = async () => {
+    try {
+      setIsExporting('hiring_funnel_preview')
+      const res = await api.getAdminReport('hiring_funnel', 'json')
+      setActiveReport({
+        title: 'تقرير مسار الاختيار والتوظيف (Hiring Funnel)',
+        type: 'hiring_funnel',
+        data: res,
+      })
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message
+      showNotification(msg || 'فشل تحميل تقرير مسار التوظيف', 'error')
+    } finally {
+      setIsExporting(null)
+    }
+  }
+
   const handleExportReport = async (
-    type: 'jobs' | 'skills' | 'match_scores',
+    type: 'jobs' | 'skills' | 'match_scores' | 'hiring_funnel',
     format: 'pdf' | 'excel' | 'csv',
     label: string
   ) => {
@@ -464,6 +481,65 @@ export const AdminDashboardReportsPage: React.FC = () => {
                       <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : null}
                     <span>تصدير CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Report 4: Hiring Funnel (FR-21) */}
+              <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-5 shadow-sm space-y-3 hover:border-[#10B981] transition">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-[#0F172A] dark:text-white">
+                      تقرير مسار الاختيار والتوظيف (Hiring Funnel)
+                    </h3>
+                    <p className="text-xs text-[#6C4F3D] dark:text-slate-400 leading-relaxed mt-1">
+                      تحليل مراحل التحويل من التقديم إلى القائمة المختصرة والتعيين الفعلي
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                  <span className="px-2.5 py-1 rounded-lg bg-violet-100/80 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300">
+                    قائمة مختصرة: {stats?.applications?.shortlisted ?? 0}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-100/80 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300">
+                    تم التعيين: {stats?.applications?.hired ?? 0}
+                  </span>
+                </div>
+                <div className="pt-1 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={handlePreviewFunnelReport}
+                    className="py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {isExporting === 'hiring_funnel_preview' ? (
+                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    ) : null}
+                    <span>معاينة</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('hiring_funnel', 'pdf', 'تقرير مسار الاختيار والتوظيف')}
+                    className="py-2 px-4 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-xs transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('hiring_funnel', 'excel', 'تقرير مسار الاختيار والتوظيف')}
+                    className="py-2 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>Excel</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('hiring_funnel', 'csv', 'تقرير مسار الاختيار والتوظيف')}
+                    className="py-2 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>CSV</span>
                   </button>
                 </div>
               </div>

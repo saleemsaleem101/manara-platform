@@ -4,6 +4,7 @@ import { Navbar } from '../components/Navbar'
 import { LoadingState } from '../components/LoadingState'
 import { api } from '../services/api'
 import type { CreateJobPayload, Skill, CompanyProfile } from '../types'
+import { TAXONOMY_TRACKS } from '../constants/skillsTaxonomy'
 
 export const JobPostPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -42,103 +43,6 @@ export const JobPostPage: React.FC = () => {
   const [selectedSkillIds, setSelectedSkillIds] = useState<number[]>([])
   const [skillSearch, setSkillSearch] = useState('')
   const [selectedTrackTab, setSelectedTrackTab] = useState<string>('ALL')
-
-  const TAXONOMY_TRACKS = [
-    {
-      id: 'SOFTWARE' as const,
-      name: 'هندسة البرمجيات والويب',
-      badge: '23 تقنية',
-      icon: '🌐',
-      skills: [
-        'React.js', 'Next.js', 'Vue.js', 'Angular', 'Node.js & Express', 'Django & DRF',
-        'FastAPI', 'Flask', 'ASP.NET Core', 'Spring Boot', 'Laravel (PHP)', 'Tailwind CSS',
-        'Bootstrap', 'GraphQL', 'RESTful APIs', 'WebSockets', 'Microservices Architecture',
-        'Design Patterns & SOLID Principles', 'Clean Code & Software Architecture',
-        'Software Testing & QA (Unit/Integration)', 'Automated Testing (Selenium / Cypress)',
-        'Agile & Scrum Methodologies', 'Git & GitHub Version Control'
-      ]
-    },
-    {
-      id: 'LANGUAGES' as const,
-      name: 'لغات البرمجة والأنظمة',
-      badge: '22 لغة',
-      icon: '💻',
-      skills: [
-        'Python', 'Java', 'C', 'C++', 'C# (.NET)', 'JavaScript', 'TypeScript', 'Go (Golang)', 'Rust',
-        'PHP', 'Kotlin', 'Swift', 'Dart', 'Ruby', 'R Language', 'MATLAB', 'Scala',
-        'Shell Scripting (Bash / PowerShell)', 'Assembly (x86 / ARM)', 'VHDL & Verilog (Hardware Description)',
-        'SQL (Structured Query Language)', 'HTML5 & CSS3'
-      ]
-    },
-    {
-      id: 'AI_DATA' as const,
-      name: 'الذكاء الاصطناعي وعلم البيانات',
-      badge: '12 مجال',
-      icon: '🤖',
-      skills: [
-        'Machine Learning (ML)', 'Deep Learning (DL)', 'Artificial Intelligence (AI)',
-        'Natural Language Processing (NLP)', 'Computer Vision (OpenCV)', 'TensorFlow & PyTorch',
-        'Scikit-Learn', 'Data Analysis (Pandas & NumPy)', 'Big Data Analytics (Spark & Hadoop)',
-        'Business Intelligence & Power BI', 'Data Mining & Warehousing', 'Large Language Models (LLMs) & Prompting'
-      ]
-    },
-    {
-      id: 'CYBER_NET' as const,
-      name: 'الأمن السيبراني والشبكات',
-      badge: '14 تخصص',
-      icon: '🛡️',
-      skills: [
-        'Cybersecurity & InfoSec', 'Penetration Testing & Ethical Hacking', 'Network Security & Firewalls',
-        'Web Application Security (OWASP Top 10)', 'Cryptography & Encryption Protocols',
-        'SOC & Incident Response', 'Vulnerability Assessment & Nessus', 'Digital Forensics',
-        'Kali Linux & Penetration Tools', 'Computer Networking (TCP/IP & OSI)',
-        'Cisco Networking (CCNA / CCNP Routing & Switching)', 'Network Administration & Wireshark',
-        'VPN & Remote Access Technologies', 'VoIP & Telecommunication Systems'
-      ]
-    },
-    {
-      id: 'DATABASES_CLOUD' as const,
-      name: 'قواعد البيانات والحوسبة السحابية و DevOps',
-      badge: '22 أداة',
-      icon: '☁️',
-      skills: [
-        'PostgreSQL', 'MySQL', 'Oracle Database', 'Microsoft SQL Server', 'MongoDB (NoSQL)',
-        'Redis (In-Memory Caching)', 'Firebase / Supabase', 'Database Design & Normalization',
-        'Amazon Web Services (AWS)', 'Microsoft Azure', 'Google Cloud Platform (GCP)',
-        'Docker & Containerization', 'Kubernetes (K8s)', 'CI/CD Pipelines (GitHub Actions / GitLab)',
-        'Linux Server Administration', 'Nginx & Web Servers', 'Terraform (IaC)',
-        'DevOps Practices', 'Cloud Architecture', 'Serverless Computing',
-        'API Gateway & Microservices Mgmt', 'Monitoring & Logging (Prometheus / Grafana)'
-      ]
-    },
-    {
-      id: 'EMBEDDED_IOT' as const,
-      name: 'هندسة الحاسوب والأنظمة المدمجة و IoT',
-      badge: '11 مجال',
-      icon: '🔌',
-      skills: [
-        'Embedded Systems & Embedded C/C++', 'Internet of Things (IoT & Protocols MQTT/CoAP)',
-        'Microcontrollers (Arduino, STM32, PIC, ESP32)', 'Single-Board Computers (Raspberry Pi)',
-        'RTOS (Real-Time Operating Systems)', 'Digital Logic Design & Circuits',
-        'Computer Organization & Architecture', 'FPGA & Digital Systems Design',
-        'Robotics & Control Systems (ROS)', 'Industrial Automation (PLC & SCADA)',
-        'Sensors, Actuators & Signal Processing'
-      ]
-    },
-    {
-      id: 'SOFT' as const,
-      name: 'المهارات الشخصية والهندسية القيادية',
-      badge: '10 مهارات',
-      icon: '🌟',
-      skills: [
-        'Problem Solving & Critical Thinking', 'Team Collaboration & Communication',
-        'Leadership & Mentorship', 'Time Management & Organization',
-        'Adaptability & Fast Learning', 'Technical Writing & Documentation',
-        'Presentation & Public Speaking', 'Analytical Thinking',
-        'Negotiation & Conflict Resolution', 'Work Ethics & Professionalism'
-      ]
-    }
-  ]
 
   // Matching Weights: ∑w = 1.0 (جدول 2-1 و FR-18: 35% / 20% / 20% / 15% / 10%)
   const [skillsWeight, setSkillsWeight] = useState(0.35)

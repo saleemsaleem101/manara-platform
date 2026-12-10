@@ -26,6 +26,7 @@ export const CompanyVerificationStatusPage: React.FC = () => {
       const data = await api.getCompanyProfile()
       setProfile(data)
       setResubmitCR(data.commercial_reg || '')
+      setResubmitDocUrl(data.cr_document_url || data.verification_doc_url || '')
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
       setError(msg || 'فشل جلب بيانات حالة اعتماد المنشأة')
@@ -300,7 +301,9 @@ export const CompanyVerificationStatusPage: React.FC = () => {
                 <div className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-900 dark:text-rose-200 leading-relaxed space-y-1">
                   <div className="font-bold text-rose-950 dark:text-rose-100">سبب الرفض المسجل من الإدارة:</div>
                   <p className="font-medium">
-                    يرجى التأكد من وضوح صورة السجل التجاري وسريان مفعوله ومطابقة الاسم التجاري للبيانات المدخلة في المنصة.
+                    {profile?.rejection_reason?.trim()
+                      ? profile.rejection_reason
+                      : 'يرجى التأكد من وضوح صورة السجل التجاري وسريان مفعوله ومطابقة الاسم التجاري للبيانات المدخلة في المنصة.'}
                   </p>
                 </div>
 

@@ -56,9 +56,12 @@ export const RegisterPage: React.FC = () => {
     setIsLoading(true)
     try {
       await api.register({
-        name: formData.name,
-        email: formData.email,
+        name: formData.name.trim(),
+        email: formData.email.trim(),
         password: formData.password,
+        university: formData.university.trim(),
+        major: formData.major.trim(),
+        specialization: formData.major.trim(),
       })
 
       sessionStorage.setItem('manarah_registered_email', formData.email)

@@ -6,6 +6,7 @@ import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
 import { GraduateMatchBreakdownModal } from '../components/GraduateMatchBreakdownModal'
+import { ApplicationMessagesModal } from '../components/ApplicationMessagesModal'
 import { api } from '../services/api'
 import type { JobApplication, MatchWeightsSummary } from '../types'
 
@@ -14,12 +15,16 @@ export const ApplicationsTrackingPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Tabs: ALL, UNDER_REVIEW (includes SUBMITTED), ACCEPTED, REJECTED
-  const [activeTab, setActiveTab] = useState<'ALL' | 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED'>('ALL')
+  // Tabs: ALL, UNDER_REVIEW (includes SUBMITTED), SHORTLISTED, ACCEPTED, HIRED, REJECTED
+  const [activeTab, setActiveTab] = useState<
+    'ALL' | 'UNDER_REVIEW' | 'SHORTLISTED' | 'ACCEPTED' | 'HIRED' | 'REJECTED'
+  >('ALL')
 
-  // Selected App for Modal 13
+  // Selected App for Modal 13 & Messages Modal
   const [selectedMatchApp, setSelectedMatchApp] = useState<JobApplication | null>(null)
   const [selectedMatchWeights, setSelectedMatchWeights] = useState<MatchWeightsSummary | undefined>(undefined)
+  const [chatModalApp, setChatModalApp] = useState<JobApplication | null>(null)
+  const [unreadByApp, setUnreadByApp] = useState<Record<string, number>>({})
 
   const handleOpenMatchBreakdown = async (app: JobApplication) => {
     setSelectedMatchApp(app)
@@ -49,6 +54,20 @@ export const ApplicationsTrackingPage: React.FC = () => {
   useEffect(() => {
     fetchApplications()
   }, [fetchApplications])
+
+  useEffect(() => {
+    let mounted = true
+    const syncUnread = async () => {
+      const res = await api.getUnreadMessagesCount()
+      if (mounted) setUnreadByApp(res.by_application || {})
+    }
+    syncUnread()
+    const timer = setInterval(syncUnread, 15000)
+    return () => {
+      mounted = false
+      clearInterval(timer)
+    }
+  }, [])
 
   // Filter applications by tab
   const filteredApps = applications.filter((app) => {
@@ -111,6 +130,21 @@ export const ApplicationsTrackingPage: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('SHORTLISTED')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+              activeTab === 'SHORTLISTED'
+                ? 'bg-[#0284C7] text-white shadow-sm font-black'
+                : 'bg-[#FAF7F2] dark:bg-slate-800 text-[#475569] dark:text-slate-300 hover:bg-[#E5D7C3]/50 dark:hover:bg-slate-700 border border-[#E8DEC8] dark:border-slate-700'
+            }`}
+          >
+            مُختار مبدئياً (
+            <bdi dir="ltr">
+              {applications.filter((a) => a.status === 'SHORTLISTED').length}
+            </bdi>
+            )
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('ACCEPTED')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
               activeTab === 'ACCEPTED'
@@ -121,6 +155,21 @@ export const ApplicationsTrackingPage: React.FC = () => {
             مقبول (
             <bdi dir="ltr">
               {applications.filter((a) => a.status === 'ACCEPTED').length}
+            </bdi>
+            )
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('HIRED')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+              activeTab === 'HIRED'
+                ? 'bg-emerald-600 text-white shadow-sm font-black'
+                : 'bg-[#FAF7F2] dark:bg-slate-800 text-[#475569] dark:text-slate-300 hover:bg-[#E5D7C3]/50 dark:hover:bg-slate-700 border border-[#E8DEC8] dark:border-slate-700'
+            }`}
+          >
+            تم التعيين (
+            <bdi dir="ltr">
+              {applications.filter((a) => a.status === 'HIRED').length}
             </bdi>
             )
           </button>
@@ -198,13 +247,19 @@ export const ApplicationsTrackingPage: React.FC = () => {
                       <span>➔</span>
                       {app.status === 'UNDER_REVIEW' || app.status === 'SUBMITTED' ? (
                         <span className="text-[#0284C7] dark:text-sky-300 font-bold">2. قيد مراجعة بيانات المرشح</span>
+                      ) : app.status === 'SHORTLISTED' ? (
+                        <span className="text-[#0284C7] dark:text-sky-300 font-black">2. تم اختيارك مبدئياً للمقابلة ⭐ (المراسلات الداخلية مفتوحة)</span>
+                      ) : app.status === 'HIRED' ? (
+                        <span className="text-emerald-700 dark:text-emerald-300 font-black">2. تم التعيين في الوظيفة ✓</span>
                       ) : app.status === 'ACCEPTED' ? (
                         <span className="text-[#0284C7] dark:text-sky-300 font-black">2. تم القبول بنجاح ✓ (تم فتح التواصل المباشر)</span>
+                      ) : app.status === 'WITHDRAWN' ? (
+                        <span className="text-slate-500 font-bold">2. تم سحب الطلب</span>
                       ) : (
                         <span className="text-rose-600 dark:text-rose-400 font-bold">2. تم الاعتذار عن القبول</span>
                       )}
                     </div>
-                    {app.status === 'ACCEPTED' ? (
+                    {app.status === 'ACCEPTED' || app.status === 'HIRED' ? (
                       <div className="mt-2.5 pt-2.5 border-t border-emerald-200/60 dark:border-emerald-900/60 space-y-2.5">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-300">
@@ -269,17 +324,37 @@ export const ApplicationsTrackingPage: React.FC = () => {
                   </div>
 
                   {/* Action Row */}
-                  <div className="flex items-center justify-between pt-2 border-t border-[#E8DEC8]/60 dark:border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenMatchBreakdown(app)}
-                      className="px-4 py-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E5D7C3]/50 dark:hover:bg-slate-700 text-[#0284C7] dark:text-sky-300 border border-[#E8DEC8] dark:border-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                    >
-                      <span>تفاصيل المطابقة</span>
-                      {scorePct !== null && (
-                        <span className="text-[#0284C7] dark:text-sky-300 font-black font-mono">(<bdi dir="ltr">{scorePct}%</bdi>)</span>
-                      )}
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8DEC8]/60 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenMatchBreakdown(app)}
+                        className="px-4 py-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E5D7C3]/50 dark:hover:bg-slate-700 text-[#0284C7] dark:text-sky-300 border border-[#E8DEC8] dark:border-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                      >
+                        <span>تفاصيل المطابقة</span>
+                        {scorePct !== null && (
+                          <span className="text-[#0284C7] dark:text-sky-300 font-black font-mono">(<bdi dir="ltr">{scorePct}%</bdi>)</span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setChatModalApp(app)}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border shadow-2xs ${
+                          app.messaging_unlocked
+                            ? 'bg-[#E0F2FE] dark:bg-sky-950/60 border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-sky-300 hover:bg-sky-100'
+                            : 'bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <span>{app.messaging_unlocked ? '💬' : '🔒'}</span>
+                        <span>المراسلة الداخلية</span>
+                        {(unreadByApp[String(app.id)] ?? app.unread_messages_count ?? 0) > 0 && (
+                          <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                            {unreadByApp[String(app.id)] ?? app.unread_messages_count}
+                          </span>
+                        )}
+                      </button>
+                    </div>
 
                     <Link
                       to={`/jobs/${app.job}`}
@@ -311,6 +386,21 @@ export const ApplicationsTrackingPage: React.FC = () => {
           scoreBreakdown={selectedMatchApp.score_breakdown}
           matchBreakdown={selectedMatchApp.match_breakdown || selectedMatchApp.score_breakdown?.match_breakdown}
           weights={selectedMatchWeights}
+        />
+      )}
+
+      {/* Internal Messaging Modal (MESSAGES / FR-31, FR-32) */}
+      {chatModalApp && (
+        <ApplicationMessagesModal
+          isOpen={Boolean(chatModalApp)}
+          onClose={() => setChatModalApp(null)}
+          applicationId={chatModalApp.id}
+          jobTitle={chatModalApp.job_title}
+          counterpartName={chatModalApp.company_name}
+          viewerRole="GRADUATE"
+          onUnreadCleared={(clearedAppId) =>
+            setUnreadByApp((prev) => ({ ...prev, [String(clearedAppId)]: 0 }))
+          }
         />
       )}
     </div>

@@ -5,8 +5,9 @@ import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
 import { StatusBadge } from '../components/StatusBadge'
 import { MatchReasonDetails } from '../components/MatchReasonDetails'
+import { ApplicationMessagesModal } from '../components/ApplicationMessagesModal'
 import { api } from '../services/api'
-import type { CandidateProfile, ApplicationStatusHistoryItem, MatchWeightsSummary } from '../types'
+import type { CandidateProfile, ApplicationStatusHistoryItem, MatchWeightsSummary, ApplicationStatus } from '../types'
 import { getEmbedVideoInfo, getVideoSourceUrl } from '../utils/video'
 
 export const CompanyCandidateProfilePage: React.FC = () => {
@@ -19,6 +20,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
   const [matchWeights, setMatchWeights] = useState<MatchWeightsSummary | undefined>(undefined)
   const [statusHistory, setStatusHistory] = useState<ApplicationStatusHistoryItem[]>([])
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
+  const [showChatModal, setShowChatModal] = useState(false)
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
   useEffect(() => {
@@ -95,16 +97,23 @@ export const CompanyCandidateProfilePage: React.FC = () => {
     }
   }, [applicationId])
 
-  const handleUpdateStatus = async (newStatus: 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED') => {
+  const handleUpdateStatus = async (newStatus: 'UNDER_REVIEW' | 'SHORTLISTED' | 'ACCEPTED' | 'HIRED' | 'REJECTED') => {
     if (!candidate) return
     try {
       setIsUpdatingStatus(true)
-      await api.updateApplicationStatus(applicationId, newStatus)
-      setCandidate({ ...candidate, status: newStatus })
+      const res = await api.updateApplicationStatus(applicationId, newStatus)
+      setCandidate({
+        ...candidate,
+        status: newStatus as ApplicationStatus,
+        messaging_unlocked: res.messaging_unlocked ?? candidate.messaging_unlocked,
+        contact_unlocked: res.contact_unlocked ?? candidate.contact_unlocked,
+      })
 
-      const labels = {
+      const labels: Record<string, string> = {
         UNDER_REVIEW: 'قيد المراجعة',
+        SHORTLISTED: 'مُختار مبدئياً للمقابلة',
         ACCEPTED: 'مقبول',
+        HIRED: 'تم التعيين',
         REJECTED: 'مرفوض',
       }
       setFeedbackMsg({
@@ -489,22 +498,48 @@ export const CompanyCandidateProfilePage: React.FC = () => {
               <div className="space-y-3">
                 <button
                   type="button"
-                  disabled={isUpdatingStatus || candidate.status === 'ACCEPTED'}
-                  onClick={() => handleUpdateStatus('ACCEPTED')}
+                  disabled={isUpdatingStatus || candidate.status === 'SHORTLISTED'}
+                  onClick={() => handleUpdateStatus('SHORTLISTED')}
                   className={`w-full py-3 px-4 rounded-xl font-black text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
-                    candidate.status === 'ACCEPTED'
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 cursor-default'
+                    candidate.status === 'SHORTLISTED'
+                      ? 'bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-[#BAE6FD] dark:border-sky-800 cursor-default'
                       : 'bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white shadow-md hover:shadow-sky-500/20'
                   }`}
                 >
-                  <span>{candidate.status === 'ACCEPTED' ? '✓ تم قبول الطلب (التواصل مفتوح)' : 'قبول الطلب'}</span>
+                  <span>{candidate.status === 'SHORTLISTED' ? '⭐ مُختار مبدئياً للمقابلة' : 'اختيار مبدئي للمقابلة (Shortlist)'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isUpdatingStatus || candidate.status === 'HIRED'}
+                  onClick={() => handleUpdateStatus('HIRED')}
+                  className={`w-full py-3 px-4 rounded-xl font-black text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
+                    candidate.status === 'HIRED'
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 cursor-default'
+                      : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                  }`}
+                >
+                  <span>{candidate.status === 'HIRED' ? '✓ تم التعيين في الوظيفة (Hired)' : 'توثيق التعيين (Hired)'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isUpdatingStatus || candidate.status === 'ACCEPTED'}
+                  onClick={() => handleUpdateStatus('ACCEPTED')}
+                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
+                    candidate.status === 'ACCEPTED'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 cursor-default'
+                      : 'bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E8DEC8]/30 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white border border-[#E8DEC8] dark:border-slate-700'
+                  }`}
+                >
+                  <span>{candidate.status === 'ACCEPTED' ? '✓ مقبول (التواصل مفتوح)' : 'قبول الطلب (توافق عكسي)'}</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={isUpdatingStatus || candidate.status === 'UNDER_REVIEW'}
                   onClick={() => handleUpdateStatus('UNDER_REVIEW')}
-                  className={`w-full py-3 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
                     candidate.status === 'UNDER_REVIEW'
                       ? 'bg-[#E0F2FE]/70 dark:bg-sky-950/50 text-[#0284C7] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-sky-800 cursor-default'
                       : 'bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E8DEC8]/30 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white border border-[#E8DEC8] dark:border-slate-700'
@@ -517,7 +552,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                   type="button"
                   disabled={isUpdatingStatus || candidate.status === 'REJECTED'}
                   onClick={() => handleUpdateStatus('REJECTED')}
-                  className={`w-full py-3 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
                     candidate.status === 'REJECTED'
                       ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800 cursor-default'
                       : 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
@@ -525,12 +560,25 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                 >
                   <span>رفض الطلب</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowChatModal(true)}
+                  className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E0F2FE] dark:hover:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-[#BAE6FD] dark:border-sky-800 transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>💬 فتح المراسلات الداخلية</span>
+                  {(candidate.unread_messages_count ?? 0) > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
+                      {candidate.unread_messages_count}
+                    </span>
+                  )}
+                </button>
               </div>
 
-              {/* Contact Information (Gated by acceptance status) */}
+              {/* Contact Information (Gated by acceptance/hired status) */}
               <div className="mt-6 pt-6 border-t border-[#E8DEC8] dark:border-slate-800">
                 <h3 className="text-xs font-black text-[#0F172A] dark:text-white mb-3">بيانات التواصل المباشر</h3>
-                {candidate.status === 'ACCEPTED' ? (
+                {candidate.status === 'ACCEPTED' || candidate.status === 'HIRED' ? (
                   <div className="space-y-3 text-xs">
                     <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60">
                       <div className="flex items-center justify-between mb-2">
@@ -596,7 +644,15 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                     statusHistory.map((item) => (
                       <div key={item.history_id} className="text-[11px] p-2.5 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700">
                         <div className="font-bold text-[#0F172A] dark:text-white">
-                          {item.new_status === 'ACCEPTED' ? 'قبول' : item.new_status === 'REJECTED' ? 'رفض' : 'قيد المراجعة'}
+                          {item.new_status === 'SHORTLISTED'
+                            ? 'اختيار مبدئي للمقابلة'
+                            : item.new_status === 'HIRED'
+                            ? 'تم التعيين'
+                            : item.new_status === 'ACCEPTED'
+                            ? 'قبول'
+                            : item.new_status === 'REJECTED'
+                            ? 'رفض'
+                            : 'قيد المراجعة'}
                         </div>
                         <div className="text-[#6C4F3D] dark:text-slate-400 font-mono text-[10px] mt-0.5">
                           <bdi dir="ltr">{new Date(item.changed_at).toLocaleString('ar-YE')}</bdi>
@@ -612,6 +668,17 @@ export const CompanyCandidateProfilePage: React.FC = () => {
           </div>
         </div>
       </main>
+
+      <ApplicationMessagesModal
+        isOpen={showChatModal}
+        onClose={() => setShowChatModal(false)}
+        applicationId={applicationId}
+        counterpartName={candidate.full_name}
+        viewerRole="COMPANY"
+        onUnreadCleared={() =>
+          setCandidate((prev) => (prev ? { ...prev, unread_messages_count: 0 } : prev))
+        }
+      />
     </div>
   )
 }

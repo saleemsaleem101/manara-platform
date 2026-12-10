@@ -38,6 +38,7 @@ export const ProfileEditPage: React.FC = () => {
   const [newExpCompany, setNewExpCompany] = useState('')
   const [newExpType, setNewExpType] = useState<'WORK' | 'INTERNSHIP'>('INTERNSHIP')
   const [newExpMonths, setNewExpMonths] = useState<number>(3)
+  const [newExpCertificateUrl, setNewExpCertificateUrl] = useState('')
   const [newExpDesc, setNewExpDesc] = useState('')
 
   useEffect(() => {
@@ -59,12 +60,14 @@ export const ProfileEditPage: React.FC = () => {
         company_name: newExpCompany.trim(),
         experience_type: newExpType,
         duration_months: Number(newExpMonths),
+        certificate_url: newExpCertificateUrl.trim() || undefined,
         description: newExpDesc.trim(),
       })
       setExperiences((prev) => [created, ...prev])
       setNewExpTitle('')
       setNewExpCompany('')
       setNewExpMonths(3)
+      setNewExpCertificateUrl('')
       setNewExpDesc('')
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
@@ -463,6 +466,19 @@ export const ProfileEditPage: React.FC = () => {
                   </button>
                 </div>
               </div>
+              <div className="sm:col-span-12">
+                <label className="block text-[11px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">
+                  رابط شهادة التدريب الميداني أو إثبات الخبرة (اختياري — certificate_url)
+                </label>
+                <input
+                  type="url"
+                  value={newExpCertificateUrl}
+                  onChange={(e) => setNewExpCertificateUrl(e.target.value)}
+                  placeholder="https://drive.google.com/... أو رابط الشهادة الموثقة"
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+                />
+              </div>
             </div>
 
             {experiences.length > 0 && (
@@ -485,6 +501,19 @@ export const ProfileEditPage: React.FC = () => {
                       </div>
                       <span className="text-[11px] text-[#64748B] dark:text-slate-400">
                         {item.company_name} • <bdi dir="ltr">{item.months_count ?? item.duration_months ?? 0} شهر</bdi>
+                        {item.certificate_url ? (
+                          <>
+                            {' • '}
+                            <a
+                              href={item.certificate_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[#0284C7] dark:text-sky-400 font-bold hover:underline"
+                            >
+                              شهادة موثقة ↗
+                            </a>
+                          </>
+                        ) : null}
                       </span>
                     </div>
                     <button

@@ -3,8 +3,11 @@ import React from 'react'
 export type StatusType =
   | 'SUBMITTED'
   | 'UNDER_REVIEW'
+  | 'SHORTLISTED'
   | 'ACCEPTED'
+  | 'HIRED'
   | 'REJECTED'
+  | 'WITHDRAWN'
   | 'PENDING'
   | 'APPROVED'
   | 'OPEN'
@@ -26,6 +29,26 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = ''
   }[size]
 
   switch (status) {
+    case 'HIRED':
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 shadow-xs ${sizeClasses} ${className}`}
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+          <span>تم التعيين ✓</span>
+        </span>
+      )
+
+    case 'SHORTLISTED':
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full font-bold bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-[#BAE6FD] dark:border-sky-800 shadow-xs ${sizeClasses} ${className}`}
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-[#0284C7]" />
+          <span>مُختار مبدئياً</span>
+        </span>
+      )
+
     case 'ACCEPTED':
     case 'APPROVED':
       return (
@@ -56,6 +79,16 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = ''
         >
           <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
           <span>مرفوض</span>
+        </span>
+      )
+
+    case 'WITHDRAWN':
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-xs ${sizeClasses} ${className}`}
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+          <span>تم السحب</span>
         </span>
       )
 

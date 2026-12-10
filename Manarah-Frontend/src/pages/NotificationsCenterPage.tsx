@@ -69,7 +69,7 @@ export const NotificationsCenterPage: React.FC = () => {
 
   const filteredNotifications = notifications.filter((item) => {
     if (activeFilter === 'UNREAD') return !item.is_read
-    if (activeFilter === 'APPLICATIONS') return item.type === 'NEW_APPLICATION' || item.type === 'STATUS_UPDATE'
+    if (activeFilter === 'APPLICATIONS') return item.type === 'NEW_APPLICATION' || item.type === 'STATUS_UPDATE' || item.type === 'NEW_MESSAGE'
     if (activeFilter === 'SYSTEM') return item.type === 'SYSTEM' || item.type === 'COMPANY_VERIFIED'
     return true
   })
@@ -253,12 +253,12 @@ export const NotificationsCenterPage: React.FC = () => {
                       className={`w-10 h-10 rounded-2xl flex items-center justify-center text-sm font-bold shrink-0 border ${
                         item.type === 'STATUS_UPDATE'
                           ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
-                          : item.type === 'NEW_APPLICATION'
+                          : item.type === 'NEW_APPLICATION' || item.type === 'NEW_MESSAGE'
                           ? 'bg-[#BAE6FD]/30 border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-[#38BDF8]'
                           : 'bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700 text-[#0F172A] dark:text-white'
                       }`}
                     >
-                      {item.type === 'STATUS_UPDATE' ? '✓' : item.type === 'NEW_APPLICATION' ? '📋' : '🔔'}
+                      {item.type === 'STATUS_UPDATE' ? '✓' : item.type === 'NEW_APPLICATION' ? '📋' : item.type === 'NEW_MESSAGE' ? '💬' : '🔔'}
                     </div>
 
                     {/* Notification Content */}

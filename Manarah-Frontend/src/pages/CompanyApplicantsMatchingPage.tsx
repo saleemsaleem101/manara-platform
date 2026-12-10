@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { GraduateMatchBreakdownModal } from '../components/GraduateMatchBreakdownModal'
+import { ApplicationMessagesModal } from '../components/ApplicationMessagesModal'
 import { LoadingState } from '../components/LoadingState'
 import { EmptyState } from '../components/EmptyState'
 import { api } from '../services/api'
-import type { Job, JobApplication, ApplicationStatusHistoryItem } from '../types'
+import type { Job, JobApplication, ApplicationStatusHistoryItem, HiringFunnelReport, ApplicationStatus } from '../types'
 
 export const CompanyApplicantsMatchingPage: React.FC = () => {
   const { id: routeJobId } = useParams<{ id: string }>()
@@ -32,8 +33,15 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<number | null>(null)
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
-  // 3. Modals
+  // 3. Modals & Messaging / Funnel
   const [matchModalApp, setMatchModalApp] = useState<JobApplication | null>(null)
+  const [chatModalApp, setChatModalApp] = useState<JobApplication | null>(null)
+  const [unreadByApp, setUnreadByApp] = useState<Record<string, number>>({})
+  const [funnelStats, setFunnelStats] = useState<HiringFunnelReport | null>(null)
+
+  const handleUnreadCleared = useCallback((clearedAppId: number) => {
+    setUnreadByApp((prev) => ({ ...prev, [String(clearedAppId)]: 0 }))
+  }, [])
 
   const showNotification = (text: string, type: 'success' | 'error') => {
     setFeedbackMsg({ text, type })
@@ -73,8 +81,12 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
     async function loadJobApplications(jobId: number) {
       try {
         setIsLoading(true)
-        const rankedApplicants = await api.getJobRankedCandidates(jobId)
+        const [rankedApplicants, funnelData] = await Promise.all([
+          api.getJobRankedCandidates(jobId),
+          api.getCompanyHiringFunnel(jobId).catch(() => null),
+        ])
         setApplications(rankedApplicants)
+        setFunnelStats(funnelData)
 
         // Load audit status history for candidates
         const histories: ApplicationStatusHistoryItem[] = []
@@ -99,26 +111,58 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
     loadJobApplications(selectedJobId)
   }, [selectedJobId])
 
-  // Status Change (قيد المراجعة / مقبول / مرفوض)
-  const handleStatusChange = async (appId: number, newStatus: 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED') => {
+  useEffect(() => {
+    let mounted = true
+    const syncUnread = async () => {
+      const res = await api.getUnreadMessagesCount()
+      if (mounted) setUnreadByApp(res.by_application || {})
+    }
+    syncUnread()
+    const timer = setInterval(syncUnread, 15000)
+    return () => {
+      mounted = false
+      clearInterval(timer)
+    }
+  }, [])
+
+  // Status Change (قيد المراجعة / اختيار مبدئي / تعيين / مقبول / مرفوض)
+  const handleStatusChange = async (
+    appId: number,
+    newStatus: 'UNDER_REVIEW' | 'SHORTLISTED' | 'ACCEPTED' | 'HIRED' | 'REJECTED'
+  ) => {
     try {
       setIsUpdatingStatus(appId)
-      await api.updateApplicationStatus(appId, newStatus)
+      const res = await api.updateApplicationStatus(appId, newStatus)
 
       setApplications((prev) =>
-        prev.map((app) => (app.id === appId ? { ...app, status: newStatus } : app))
+        prev.map((app) =>
+          app.id === appId
+            ? {
+                ...app,
+                status: newStatus as ApplicationStatus,
+                messaging_unlocked: res.messaging_unlocked ?? app.messaging_unlocked,
+                contact_unlocked: res.contact_unlocked ?? app.contact_unlocked,
+              }
+            : app
+        )
       )
 
-      const statusLabels = {
+      const statusLabels: Record<string, string> = {
         UNDER_REVIEW: 'قيد المراجعة',
+        SHORTLISTED: 'مُختار مبدئياً للمقابلة',
         ACCEPTED: 'مقبول',
+        HIRED: 'تم التعيين',
         REJECTED: 'مرفوض',
       }
 
       showNotification(`تم تحديث حالة الطلب بنجاح إلى: (${statusLabels[newStatus]}) وتم إرسال إشعار للخريج`, 'success')
 
       if (selectedJobId) {
-        const h = await api.getApplicationHistory(appId).catch(() => [])
+        const [h, refreshedFunnel] = await Promise.all([
+          api.getApplicationHistory(appId).catch(() => []),
+          api.getCompanyHiringFunnel(selectedJobId).catch(() => null),
+        ])
+        if (refreshedFunnel) setFunnelStats(refreshedFunnel)
         setAuditLogs((prev) => [...h, ...prev.filter((p) => p.application !== appId)].sort((a, b) => new Date(b.changed_at).getTime() - new Date(a.changed_at).getTime()))
       }
     } catch (err: unknown) {
@@ -296,12 +340,44 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
               >
                 <option value="الكل">الكل ({applications.length})</option>
                 <option value="UNDER_REVIEW">قيد المراجعة</option>
+                <option value="SHORTLISTED">مُختار مبدئياً للمقابلة</option>
                 <option value="ACCEPTED">مقبول</option>
+                <option value="HIRED">تم التعيين</option>
                 <option value="REJECTED">مرفوض</option>
               </select>
             </div>
           </div>
         </div>
+
+        {/* Hiring Funnel Metrics Strip (FR-21) */}
+        {funnelStats && (
+          <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-5 shadow-sm mb-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+            <div className="p-2.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
+              <div className="text-[11px] font-bold text-[#64748B] dark:text-slate-400">إجمالي المتقدمين</div>
+              <div className="text-lg font-black text-[#0F172A] dark:text-white font-mono">{funnelStats.total_applications}</div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
+              <div className="text-[11px] font-bold text-[#64748B] dark:text-slate-400">قيد المراجعة</div>
+              <div className="text-lg font-black text-amber-600 dark:text-amber-400 font-mono">{funnelStats.under_review_count + funnelStats.submitted_count}</div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-[#E0F2FE]/60 dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800">
+              <div className="text-[11px] font-bold text-[#0284C7] dark:text-sky-300">مُختار مبدئياً</div>
+              <div className="text-lg font-black text-[#0284C7] dark:text-sky-300 font-mono">{funnelStats.shortlisted_count}</div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
+              <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">تم التعيين</div>
+              <div className="text-lg font-black text-emerald-700 dark:text-emerald-300 font-mono">{funnelStats.hired_count}</div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
+              <div className="text-[11px] font-bold text-[#64748B] dark:text-slate-400">نسبة الاختيار الأولي</div>
+              <div className="text-lg font-black text-[#0284C7] dark:text-sky-400 font-mono"><bdi dir="ltr">{funnelStats.shortlist_rate}%</bdi></div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
+              <div className="text-[11px] font-bold text-[#64748B] dark:text-slate-400">نسبة التعيين</div>
+              <div className="text-lg font-black text-emerald-700 dark:text-emerald-400 font-mono"><bdi dir="ltr">{funnelStats.hire_conversion_rate}%</bdi></div>
+            </div>
+          </div>
+        )}
 
         {/* Top-K & Job Minimum Threshold Tabs (FR-17) */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6 border-b border-[#E8DEC8] dark:border-slate-800 pb-3">
@@ -422,7 +498,8 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                 : { label: `دون الحد الأدنى المشترط (< ${minScore}%)`, badge: `دون الحد (< ${minScore}%)`, color: 'text-[#64748B] dark:text-slate-400 bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700' }
 
               const isZeroExp = !app.applicant_experience || app.applicant_experience === '0' || app.applicant_experience.includes('حديث') || app.applicant_experience.includes('بدون')
-              const isAccepted = app.status === 'ACCEPTED'
+              const isContactOpen = app.status === 'ACCEPTED' || app.status === 'HIRED'
+              const unreadChatCount = unreadByApp[String(app.id)] ?? app.unread_messages_count ?? 0
 
               return (
                 <div
@@ -588,9 +665,14 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                           aria-label={`تعديل حالة طلب ${app.applicant_name}`}
                           value={app.status === 'SUBMITTED' ? 'UNDER_REVIEW' : app.status}
                           disabled={isUpdatingStatus === app.id}
-                          onChange={(e) => handleStatusChange(app.id, e.target.value as 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED')}
+                          onChange={(e) =>
+                            handleStatusChange(
+                              app.id,
+                              e.target.value as 'UNDER_REVIEW' | 'SHORTLISTED' | 'ACCEPTED' | 'HIRED' | 'REJECTED'
+                            )
+                          }
                           className={`w-full text-xs font-black px-3 py-2 rounded-xl border focus:outline-none transition ${
-                            app.status === 'ACCEPTED'
+                            app.status === 'ACCEPTED' || app.status === 'HIRED' || app.status === 'SHORTLISTED'
                               ? 'bg-[#E0F2FE] dark:bg-sky-950/60 border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-sky-300'
                               : app.status === 'REJECTED'
                               ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300'
@@ -598,12 +680,27 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                           }`}
                         >
                           <option value="UNDER_REVIEW">قيد المراجعة ▾</option>
+                          <option value="SHORTLISTED">مُختار مبدئياً للمقابلة ⭐</option>
                           <option value="ACCEPTED">مقبول ✓ (فتح التواصل)</option>
+                          <option value="HIRED">تم التعيين ✓</option>
                           <option value="REJECTED">مرفوض ✕</option>
                         </select>
 
-                        {/* Direct Contact Button when Accepted */}
-                        {isAccepted && (
+                        <button
+                          type="button"
+                          onClick={() => setChatModalApp(app)}
+                          className="w-full text-xs font-black text-[#0284C7] dark:text-sky-300 bg-[#E0F2FE]/70 dark:bg-sky-950/50 hover:bg-[#BAE6FD]/60 dark:hover:bg-sky-900/50 border border-[#BAE6FD] dark:border-sky-800 py-1.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <span>💬 المراسلة الداخلية</span>
+                          {unreadChatCount > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
+                              {unreadChatCount}
+                            </span>
+                          )}
+                        </button>
+
+                        {/* Direct Contact Button when Accepted or Hired */}
+                        {isContactOpen && (
                           <div className="flex items-center gap-1.5">
                             {app.applicant_phone && (
                               <a
@@ -660,8 +757,11 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                 const statusLabels: Record<string, string> = {
                   SUBMITTED: 'تقديم الطلب',
                   UNDER_REVIEW: 'قيد المراجعة',
+                  SHORTLISTED: 'مُختار مبدئياً للمقابلة',
                   ACCEPTED: 'مقبول',
+                  HIRED: 'تم التعيين',
                   REJECTED: 'مرفوض',
+                  WITHDRAWN: 'تم السحب',
                   NONE: 'بداية التسجيل',
                 }
                 const formattedDate = new Date(log.changed_at).toLocaleString('ar-YE', {
@@ -716,6 +816,18 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
               qualification_weight: selectedJob?.qualification_weight ?? 0.10,
               min_score: selectedJob?.minimum_match_score ?? 0.6,
             }}
+          />
+        )}
+
+        {chatModalApp && (
+          <ApplicationMessagesModal
+            isOpen={Boolean(chatModalApp)}
+            onClose={() => setChatModalApp(null)}
+            applicationId={chatModalApp.id}
+            jobTitle={jobs.find((j) => j.id === selectedJobId)?.title || 'الوظيفة الشاغرة'}
+            counterpartName={chatModalApp.applicant_name}
+            viewerRole="COMPANY"
+            onUnreadCleared={handleUnreadCleared}
           />
         )}
       </main>

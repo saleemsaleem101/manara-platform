@@ -28,7 +28,7 @@ export const CompanyRegisterPage: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [agreeTerms, setAgreeTerms] = useState(false)
   const [crDocumentFile, setCrDocumentFile] = useState<File | null>(null)
-  const [crDocumentUrl, setCrDocumentUrl] = useState('')
+  const [crUploadNote, setCrUploadNote] = useState<string | null>(null)
 
   // UI state
   const [currentStep, setCurrentStep] = useState<number>(1)
@@ -57,7 +57,6 @@ export const CompanyRegisterPage: React.FC = () => {
         return
       }
       setCrDocumentFile(file)
-      setCrDocumentUrl(file.name)
       setErrorMessage(null)
     }
   }
@@ -99,7 +98,8 @@ export const CompanyRegisterPage: React.FC = () => {
 
     try {
       setIsLoading(true)
-      await api.registerCompany({
+      setCrUploadNote(null)
+      const authRes = await api.registerCompany({
         name: representativeName.trim() || companyName.trim(),
         company_name: companyName.trim(),
         commercial_reg: commercialReg.trim(),
@@ -110,11 +110,26 @@ export const CompanyRegisterPage: React.FC = () => {
         location: location.trim(),
         password,
         role: 'COMPANY',
-        cr_document_url: crDocumentUrl || undefined,
       })
 
+      let uploadedOk = true
+      if (crDocumentFile && authRes.token) {
+        try {
+          const crForm = new FormData()
+          crForm.append('cr_document', crDocumentFile)
+          await api.uploadCRDocument(crForm, authRes.token)
+        } catch {
+          uploadedOk = false
+          setCrUploadNote('تم تسجيل الحساب بنجاح، لكن تعذر رفع السجل التجاري تلقائياً ويمكنك رفعه من صفحة حالة الاعتماد.')
+        }
+      }
+
       setCurrentStep(2)
-      setSuccessMessage('تم إنشاء حساب المنشأة بنجاح! تم إرسال رمز التحقق إلى بريدكم الإلكتروني.')
+      setSuccessMessage(
+        uploadedOk
+          ? 'تم إنشاء حساب المنشأة ورفع مستند السجل التجاري بنجاح! تم إرسال رمز التحقق إلى بريدكم الإلكتروني.'
+          : 'تم إنشاء حساب المنشأة بنجاح! يرجى استكمال رفع السجل التجاري من صفحة حالة الاعتماد بعد تأكيد البريد.'
+      )
 
       sessionStorage.setItem('manarah_registered_email', email.trim())
 
@@ -573,7 +588,9 @@ export const CompanyRegisterPage: React.FC = () => {
                 {crDocumentFile && (
                   <div className="mt-3 p-2.5 rounded-xl bg-[#FAF7F2] dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
                     <span className="truncate max-w-[220px]">📄 {crDocumentFile.name}</span>
-                    <span className="text-[10px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md font-bold">جاهز للإرسال ✓</span>
+                    <span className="text-[10px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md font-bold">
+                      {crUploadNote ? 'بانتظار الرفع من لوحة التحقق' : 'جاهز للإرسال ✓'}
+                    </span>
                   </div>
                 )}
               </div>

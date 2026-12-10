@@ -46,8 +46,78 @@ export interface ExperienceItem {
   end_date?: string | null
   duration_months?: number | null
   months_count?: number
+  certificate_url?: string | null
   is_verified?: boolean
   description?: string
+}
+
+export type ApplicationStatus =
+  | 'SUBMITTED'
+  | 'UNDER_REVIEW'
+  | 'SHORTLISTED'
+  | 'ACCEPTED'
+  | 'HIRED'
+  | 'REJECTED'
+  | 'WITHDRAWN'
+
+export interface ApplicationMessage {
+  id: number
+  message_id?: number
+  application: number
+  sender: number
+  sender_name: string
+  sender_role: 'GRADUATE' | 'COMPANY' | 'ADMIN'
+  receiver: number
+  receiver_name: string
+  content: string
+  is_read: boolean
+  created_at: string
+  sent_at?: string
+}
+
+export interface ApplicationMessagesResponse {
+  application_id: number
+  status: ApplicationStatus
+  job_title: string
+  company_name: string
+  applicant_name: string
+  messaging_unlocked: boolean
+  unread_count: number
+  messages: ApplicationMessage[]
+}
+
+export interface HiringFunnelJobSummary {
+  job_id: number
+  title: string
+  company_name?: string
+  total_applications: number
+  active_applications: number
+  under_review_count: number
+  shortlisted_count: number
+  accepted_count: number
+  hired_count: number
+  rejected_count: number
+  shortlist_rate: number
+  hire_conversion_rate: number
+}
+
+export interface HiringFunnelReport {
+  total_applications: number
+  active_applications: number
+  submitted_count: number
+  under_review_count: number
+  shortlisted_count: number
+  accepted_count: number
+  hired_count: number
+  rejected_count: number
+  withdrawn_count: number
+  progressed_shortlisted_count: number
+  effective_hired_count: number
+  shortlist_rate: number
+  hire_conversion_rate: number
+  shortlist_to_hire_rate: number
+  jobs?: HiringFunnelJobSummary[]
+  companies?: Array<HiringFunnelJobSummary & { company_id: number; jobs_count: number }>
 }
 
 export interface GraduateProfile {
@@ -126,6 +196,7 @@ export interface ProjectItem {
   technologies: string
   project_url?: string
   github_url?: string
+  image_url?: string | null
   is_graduation_project: boolean
   created_at?: string
 }
@@ -155,7 +226,9 @@ export interface CompanyProfile {
   description: string
   company_size: string
   cr_document_url?: string
+  verification_doc_url?: string | null
   verification_status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  rejection_reason?: string
   verified_at?: string | null
   created_at?: string
   updated_at?: string
@@ -344,7 +417,9 @@ export interface JobApplication {
   github_url?: string | null
   applicant_phone?: string
   contact_unlocked?: boolean
-  status: 'SUBMITTED' | 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN'
+  messaging_unlocked?: boolean
+  unread_messages_count?: number
+  status: ApplicationStatus
   match_score?: number
   matching_score?: number
   score_breakdown?: ScoreBreakdown
@@ -403,7 +478,9 @@ export interface AdminDashboardStats {
     total: number
     submitted: number
     under_review: number
+    shortlisted?: number
     accepted: number
+    hired?: number
     rejected: number
     withdrawn: number
   }
@@ -427,14 +504,16 @@ export interface AdminCompanyItem {
   website?: string
   logo_url?: string
   cr_document_url?: string
+  verification_doc_url?: string | null
   verification_status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  rejection_reason?: string
   verified_by?: number
   verified_at?: string
 }
 
 export interface AppNotification {
   id: number
-  type: 'NEW_APPLICATION' | 'STATUS_UPDATE' | 'COMPANY_VERIFIED' | 'SYSTEM'
+  type: 'NEW_APPLICATION' | 'STATUS_UPDATE' | 'COMPANY_VERIFIED' | 'NEW_MESSAGE' | 'SYSTEM'
   title: string
   message: string
   is_read: boolean
@@ -481,7 +560,9 @@ export interface CandidateProfile {
   github_url?: string | null
   linkedin_url?: string | null
   contact_unlocked?: boolean
-  status: 'SUBMITTED' | 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED'
+  messaging_unlocked?: boolean
+  unread_messages_count?: number
+  status: ApplicationStatus
   status_history?: ApplicationStatusHistoryItem[]
   applied_at: string
 }

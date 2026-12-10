@@ -19,6 +19,9 @@ import type {
   JobApplication,
   CreateJobPayload,
   ApplicationStatusHistoryItem,
+  ApplicationMessagesResponse,
+  ApplicationMessage,
+  HiringFunnelReport,
   AdminDashboardStats,
   AdminCompanyItem,
   AppNotification,
@@ -120,8 +123,16 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
 }
 
 export const api = {
-  // 1. إنشاء حساب خريج (MNRA-46, MNRA-48)
-  async register(data: { name: string; email: string; phone?: string; password: string }): Promise<AuthResponse> {
+  // 1. إنشاء حساب خريج (MNRA-46, MNRA-48 / FR-01)
+  async register(data: {
+    name: string
+    email: string
+    phone?: string
+    password: string
+    university?: string
+    major?: string
+    specialization?: string
+  }): Promise<AuthResponse> {
     const result = await request<AuthResponse>('/auth/register/', {
       method: 'POST',
       body: JSON.stringify({ ...data, role: 'GRADUATE' }),
@@ -288,6 +299,20 @@ export const api = {
     })
   },
 
+  // 9.2 رفع الصور التوضيحية للمشاريع والملف الشخصي (FR-07 / FR-27)
+  async uploadImage(
+    file: File,
+    type: 'general' | 'profile' | 'logo' | 'project' = 'project'
+  ): Promise<{ message: string; image_url: string; file_size: number }> {
+    const formData = new FormData()
+    formData.append('image', file)
+    formData.append('type', type)
+    return request<{ message: string; image_url: string; file_size: number }>('/profiles/upload/image/', {
+      method: 'POST',
+      body: formData,
+    })
+  },
+
   // 9.5 الخبرات العملية وسجلات التدريب الميداني بالأشهر (FR-05, FR-15)
   async getGraduateExperiences(): Promise<ExperienceItem[]> {
     const data = await request<ExperienceItem[] | { results: ExperienceItem[] }>('/profiles/graduate/experiences/')
@@ -359,10 +384,18 @@ export const api = {
   },
 
   // 14. رفع وتوثيق مستند السجل التجاري الرسمي (Screen 08 / FR-23)
-  async uploadCRDocument(data: { cr_document_url?: string } | FormData): Promise<{ message: string; cr_document_url: string }> {
+  async uploadCRDocument(
+    data: { cr_document_url?: string; verification_doc_url?: string } | FormData,
+    overrideToken?: string
+  ): Promise<{ message: string; cr_document_url: string }> {
     const isFormData = typeof FormData !== 'undefined' && data instanceof FormData
+    const customHeaders: Record<string, string> = {}
+    if (overrideToken) {
+      customHeaders.Authorization = `Token ${overrideToken}`
+    }
     return request<{ message: string; cr_document_url: string }>('/profiles/company/upload-cr/', {
       method: 'POST',
+      headers: customHeaders,
       body: isFormData ? data : JSON.stringify(data),
     })
   },
@@ -424,17 +457,64 @@ export const api = {
   },
 
   // 15. تحديث حالة طلب التوظيف وحفظ سجل التغييرات (Screen 11 / FR-14, FR-29)
-  async updateApplicationStatus(applicationId: number, status: 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED'): Promise<{ message: string; status: string }> {
-    return request<{ message: string; status: string }>(`/jobs/applications/${applicationId}/status/`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    })
+  async updateApplicationStatus(
+    applicationId: number,
+    status: 'UNDER_REVIEW' | 'SHORTLISTED' | 'ACCEPTED' | 'HIRED' | 'REJECTED'
+  ): Promise<{ message: string; status: string; messaging_unlocked?: boolean; contact_unlocked?: boolean }> {
+    return request<{ message: string; status: string; messaging_unlocked?: boolean; contact_unlocked?: boolean }>(
+      `/jobs/applications/${applicationId}/status/`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }
+    )
   },
 
   // 16. سجل التغييرات التاريخي للطلب (FR-29)
   async getApplicationHistory(applicationId: number): Promise<ApplicationStatusHistoryItem[]> {
     const data = await request<ApplicationStatusHistoryItem[] | { results: ApplicationStatusHistoryItem[] }>(`/jobs/applications/${applicationId}/history/`)
     return Array.isArray(data) ? data : data.results || []
+  },
+
+  // 16.5 المراسلات الداخلية المرتبطة بطلبات التوظيف (MESSAGES / FR-31, FR-32)
+  async getApplicationMessages(applicationId: number, markRead: boolean = false): Promise<ApplicationMessagesResponse> {
+    const query = markRead ? '?mark_read=true' : ''
+    return request<ApplicationMessagesResponse>(`/jobs/applications/${applicationId}/messages/${query}`)
+  },
+
+  async sendApplicationMessage(
+    applicationId: number,
+    content: string
+  ): Promise<{ message: string; messaging_unlocked: boolean; data: ApplicationMessage }> {
+    return request<{ message: string; messaging_unlocked: boolean; data: ApplicationMessage }>(
+      `/jobs/applications/${applicationId}/messages/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ content }),
+      }
+    )
+  },
+
+  async markApplicationMessagesRead(applicationId: number): Promise<{ updated_count: number }> {
+    return request<{ updated_count: number }>(`/jobs/applications/${applicationId}/messages/read/`, {
+      method: 'POST',
+    })
+  },
+
+  async getUnreadMessagesCount(): Promise<{ unread_count: number; by_application: Record<string, number> }> {
+    try {
+      return await request<{ unread_count: number; by_application: Record<string, number> }>(
+        '/jobs/messages/unread-count/'
+      )
+    } catch {
+      return { unread_count: 0, by_application: {} }
+    }
+  },
+
+  // 16.6 تقرير مسار الاختيار والتوظيف للشركة (FR-21)
+  async getCompanyHiringFunnel(jobId?: number): Promise<HiringFunnelReport> {
+    const query = jobId ? `?job_id=${jobId}` : ''
+    return request<HiringFunnelReport>(`/jobs/hiring-funnel/${query}`)
   },
 
   // 17. إحصائيات لوحة تحكم مدير النظام (Screen 12 / FR-20, FR-23)
@@ -462,11 +542,17 @@ export const api = {
   },
 
   // 20. استخراج وتصدير تقارير الأداء (Screen 12 / FR-21)
-  async getAdminReport(type: 'jobs' | 'skills' | 'match_scores' | 'companies', format: 'csv' | 'json' = 'json'): Promise<Record<string, unknown> | string> {
+  async getAdminReport(
+    type: 'jobs' | 'skills' | 'match_scores' | 'companies' | 'hiring_funnel',
+    format: 'csv' | 'json' = 'json'
+  ): Promise<Record<string, unknown> | string> {
     return request<Record<string, unknown> | string>(`/admin-panel/reports/?type=${type}&format=${format}`)
   },
 
-  async downloadAdminReport(type: 'jobs' | 'skills' | 'match_scores' | 'companies', format: 'pdf' | 'excel' | 'csv'): Promise<Blob> {
+  async downloadAdminReport(
+    type: 'jobs' | 'skills' | 'match_scores' | 'companies' | 'hiring_funnel',
+    format: 'pdf' | 'excel' | 'csv'
+  ): Promise<Blob> {
     const authHeader = getAuthHeader()
     const url = `${API_BASE_URL}/admin-panel/reports/?type=${type}&format=${format}`
     const res = await fetch(url, {
