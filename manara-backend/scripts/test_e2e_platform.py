@@ -217,39 +217,43 @@ def run_e2e_verification():
 
     # 8. Test FR-10, FR-11, FR-18: Post Job with Matching Weights
     print("\n--- 7. اختبار نشر وظيفة مع الأوزان الرسمية (FR-10, FR-11, FR-18) ---")
-    # First: test validation of weights sum = 1.0
+    # First: test validation of weights sum = 1.0 (5 criteria)
     bad_weights_res = comp_client.post('/api/jobs/', {
         "title": "مطور Full Stack غير متزن",
         "description": "وصف تجريبي",
         "required_skills": "Python, React",
         "required_major": "تقنية معلومات",
         "required_exp": 1,
+        "required_projects": 1,
         "required_qualification": "BACHELOR",
         "skills_weight": 0.40,
+        "projects_weight": 0.20,
         "specialization_weight": 0.40,
         "experience_weight": 0.20,
-        "qualification_weight": 0.20, # sum = 1.20 -> must fail
+        "qualification_weight": 0.20, # sum = 1.40 -> must fail
         "minimum_match_score": 60
     }, format='json')
     check("رفض نشر الوظيفة عند عدم مساواة مجموع الأوزان لـ 1.0", bad_weights_res.status_code == 400, f"Status: {bad_weights_res.status_code}")
 
-    # Official SRS Paragraph 593 weights: 0.45, 0.25, 0.20, 0.10
+    # Official Table (2-1) & FR-18 weights: 0.35, 0.20, 0.20, 0.15, 0.10
     create_job_res = comp_client.post('/api/jobs/', {
         "title": "مطور Full Stack (Python / React)",
         "description": "مطلوب مطور واجهات خلفية وأمامية للانضمام للفريق",
         "required_skills": "Python, React",
         "required_major": "تقنية معلومات",
         "required_exp": 1,
+        "required_projects": 1,
         "required_qualification": "BACHELOR",
         "location": "صنعاء",
         "job_type": "FULL_TIME",
-        "skills_weight": 0.45,
-        "specialization_weight": 0.25,
+        "skills_weight": 0.35,
+        "projects_weight": 0.20,
         "experience_weight": 0.20,
+        "specialization_weight": 0.15,
         "qualification_weight": 0.10,
         "minimum_match_score": 60
     }, format='json')
-    check("نشر وظيفة بالأوزان الرسمية 45% / 25% / 20% / 10%", create_job_res.status_code in [200, 201], f"Status: {create_job_res.status_code}, {create_job_res.data}")
+    check("نشر وظيفة بالأوزان الرسمية الخمسة 35% / 20% / 20% / 15% / 10%", create_job_res.status_code in [200, 201], f"Status: {create_job_res.status_code}, {create_job_res.data}")
     job_id = create_job_res.data.get('id') or create_job_res.data.get('job_id')
 
     # 9. Test FR-12, FR-30: Job Browse & Search
@@ -271,12 +275,16 @@ def run_e2e_verification():
     }, format='json')
     check("منع تكرار التقديم على نفس الوظيفة (FR-28)", dup_apply_res.status_code == 400, f"Status: {dup_apply_res.status_code}")
 
-    # Check match result
+    # Check match result (including independent projects_score)
     match_res = grad_client.get(f'/api/matching/application/{app_id}/')
-    check("احتساب درجات المطابقة الموزونة للطلب", match_res.status_code == 200, f"Status: {match_res.status_code}")
+    check(
+        "احتساب درجات المطابقة الموزونة الخماسية ومعيار المشاريع المستقل للطلب",
+        match_res.status_code == 200 and match_res.data.get('projects_score') == 1.0,
+        f"Status: {match_res.status_code}, Data: {getattr(match_res, 'data', {})}"
+    )
     if match_res.status_code == 200:
         score_val = match_res.data.get('final_score') or match_res.data.get('score')
-        print(f"    -> الدرجة النهائية المحسوبة: {score_val}%")
+        print(f"    -> الدرجة النهائية المحسوبة: {score_val} (Sp={match_res.data.get('projects_score')})")
 
     # 11. Test FR-14, FR-17, FR-29: Review Candidates, Update Status & Status History
     print("\n--- 10. اختبار مراجعة المتقدمين وسجل الحالات التاريخي (FR-14, 17, 29) ---")

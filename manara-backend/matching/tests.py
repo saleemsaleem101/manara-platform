@@ -387,3 +387,189 @@ class MatchingServiceTestCase(TestCase):
         self.assertEqual(result.specialization_score, 1.0)
 
 
+class FiveCriteriaAndProjectsMatchingTestCase(TestCase):
+    """اختبارات المرحلة 5: المعايير الخمسة، المشاريع المستقلة Sp، وتغطية المهارات التقنية وسقف 15 مهارة."""
+
+    def setUp(self):
+        from matching.services import MatchingService
+        self.service = MatchingService
+
+        self.company_user = User.objects.create_user(
+            email='p5_comp@example.com', name='P5 Corp',
+            role='COMPANY', password='StrongPass123!', email_verified=True
+        )
+        self.company = Company.objects.create(
+            user=self.company_user, company_name='P5 Corp',
+            verification_status='APPROVED'
+        )
+        self.grad_user = User.objects.create_user(
+            email='p5_grad@example.com', name='P5 Grad',
+            role='GRADUATE', password='StrongPass123!', email_verified=True
+        )
+        self.profile = GraduateProfile.objects.create(
+            user=self.grad_user,
+            specialization='Computer Science',
+            qualification_level='BACHELOR',
+            years_of_experience='0',
+        )
+
+    def test_five_criteria_weighted_matching_with_verified_projects(self):
+        """حساب Sp كمعيار مستقل يعتمد فقط على المشاريع الموثقة بـ GitHub أو Live Demo (P_grad / P_req)."""
+        from profiles.models import Project
+
+        skill_py = Skill.objects.create(name='P5_Python', category='TECHNICAL')
+        GraduateSkill.objects.create(profile=self.profile, skill=skill_py, proficiency_level='INTERMEDIATE')
+
+        # مشروع واحد موثق بـ GitHub ومشروعان بدون روابط -> P_grad = 1 فقط
+        Project.objects.create(
+            profile=self.profile, title='Verified Repo', description='d',
+            technologies='Python', github_url='https://github.com/grad/repo'
+        )
+        Project.objects.create(
+            profile=self.profile, title='Unlinked 1', description='d', technologies='Python'
+        )
+        Project.objects.create(
+            profile=self.profile, title='Unlinked 2', description='d', technologies='Python'
+        )
+
+        # وظيفة بالأوزان الخمسة القياسية (0.35 / 0.20 / 0.20 / 0.15 / 0.10) تشترط مشروعين وخبرة 0
+        job = Job.objects.create(
+            company=self.company, title='Junior Backend', description='d',
+            required_major='Computer Science', required_exp=0,
+            required_qualification='BACHELOR', required_projects=2,
+        )
+        JobSkill.objects.create(job=job, skill=skill_py, required_level='INTERMEDIATE', weight=1.0)
+
+        app = Application.objects.create(job=job, profile=self.profile)
+        mr = calculate_application_match(app)
+
+        self.assertEqual(mr.projects_score, 0.5)
+        self.assertEqual(mr.skills_score, 1.0)
+        self.assertEqual(mr.experience_score, 1.0)
+        self.assertEqual(mr.specialization_score, 1.0)
+        self.assertEqual(mr.qualification_score, 1.0)
+        expected_final = round((0.35 * 1.0) + (0.20 * 0.5) + (0.20 * 1.0) + (0.15 * 1.0) + (0.10 * 1.0), 4)
+        self.assertEqual(mr.final_score, expected_final)
+        self.assertEqual(mr.get_score_breakdown()['projects_score'], 0.5)
+
+    def test_required_projects_zero_and_live_demo_link(self):
+        """عند required_projects=0 يُمنح 1.0، وعند توثيق مشروع آخر بـ Live Demo يكتمل 2/2 = 1.0."""
+        from profiles.models import Project
+
+        job_no_req = Job.objects.create(
+            company=self.company, title='No Proj Req', description='d',
+            required_major='Computer Science', required_projects=0,
+        )
+        scores_empty = self.service.calculate_match_scores(self.profile, job_no_req)
+        self.assertEqual(scores_empty['projects_score'], 1.0)
+
+        Project.objects.create(
+            profile=self.profile, title='GitHub App', description='d',
+            technologies='React', github_url='https://github.com/grad/app'
+        )
+        Project.objects.create(
+            profile=self.profile, title='Live App', description='d',
+            technologies='React', project_url='https://grad-app.vercel.app'
+        )
+        job_req_two = Job.objects.create(
+            company=self.company, title='Req Two Projs', description='d',
+            required_major='Computer Science', required_projects=2,
+        )
+        scores_two = self.service.calculate_match_scores(self.profile, job_req_two)
+        self.assertEqual(scores_two['projects_score'], 1.0)
+
+    def test_experience_not_compensated_by_projects_or_video(self):
+        """إزالة دمج المشاريع والفيديو (+0.10) داخل experience_score وعدم التكرار."""
+        from profiles.models import Project
+
+        self.profile.video_cv_url = '/api/profiles/graduate/video/stream/1/'
+        self.profile.video_verified = True
+        self.profile.save()
+        Project.objects.create(
+            profile=self.profile, title='Grad Proj', description='d',
+            technologies='Python', github_url='https://github.com/g/p',
+            is_graduation_project=True,
+        )
+
+        job = Job.objects.create(
+            company=self.company, title='Experienced Eng', description='d',
+            required_major='Computer Science', required_exp=2, required_projects=1,
+        )
+        scores = self.service.calculate_match_scores(self.profile, job)
+        self.assertEqual(scores['experience_score'], 0.0)
+        self.assertEqual(scores['projects_score'], 1.0)
+
+    def test_skills_coverage_ignores_soft_and_caps_at_15_technical(self):
+        """تغطية المهارات لا تعاقب الإضافات، وتستبعد المهارات الناعمة، وتطبق سقف 15 مهارة تقنية."""
+        req_sk = Skill.objects.create(name='P5_Django', category='TECHNICAL')
+        soft_sk = Skill.objects.create(name='P5_Teamwork', category='SOFT')
+        job = Job.objects.create(
+            company=self.company, title='Django Dev', description='d',
+            required_major='Computer Science',
+        )
+        JobSkill.objects.create(job=job, skill=req_sk, required_level='INTERMEDIATE', weight=1.0)
+        JobSkill.objects.create(job=job, skill=soft_sk, required_level='EXPERT', weight=1.0)
+
+        GraduateSkill.objects.create(profile=self.profile, skill=req_sk, proficiency_level='INTERMEDIATE')
+        GraduateSkill.objects.create(profile=self.profile, skill=soft_sk, proficiency_level='BEGINNER')
+        for i in range(14):
+            extra = Skill.objects.create(name=f'P5_Extra_{i}', category='TECHNICAL')
+            GraduateSkill.objects.create(profile=self.profile, skill=extra, proficiency_level='ADVANCED')
+
+        # 15 مهارة تقنية شاملة Django + 14 إضافية -> الدرجة 1.0 لأن الإضافية بلا عقوبة والناعمة مستبعدة
+        scores = self.service.calculate_match_scores(self.profile, job)
+        self.assertEqual(scores['skills_score'], 1.0)
+
+        # المهارة التقنية الـ 16 المطلوبة في الوظيفة تُحجب بسقف 15 داخل المحرك (Skill Stuffing guard)
+        sk_16 = Skill.objects.create(name='P5_Cap16_Docker', category='TECHNICAL')
+        GraduateSkill.objects.create(profile=self.profile, skill=sk_16, proficiency_level='EXPERT')
+        JobSkill.objects.create(job=job, skill=sk_16, required_level='INTERMEDIATE', weight=1.0, is_required=False)
+        scores_capped = self.service.calculate_match_scores(self.profile, job)
+        self.assertEqual(scores_capped['skills_score'], 0.5)
+
+    def test_set_weights_five_criteria_and_api_recalculation(self):
+        """التحقق من set_weights الخماسي، وسقف 15 مهارة في API، وإعادة الحساب الفوري للمشاريع."""
+        from rest_framework.test import APIClient
+
+        job = Job.objects.create(
+            company=self.company, title='Fresh Grad Role', description='d',
+            required_major='Computer Science', required_projects=2,
+        )
+        job.set_weights(0.40, 0.15, 0.0, 0.10, projects_w=0.35, min_score=0.65)
+        self.assertEqual(job.projects_weight, 0.35)
+        self.assertEqual(job.experience_weight, 0.0)
+        self.assertEqual(
+            self.service.calculate_score(1.0, 0.5, 0.0, 1.0, 1.0, job),
+            round(0.40 + (0.35 * 0.5) + 0.15 + 0.10, 4),
+        )
+
+        client = APIClient()
+        client.force_authenticate(user=self.grad_user)
+        apply_res = client.post('/api/jobs/apply/', {'job': job.id}, format='json')
+        self.assertEqual(apply_res.status_code, 201)
+        app_id = apply_res.data['id']
+
+        proj_res = client.post('/api/profiles/graduate/projects/', {
+            'title': 'API Recalc Proj', 'description': 'd',
+            'technologies': 'Python', 'github_url': 'https://github.com/g/api'
+        }, format='json')
+        self.assertEqual(proj_res.status_code, 201)
+        app = Application.objects.get(pk=app_id)
+        self.assertEqual(app.matching_result.projects_score, 0.5)
+
+        techs = [Skill.objects.create(name=f'P5_API_T_{i}', category='TECHNICAL') for i in range(16)]
+        res15 = client.post(
+            '/api/profiles/graduate/skills/',
+            [{'skill': s.id, 'proficiency_level': 'INTERMEDIATE'} for s in techs[:15]],
+            format='json',
+        )
+        self.assertEqual(res15.status_code, 201)
+        res16 = client.post(
+            '/api/profiles/graduate/skills/',
+            {'skill': techs[15].id, 'proficiency_level': 'INTERMEDIATE'},
+            format='json',
+        )
+        self.assertEqual(res16.status_code, 400)
+        self.assertIn('skills', res16.data)
+
+

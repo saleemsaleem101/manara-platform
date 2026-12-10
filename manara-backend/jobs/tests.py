@@ -94,6 +94,45 @@ class JobSerializerTestCase(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('status', serializer.errors)
 
+    def test_default_five_weights_and_required_projects_on_create(self):
+        """التحقق من الأوزان الخمسة الافتراضية (0.35 / 0.20 / 0.20 / 0.15 / 0.10) وحقل required_projects."""
+        data = {
+            'title': 'Full Stack Graduate',
+            'description': 'Web engineering role',
+            'required_major': 'Computer Science',
+            'required_projects': 2,
+        }
+        serializer = JobSerializer(data=data)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        created = serializer.save(company=self.company)
+        self.assertEqual(created.skills_weight, 0.35)
+        self.assertEqual(created.projects_weight, 0.20)
+        self.assertEqual(created.experience_weight, 0.20)
+        self.assertEqual(created.specialization_weight, 0.15)
+        self.assertEqual(created.qualification_weight, 0.10)
+        self.assertEqual(created.required_projects, 2)
+
+    def test_valid_and_invalid_five_weights_serializer(self):
+        """قبول الأوزان الخمسة المساوية لـ 1.0 ورفض أي مجموع يخالف 1.0."""
+        valid_data = {
+            'title': 'Data Engineer',
+            'description': 'Pipeline role',
+            'required_major': 'Data Science',
+            'skills_weight': 0.40,
+            'projects_weight': 0.35,
+            'experience_weight': 0.0,
+            'specialization_weight': 0.15,
+            'qualification_weight': 0.10,
+            'required_projects': 3,
+        }
+        s_ok = JobSerializer(data=valid_data)
+        self.assertTrue(s_ok.is_valid(), s_ok.errors)
+
+        bad_data = {**valid_data, 'projects_weight': 0.45}
+        s_bad = JobSerializer(data=bad_data)
+        self.assertFalse(s_bad.is_valid())
+        self.assertIn('weights', s_bad.errors)
+
 
 class ApplicationThresholdTestCase(TestCase):
     def setUp(self):
@@ -738,6 +777,19 @@ class GraduationDocRequirementsTestCase(TestCase):
         expected_score = (ws * ss) + (wm * sm) + (we * se) + (wq * sq)
         calculated = MatchingService.calculate_score(ss, sm, se, sq, self.job)
         self.assertEqual(calculated, round(expected_score, 4))
+
+        # التحقق أيضاً من معادلة المعايير الخمسة (0.35 / 0.20 / 0.20 / 0.15 / 0.10)
+        five_job = Job.objects.create(
+            company=self.company,
+            title='Five Criteria Dev',
+            description='5 criteria test',
+            required_major='Computer Science',
+            required_projects=2,
+        )
+        sp = 0.5
+        calc_five = MatchingService.calculate_score(ss, sp, se, sm, sq, five_job)
+        exp_five = (0.35 * ss) + (0.20 * sp) + (0.20 * se) + (0.15 * sm) + (0.10 * sq)
+        self.assertEqual(calc_five, round(exp_five, 4))
 
     def test_password_reset_flow_fr25(self):
         """التحقق من دورة استعادة كلمة المرور عند نسيانها (FR-25)."""

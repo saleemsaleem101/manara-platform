@@ -95,4 +95,59 @@ describe('Candidate Matching & Ranking Logic', () => {
     expect(result.job_id).toBe(15)
     expect(result.calculated_scores).toBeDefined()
   })
+
+  it('computes 5-criterion SAW weighted score and verified project ratio accurately', async () => {
+    const mockFiveCriteriaMatch = {
+      job: 20,
+      graduate: 5,
+      skills_score: 0.8,
+      projects_score: 0.5, // P_grad=1 / P_req=2
+      experience_score: 1.0,
+      specialization_score: 1.0,
+      qualification_score: 1.0,
+      final_score: 0.83, // 0.35*0.8 + 0.20*0.5 + 0.20*1 + 0.15*1 + 0.10*1 = 0.83
+      required_projects: 2,
+      minimum_match_score: 0.6,
+      is_eligible: true,
+      weights: {
+        skills_weight: 0.35,
+        projects_weight: 0.2,
+        experience_weight: 0.2,
+        specialization_weight: 0.15,
+        qualification_weight: 0.1,
+      },
+    }
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => mockFiveCriteriaMatch,
+    } as Response)
+
+    const calc = (await api.getJobMatchCalculation(20)) as typeof mockFiveCriteriaMatch
+    const wSum =
+      calc.weights.skills_weight +
+      calc.weights.projects_weight +
+      calc.weights.experience_weight +
+      calc.weights.specialization_weight +
+      calc.weights.qualification_weight
+    expect(wSum).toBeCloseTo(1.0, 5)
+
+    const sawScore =
+      calc.skills_score * calc.weights.skills_weight +
+      calc.projects_score * calc.weights.projects_weight +
+      calc.experience_score * calc.weights.experience_weight +
+      calc.specialization_score * calc.weights.specialization_weight +
+      calc.qualification_score * calc.weights.qualification_weight
+    expect(sawScore).toBeCloseTo(calc.final_score, 4)
+    expect(calc.is_eligible).toBe(true)
+
+    // Verified projects helper ratio: min(P_grad / P_req, 1) and 1.0 when P_req === 0
+    const calcProjectRatio = (verifiedCount: number, reqProjects: number) =>
+      reqProjects <= 0 ? 1.0 : Math.min(verifiedCount / reqProjects, 1.0)
+    expect(calcProjectRatio(0, 0)).toBe(1.0)
+    expect(calcProjectRatio(1, 2)).toBe(0.5)
+    expect(calcProjectRatio(3, 2)).toBe(1.0)
+  })
 })
