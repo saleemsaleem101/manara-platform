@@ -495,7 +495,9 @@ class Application(models.Model):
     STATUS_CHOICES = (
         ("SUBMITTED", "Submitted"),
         ("UNDER_REVIEW", "Under Review"),
+        ("SHORTLISTED", "Shortlisted"),
         ("ACCEPTED", "Accepted"),
+        ("HIRED", "Hired"),
         ("REJECTED", "Rejected"),
         ("WITHDRAWN", "Withdrawn"),
     )
@@ -507,6 +509,7 @@ class Application(models.Model):
         max_length=20, choices=STATUS_CHOICES, default="SUBMITTED"
     )
     match_score = models.FloatField(null=True, blank=True)
+    match_breakdown = models.JSONField(default=dict, blank=True)
     applied_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -575,7 +578,7 @@ class Application(models.Model):
         """سحب الطلب (FR-13 + Class Diagram: withdraw(): void)."""
         if self.status == "WITHDRAWN":
             raise ValidationError("تم سحب هذا الطلب مسبقاً.")
-        if self.status in ("ACCEPTED", "REJECTED"):
+        if self.status in ("ACCEPTED", "HIRED", "REJECTED"):
             raise ValidationError(
                 f'لا يمكن سحب الطلب بعد أن أصبحت حالته "{self.status}".'
             )
@@ -589,6 +592,14 @@ class Application(models.Model):
             changed_by=changed_by,
         )
         return self
+
+    @property
+    def is_messaging_unlocked(self):
+        """تُفتح قناة المراسلة عند الاختيار المبدئي أو القبول/التعيين أو بمبادرة الشركة (FR-32)."""
+        if self.status in ("SHORTLISTED", "ACCEPTED", "HIRED"):
+            return True
+        company_user_id = self.job.company.user_id
+        return self.messages.filter(sender_id=company_user_id).exists()
 
     def __str__(self):
         return f"App: {self.profile.user.name} -> {self.job.title}"
@@ -626,3 +637,76 @@ class ApplicationStatusHistory(models.Model):
 
     def __str__(self):
         return f"App #{self.application_id}: {self.previous_status} -> {self.new_status} at {self.changed_at}"
+
+
+class Message(models.Model):
+    """
+    جدول المراسلات الداخلية المرتبطة بطلبات التوظيف (MESSAGES في الشكل 3-9 و FR-31 و FR-32).
+    """
+
+    application = models.ForeignKey(
+        Application,
+        on_delete=models.CASCADE,
+        related_name="messages",
+        db_column="application_id",
+    )
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sent_messages",
+        db_column="sender_id",
+    )
+    receiver = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="received_messages",
+        db_column="receiver_id",
+    )
+    content = models.TextField()
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "messages"
+        ordering = ["created_at", "id"]
+        indexes = [
+            models.Index(fields=["application", "created_at"]),
+            models.Index(fields=["receiver", "is_read"]),
+        ]
+        verbose_name = "رسالة داخلية"
+        verbose_name_plural = "الرسائل الداخلية"
+
+    @property
+    def message_id(self):
+        return self.id
+
+    @property
+    def sent_at(self):
+        return self.created_at
+
+    def clean(self):
+        clean_content = str(self.content or "").strip()
+        if not clean_content:
+            raise ValidationError("محتوى الرسالة لا يمكن أن يكون فارغاً.")
+        if self.sender_id and self.receiver_id and self.sender_id == self.receiver_id:
+            raise ValidationError("لا يمكن إرسال رسالة إلى نفس المستخدم.")
+        if self.application_id and self.sender_id and self.receiver_id:
+            allowed_parties = {
+                self.application.profile.user_id,
+                self.application.job.company.user_id,
+            }
+            if {self.sender_id, self.receiver_id} != allowed_parties:
+                raise ValidationError("تقتصر المراسلة على طرفي طلب التوظيف فقط.")
+
+    def mark_as_read(self):
+        if not self.is_read:
+            self.is_read = True
+            self.save(update_fields=["is_read"])
+
+    def save(self, *args, **kwargs):
+        self.content = str(self.content or "").strip()
+        self.clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Msg #{self.id} App #{self.application_id}: {self.sender_id} -> {self.receiver_id}"

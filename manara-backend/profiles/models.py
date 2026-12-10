@@ -127,6 +127,68 @@ class Skill(models.Model):
 
         return str(self.name)
 
+
+class SkillAlias(models.Model):
+    """
+    جدول مترادفات المهارات (SKILL_ALIASES في الشكل 3-8 والشكل 3-9 والفقرة 11.2.2).
+    يربط الصيغ والاختصارات المختلفة للمهارة (مثل JS و AWS) بالمهارة القياسية في القاموس الموحد.
+    """
+
+    skill = models.ForeignKey(
+        Skill,
+        on_delete=models.CASCADE,
+        related_name='aliases',
+        db_column='skill_id',
+    )
+    alias_name = models.CharField(max_length=120, unique=True)
+    normalized_alias = models.CharField(max_length=120, db_index=True, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'skill_aliases'
+        ordering = ['id']
+        verbose_name = 'مرادف مهارة'
+        verbose_name_plural = 'مترادفات المهارات'
+
+    @staticmethod
+    def normalize_text(value: str) -> str:
+        return ' '.join(str(value or '').strip().lower().split())
+
+    @property
+    def canonical_skill(self):
+        return self.skill
+
+    @property
+    def alias_id(self):
+        return self.id
+
+    def save(self, *args, **kwargs):
+        self.alias_name = str(self.alias_name or '').strip()
+        self.normalized_alias = self.normalize_text(self.alias_name)
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def resolve_skill(cls, identifier):
+        """إرجاع المهارة القياسية انطلاقاً من المعرف الرقمي أو الاسم أو أحد المترادفات."""
+        if identifier is None:
+            return None
+        if isinstance(identifier, Skill):
+            return identifier
+        if isinstance(identifier, int) or (isinstance(identifier, str) and identifier.strip().isdigit()):
+            return Skill.objects.filter(pk=int(str(identifier).strip())).first()
+        raw = str(identifier).strip()
+        if not raw:
+            return None
+        direct = Skill.objects.filter(name__iexact=raw).first()
+        if direct:
+            return direct
+        norm = cls.normalize_text(raw)
+        alias_obj = cls.objects.filter(normalized_alias=norm).select_related('skill').first()
+        return alias_obj.skill if alias_obj else None
+
+    def __str__(self) -> str:
+        return f"{self.alias_name} -> {self.skill.name}"
+
 class GraduateProfile(models.Model):
     class Meta:
         db_table = 'graduate_profiles'
@@ -154,6 +216,13 @@ class GraduateProfile(models.Model):
     )
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='graduate_profile')
+
+    def __init__(self, *args, **kwargs):
+        if not args and 'major' in kwargs:
+            major_val = kwargs.pop('major')
+            if 'specialization' not in kwargs:
+                kwargs['specialization'] = major_val or ''
+        super().__init__(*args, **kwargs)
 
     
 
@@ -236,6 +305,20 @@ class GraduateProfile(models.Model):
     def github_link(self, value):
 
         self.github_url = value
+
+    @property
+    def major(self):
+        """مرادف توافقي لحقل major في مخطط ERD."""
+        return self.specialization
+
+    @major.setter
+    def major(self, value):
+        self.specialization = value or ''
+
+    @property
+    def experience_months(self):
+        """مرادف توافقي لحقل experience_months في مخطط ERD."""
+        return self.total_experience_months
 
     @property
     def numeric_gpa(self):
@@ -347,6 +430,8 @@ class GraduateProfile(models.Model):
         تحديث بيانات الملف المهني (+ updateProfile في مخطط الأصناف).
         مقيد بقائمة بيضاء تمنع تعديل الحقول الحساسة (id, user, is_verified, video_verified).
         """
+        if 'major' in kwargs and 'specialization' not in kwargs:
+            kwargs = {**kwargs, 'specialization': kwargs['major']}
         updated = []
         for key, value in kwargs.items():
             if key in self.ALLOWED_UPDATE_FIELDS and hasattr(self, key):
@@ -551,10 +636,10 @@ class VideoCV(models.Model):
     """
     نموذج الفيديو التعريفي (VideoCV في مخطط الأصناف الشكل 3-4).
     تخزين وسائط الفيديو عبر FileField وفق الفقرة 82 ومخطط الأصناف،
-    محدد بسقف 50 ميجابايت كحد أقصى (FR-27).
+    محدد بسقف 20 ميجابايت كحد أقصى وفق (2.4.3 / FR-08 / FR-27 / الشكل 3-3).
     """
 
-    MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50MB per FR-27
+    MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024  # 20MB per 2.4.3 & FR-27
 
     graduate = models.OneToOneField(GraduateProfile, on_delete=models.CASCADE, related_name='video_cv_record')
     video_file = models.FileField(upload_to='videos/%Y/%m/', null=True, blank=True)
@@ -634,7 +719,7 @@ class VideoCV(models.Model):
 
         from .validators import validate_file
 
-        return validate_file(file, max_size_mb=50)
+        return validate_file(file, max_size_mb=20)
 
     def validateFile(self, file):
 
@@ -738,6 +823,13 @@ class Experience(models.Model):
         null=True,
         blank=True,
         validators=[MaxValueValidator(600)],
+    )
+    certificate_url = models.URLField(
+        max_length=500,
+        blank=True,
+        null=True,
+        default='',
+        verbose_name='رابط شهادة التدريب / الخبرة',
     )
     is_verified = models.BooleanField(default=True)
     description = models.TextField(blank=True, default='')
@@ -920,18 +1012,28 @@ class Project(models.Model):
 
         return str(self.title)
 
+COMPANY_FIELD_MAP = {
+    'registration_number': 'commercial_reg',
+    'sector': 'industry',
+    'address': 'location',
+    'logo': 'logo_url',
+    'verification_doc_url': 'cr_document_url',
+}
+
+
+def _translate_company_kwargs(kwargs):
+    translated = {}
+    for k, v in kwargs.items():
+        new_k = COMPANY_FIELD_MAP.get(k, k)
+        if new_k not in translated or k == new_k:
+            translated[new_k] = v
+    return translated
+
+
 class CompanyManager(models.Manager):
     """مدير نموذج المنشأة مع دعم استيعاب أسماء الحقول البديلة عند الإنشاء فقط."""
     def create(self, **kwargs):
-        if 'registration_number' in kwargs and 'commercial_reg' not in kwargs:
-            kwargs['commercial_reg'] = kwargs.pop('registration_number')
-        if 'sector' in kwargs and 'industry' not in kwargs:
-            kwargs['industry'] = kwargs.pop('sector')
-        if 'address' in kwargs and 'location' not in kwargs:
-            kwargs['location'] = kwargs.pop('address')
-        if 'logo' in kwargs and 'logo_url' not in kwargs:
-            kwargs['logo_url'] = kwargs.pop('logo')
-        return super().create(**kwargs)
+        return super().create(**_translate_company_kwargs(kwargs))
 
 class Company(models.Model):
     class Meta:
@@ -1002,15 +1104,8 @@ class Company(models.Model):
     objects = CompanyManager()
 
     def __init__(self, *args, **kwargs):
-        reg = kwargs.pop('registration_number', None)
-        if reg and 'commercial_reg' not in kwargs:
-            kwargs['commercial_reg'] = reg
-        sec = kwargs.pop('sector', None)
-        if sec and 'industry' not in kwargs:
-            kwargs['industry'] = sec
-        addr = kwargs.pop('address', None)
-        if addr and 'location' not in kwargs:
-            kwargs['location'] = addr
+        if not args:
+            kwargs = _translate_company_kwargs(kwargs)
         super().__init__(*args, **kwargs)
 
     # خواص التوافق العكسي الذكية (Smart Properties) لضمان التوافق التام مع الـ APIs والفرونت إند
@@ -1052,16 +1147,23 @@ class Company(models.Model):
         self.location = value or ''
 
     @property
-
     def logo(self):
 
         return self.logo_url
 
     @logo.setter
-
     def logo(self, value):
 
         self.logo_url = value
+
+    @property
+    def verification_doc_url(self):
+        """مرادف توافقي لحقل verification_doc_url في مخطط ERD (الشكل 3-9)."""
+        return self.cr_document_url
+
+    @verification_doc_url.setter
+    def verification_doc_url(self, value):
+        self.cr_document_url = value
 
     @property
 
