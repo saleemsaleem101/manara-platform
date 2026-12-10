@@ -442,7 +442,7 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                     {/* Col 2: Score Breakdown (4 cols) */}
                     <div className="lg:col-span-4 border-y lg:border-y-0 lg:border-x border-[#E8DEC8] dark:border-slate-800 py-4 lg:py-0 lg:px-6">
                       <div className="flex items-center justify-between text-xs font-bold text-[#475569] dark:text-slate-300 mb-2">
-                        <span>تفصيل معايير التوافق (المعادلة الموزونة):</span>
+                        <span>تفصيل معايير التوافق الخمسة (SAW):</span>
                         <button
                           type="button"
                           onClick={() => setMatchModalApp(app)}
@@ -451,32 +451,47 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                           المعادلة ↗
                         </button>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div className="p-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
-                          <span className="text-[#64748B] dark:text-slate-400 text-[11px] block font-semibold">المهارات:</span>
-                          <span className="font-bold text-[#0F172A] dark:text-white font-mono">
-                            <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.skills_score, 45)}/45</bdi>
-                          </span>
-                        </div>
-                        <div className="p-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
-                          <span className="text-[#64748B] dark:text-slate-400 text-[11px] block font-semibold">التخصص الأكاديمي:</span>
-                          <span className="font-bold text-[#0F172A] dark:text-white font-mono">
-                            <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.specialization_score, 25)}/25</bdi>
-                          </span>
-                        </div>
-                        <div className="p-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
-                          <span className="text-[#64748B] dark:text-slate-400 text-[11px] block font-semibold">الخبرة / المشاريع:</span>
-                          <span className="font-bold text-[#0F172A] dark:text-white font-mono">
-                            <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.experience_score, 20)}/20</bdi>
-                          </span>
-                        </div>
-                        <div className="p-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
-                          <span className="text-[#64748B] dark:text-slate-400 text-[11px] block font-semibold">المؤهل والدرجة:</span>
-                          <span className="font-bold text-[#0F172A] dark:text-white font-mono">
-                            <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.qualification_score, 10)}/10</bdi>
-                          </span>
-                        </div>
-                      </div>
+                      {(() => {
+                        const wsMax = Math.round((selectedJob?.skills_weight ?? 0.35) * 100)
+                        const wpMax = Math.round((selectedJob?.projects_weight ?? 0.20) * 100)
+                        const weMax = Math.round((selectedJob?.experience_weight ?? 0.20) * 100)
+                        const wmMax = Math.round((selectedJob?.specialization_weight ?? 0.15) * 100)
+                        const wqMax = Math.round((selectedJob?.qualification_weight ?? 0.10) * 100)
+                        return (
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div className="p-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
+                              <span className="text-[#64748B] dark:text-slate-400 text-[11px] block font-semibold">المهارات:</span>
+                              <span className="font-bold text-[#0F172A] dark:text-white font-mono">
+                                <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.skills_score, wsMax)}/{wsMax}</bdi>
+                              </span>
+                            </div>
+                            <div className="p-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60">
+                              <span className="text-amber-800 dark:text-amber-300 text-[11px] block font-semibold">المشاريع الموثقة:</span>
+                              <span className="font-bold text-amber-900 dark:text-amber-200 font-mono">
+                                <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.projects_score, wpMax)}/{wpMax}</bdi>
+                              </span>
+                            </div>
+                            <div className="p-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
+                              <span className="text-[#64748B] dark:text-slate-400 text-[11px] block font-semibold">الخبرة:</span>
+                              <span className="font-bold text-[#0F172A] dark:text-white font-mono">
+                                <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.experience_score, weMax)}/{weMax}</bdi>
+                              </span>
+                            </div>
+                            <div className="p-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700">
+                              <span className="text-[#64748B] dark:text-slate-400 text-[11px] block font-semibold">التخصص الأكاديمي:</span>
+                              <span className="font-bold text-[#0F172A] dark:text-white font-mono">
+                                <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.specialization_score, wmMax)}/{wmMax}</bdi>
+                              </span>
+                            </div>
+                            <div className="col-span-2 p-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700 flex items-center justify-between">
+                              <span className="text-[#64748B] dark:text-slate-400 text-[11px] font-semibold">المؤهل والدرجة:</span>
+                              <span className="font-bold text-[#0F172A] dark:text-white font-mono">
+                                <bdi dir="ltr">{getBreakdownScore(app.score_breakdown?.qualification_score, wqMax)}/{wqMax}</bdi>
+                              </span>
+                            </div>
+                          </div>
+                        )
+                      })()}
                     </div>
 
                     {/* Col 3: Total Match Score & Actions (4 cols) */}
@@ -637,11 +652,12 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
             status={matchModalApp.status}
             scoreBreakdown={matchModalApp.score_breakdown}
             weights={{
-              skills_weight: jobs.find((j) => j.id === selectedJobId)?.skills_weight ?? 0.45,
-              specialization_weight: jobs.find((j) => j.id === selectedJobId)?.specialization_weight ?? 0.25,
-              experience_weight: jobs.find((j) => j.id === selectedJobId)?.experience_weight ?? 0.20,
-              qualification_weight: jobs.find((j) => j.id === selectedJobId)?.qualification_weight ?? 0.10,
-              min_score: jobs.find((j) => j.id === selectedJobId)?.minimum_match_score ?? 0.6,
+              skills_weight: selectedJob?.skills_weight ?? 0.35,
+              projects_weight: selectedJob?.projects_weight ?? 0.20,
+              experience_weight: selectedJob?.experience_weight ?? 0.20,
+              specialization_weight: selectedJob?.specialization_weight ?? 0.15,
+              qualification_weight: selectedJob?.qualification_weight ?? 0.10,
+              min_score: selectedJob?.minimum_match_score ?? 0.6,
             }}
           />
         )}

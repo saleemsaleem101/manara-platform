@@ -18,17 +18,18 @@ export const LandingPage: React.FC = () => {
     return '/profile'
   }
 
-  // Simulator Data
+  // Simulator Data (5 Criteria per جدول 2-1: 35% Skills + 20% Projects + 20% Experience + 15% Major + 10% Qualification)
   const demoJobs = {
     job1: {
       title: 'مهندس برمجيات وتطبيقات سحابية (Full-Stack Cloud)',
       company: 'مجموعة يمن تك لتقنية المعلومات',
       location: 'صنعاء • دوام كامل',
       skillsScore: 94,
-      majorScore: 100,
+      projectsScore: 100,
       expScore: 85,
+      majorScore: 100,
       qualScore: 90,
-      totalScore: 93.3,
+      totalScore: 93.9,
       skills: ['Python', 'Django', 'React.js', 'PostgreSQL', 'Docker'],
     },
     job2: {
@@ -36,10 +37,11 @@ export const LandingPage: React.FC = () => {
       company: 'حلول الرواد الرقمية',
       location: 'صنعاء • هجين',
       skillsScore: 90,
-      majorScore: 95,
+      projectsScore: 95,
       expScore: 80,
+      majorScore: 95,
       qualScore: 90,
-      totalScore: 89.2,
+      totalScore: 89.8,
       skills: ['React.js', 'TypeScript', 'Tailwind CSS', 'Next.js', 'UI/UX'],
     },
     job3: {
@@ -47,10 +49,11 @@ export const LandingPage: React.FC = () => {
       company: 'مصرف الأمان الرقمي',
       location: 'صنعاء • حضوري',
       skillsScore: 86,
-      majorScore: 90,
+      projectsScore: 90,
       expScore: 80,
+      majorScore: 90,
       qualScore: 85,
-      totalScore: 85.7,
+      totalScore: 86.1,
       skills: ['Network Security', 'Linux', 'Ethical Hacking', 'SOC', 'Python'],
     },
   }
@@ -322,9 +325,9 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 {/* Weights Preview */}
-                <div className="text-[11px] text-[#6C4F3D] dark:text-slate-300 font-bold flex items-center justify-between pt-1">
+                <div className="text-[11px] text-[#6C4F3D] dark:text-slate-300 font-bold flex flex-wrap items-center justify-between gap-1 pt-1">
                   <span>معايير التقييم:</span>
-                  <span className="text-[#0284C7] font-mono">65% مهارات • 25% تخصص • 10% مؤهل</span>
+                  <span className="text-[#0284C7] font-mono">35% مهارات • 20% مشاريع • 20% خبرة • 15% تخصص • 10% مؤهل</span>
                 </div>
               </div>
             </div>
@@ -377,7 +380,7 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* ==========================================================
-          4. SHOWSTOPPER BENTO GRID & INTERACTIVE JACCARD SIMULATOR
+          4. SHOWSTOPPER BENTO GRID & INTERACTIVE MATCH SIMULATOR
           Updated with Light Sky Blue, Sukari Cream, and Warm Beige
           ========================================================== */}
       <section id="bento-demo" className="py-20 bg-gradient-to-b from-[#FDFBF7] via-[#FAF7F2] to-white dark:from-[#0B1120] dark:via-slate-900 dark:to-[#0B1120] border-y border-[#E8DEC8] dark:border-slate-800 relative">
@@ -385,13 +388,13 @@ export const LandingPage: React.FC = () => {
           {/* Section Header */}
           <div className="text-center max-w-3xl mx-auto mb-16">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#E0F2FE] dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-sky-300 text-xs font-bold mb-3">
-              <span>✦ نظام المطابقة الموزونة الذكي (Weighted Matching) ✦</span>
+              <span>✦ نظام المطابقة الموزونة الذكي (Weighted SAW Matching) ✦</span>
             </div>
             <h2 className="text-3xl sm:text-4xl font-black text-[#1E293B] dark:text-white mb-4">
               كيف تختار المنشآت أفضل المرشحين بدقة وموضوعية؟
             </h2>
             <p className="text-sm sm:text-base text-[#5C5046] dark:text-slate-400 leading-relaxed">
-              تعمل خوارزمية جاكارد الرياضية الموزونة على مقارنة متطلبات الشاغر مع بيانات المرشح واحتساب درجة التوافق في الزمن الحقيقي
+              تعمل خوارزمية الجمع الموزون الخماسية (SAW) ومعامل تغطية المهارات المطلوبة على مقارنة متطلبات الشاغر مع بيانات المرشح واحتساب درجة التوافق في الزمن الحقيقي
             </p>
           </div>
 
@@ -467,14 +470,14 @@ export const LandingPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* The 4 Criteria Progress Bars */}
-                <div className="space-y-4">
-                  {/* Criterion 1: Skills Jaccard (45%) */}
+                {/* The 5 Criteria Progress Bars */}
+                <div className="space-y-3.5">
+                  {/* Criterion 1: Skills Coverage (35%) */}
                   <div>
                     <div className="flex justify-between items-center text-xs font-bold mb-1.5">
                       <span className="text-[#1E293B] dark:text-white flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#0284C7]" />
-                        <span>معيار المهارات التقنية (مؤشر جاكارد Jaccard) - الوزن: 45%</span>
+                        <span>معيار المهارات التقنية (تغطية بدون عقوبة الإضافات) - الوزن: 35%</span>
                       </span>
                       <span className="text-[#0284C7] font-mono font-black">{currentJob.skillsScore}%</span>
                     </div>
@@ -486,19 +489,19 @@ export const LandingPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Criterion 2: Major (25%) */}
+                  {/* Criterion 2: Verified Projects (20%) */}
                   <div>
                     <div className="flex justify-between items-center text-xs font-bold mb-1.5">
                       <span className="text-[#1E293B] dark:text-white flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#8C6D53]" />
-                        <span>معيار التخصص المهني والأكاديمي - الوزن: 25%</span>
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]" />
+                        <span>معيار المشاريع البرمجية الموثقة (GitHub / Live Demo) - الوزن: 20%</span>
                       </span>
-                      <span className="text-[#8C6D53] dark:text-amber-300 font-mono font-black">{currentJob.majorScore}%</span>
+                      <span className="text-[#D97706] dark:text-amber-400 font-mono font-black">{currentJob.projectsScore}%</span>
                     </div>
-                    <div className="w-full bg-[#FAF7F2] dark:bg-slate-800 h-2.5 rounded-full overflow-hidden border border-[#E8DEC8]/50 dark:border-slate-700">
+                    <div className="w-full bg-amber-50 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden border border-amber-200/50 dark:border-slate-700">
                       <div
-                        className="bg-gradient-to-r from-[#8C6D53] to-[#C4AB8E] h-full rounded-full transition-all duration-700"
-                        style={{ width: `${currentJob.majorScore}%` }}
+                        className="bg-gradient-to-r from-[#D97706] to-[#FBBF24] h-full rounded-full transition-all duration-700"
+                        style={{ width: `${currentJob.projectsScore}%` }}
                       />
                     </div>
                   </div>
@@ -508,7 +511,7 @@ export const LandingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold mb-1.5">
                       <span className="text-[#1E293B] dark:text-white flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#38BDF8]" />
-                        <span>معيار الخبرة العملية والمشاريع المنجزة - الوزن: 20%</span>
+                        <span>معيار الخبرة العملية - الوزن: 20%</span>
                       </span>
                       <span className="text-[#0284C7] dark:text-sky-300 font-mono font-black">{currentJob.expScore}%</span>
                     </div>
@@ -520,7 +523,24 @@ export const LandingPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Criterion 4: Qualification (10%) */}
+                  {/* Criterion 4: Major (15%) */}
+                  <div>
+                    <div className="flex justify-between items-center text-xs font-bold mb-1.5">
+                      <span className="text-[#1E293B] dark:text-white flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#8C6D53]" />
+                        <span>معيار التخصص المهني والأكاديمي - الوزن: 15%</span>
+                      </span>
+                      <span className="text-[#8C6D53] dark:text-amber-300 font-mono font-black">{currentJob.majorScore}%</span>
+                    </div>
+                    <div className="w-full bg-[#FAF7F2] dark:bg-slate-800 h-2.5 rounded-full overflow-hidden border border-[#E8DEC8]/50 dark:border-slate-700">
+                      <div
+                        className="bg-gradient-to-r from-[#8C6D53] to-[#C4AB8E] h-full rounded-full transition-all duration-700"
+                        style={{ width: `${currentJob.majorScore}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Criterion 5: Qualification (10%) */}
                   <div>
                     <div className="flex justify-between items-center text-xs font-bold mb-1.5">
                       <span className="text-[#1E293B] dark:text-white flex items-center gap-1.5">
@@ -541,7 +561,7 @@ export const LandingPage: React.FC = () => {
 
               {/* Formula Footer */}
               <div className="mt-6 pt-4 border-t border-[#FAF7F2] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#64748B] dark:text-slate-400 font-mono">
-                <span>المعادلة المعتمدة: Score = (0.45×S) + (0.25×M) + (0.20×E) + (0.10×Q)</span>
+                <span dir="ltr">Score = (0.35×S) + (0.20×P) + (0.20×E) + (0.15×M) + (0.10×Q)</span>
                 <span className="text-[#0284C7] font-bold bg-[#E0F2FE] dark:bg-sky-950/60 px-2.5 py-0.5 rounded-full border border-[#BAE6FD]">
                   ✓ متوافق مع متطلبات الشاغر
                 </span>
@@ -670,9 +690,9 @@ export const LandingPage: React.FC = () => {
               📐
             </div>
             <h3 className="text-lg font-black text-[#1E293B] dark:text-white mb-2">المطابقة الرياضية الموزونة</h3>
-            <span className="text-[10px] font-black text-[#0284C7] dark:text-sky-300 block mb-3 font-mono">WEIGHTED JACCARD SIMILARITY</span>
+            <span className="text-[10px] font-black text-[#0284C7] dark:text-sky-300 block mb-3 font-mono">WEIGHTED SAW & COVERAGE</span>
             <p className="text-xs text-[#64748B] dark:text-slate-400 leading-relaxed">
-              استبعاد الفرز اليدوي والانحياز البشري؛ يتم احتساب التوافق تلقائياً وترتيب المرشحين تنازلياً وفق معايير موضوعية.
+              استبعاد الفرز اليدوي والانحياز البشري؛ يتم احتساب التوافق تلقائياً عبر 5 معايير وترتيب المرشحين تنازلياً بدون معاقبة المهارات الإضافية.
             </p>
           </div>
 
@@ -889,8 +909,8 @@ export const LandingPage: React.FC = () => {
           <div className="space-y-4">
             {[
               {
-                q: 'كيف تضمن خوارزمية جاكارد الموزونة العدالة في الاختيار؟',
-                a: 'تقوم الخوارزمية بمقارنة المهارات التقنية والمهنية للمرشح مع متطلبات الوظيفة بصورة آلية بنسبة 45% عبر معامل تشابه جاكارد الرياضي، مع دمج 25% للتخصص، و20% لسنوات الخبرة (مع تعويض حديثي التخرج عبر مشاريع التخرج وروابط GitHub)، و10% للمؤهل، مما يعطي كل متقدم درجة دقيقة من 100% بدون أي تدخل يدوي.',
+                q: 'كيف تضمن خوارزمية المطابقة الموزونة العدالة في الاختيار؟',
+                a: 'تقوم الخوارزمية بمقارنة ملف الخريج مع متطلبات الوظيفة عبر 5 معايير مستقلة وبأوزان افتراضية مرنة: 35% تغطية المهارات التقنية (بمستوى الإتقان ودون معاقبة المهارات الإضافية)، و20% للمشاريع البرمجية الموثقة بـ GitHub أو معاينة حية، و20% للخبرة العملية، و15% للتخصص، و10% للمؤهل العلمي، مما يعطي كل متقدم درجة موضوعية شفافة.',
               },
               {
                 q: 'ما هو دور الفيديو التعريفي (Video CV) وكيف تتم حماية خصوصيته؟',

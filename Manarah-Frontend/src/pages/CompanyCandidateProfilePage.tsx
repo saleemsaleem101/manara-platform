@@ -5,7 +5,7 @@ import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
 import { StatusBadge } from '../components/StatusBadge'
 import { api } from '../services/api'
-import type { CandidateProfile, ApplicationStatusHistoryItem } from '../types'
+import type { CandidateProfile, ApplicationStatusHistoryItem, MatchWeightsSummary } from '../types'
 import { getEmbedVideoInfo, getVideoSourceUrl } from '../utils/video'
 
 export const CompanyCandidateProfilePage: React.FC = () => {
@@ -15,6 +15,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<CandidateProfile | null>(null)
+  const [matchWeights, setMatchWeights] = useState<MatchWeightsSummary | undefined>(undefined)
   const [statusHistory, setStatusHistory] = useState<ApplicationStatusHistoryItem[]>([])
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
@@ -25,13 +26,19 @@ export const CompanyCandidateProfilePage: React.FC = () => {
         setIsLoading(true)
         setError(null)
 
-        // 1. Candidate Application Profile
+        // 1. Candidate Application Profile + Match Weights
         let profile: CandidateProfile | null = null
+        let loadedWeights: MatchWeightsSummary | undefined = undefined
+        const matchResult = (await api.getApplicationMatchResult(applicationId).catch(() => null)) as Record<string, any> | null
+        if (matchResult?.weights) {
+          loadedWeights = matchResult.weights as MatchWeightsSummary
+        }
         try {
           profile = await api.getCandidateApplicationProfile(applicationId)
+          if (profile?.weights) {
+            loadedWeights = profile.weights
+          }
         } catch {
-          // Fallback: try to reconstruct from applications/matching
-          const matchResult = (await api.getApplicationMatchResult(applicationId).catch(() => null)) as Record<string, any> | null
           if (matchResult) {
             profile = {
               id: applicationId,
@@ -52,6 +59,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
               video_visibility: matchResult.video_visibility || 'COMPANIES_ONLY',
               match_score: matchResult.matching_score || matchResult.match_score || 0,
               score_breakdown: matchResult.score_breakdown,
+              weights: loadedWeights,
               status: matchResult.status || 'UNDER_REVIEW',
               applied_at: matchResult.applied_at || new Date().toISOString(),
             }
@@ -63,6 +71,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
         }
 
         setCandidate(profile)
+        setMatchWeights(loadedWeights)
 
         // 3. Status History
         const history = await api.getApplicationHistory(applicationId).catch(() => [])
@@ -231,51 +240,68 @@ export const CompanyCandidateProfilePage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Main Column (8 cols) */}
           <div className="lg:col-span-8 space-y-8">
-            {/* 1. Score Breakdown Matrix */}
+            {/* 1. Score Breakdown Matrix (5 Criteria) */}
             <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-6 sm:p-8 shadow-sm">
               <div className="flex items-center justify-between border-b border-[#E8DEC8] dark:border-slate-800 pb-4 mb-6">
                 <div>
-                  <h2 className="text-lg font-black text-[#0F172A] dark:text-white">تفاصيل المطابقة الموزونة (Jaccard Match)</h2>
-                  <p className="text-xs text-[#6C4F3D] dark:text-slate-400">الدرجات المحققة عبر الأوزان المعتمدة للوظيفة</p>
+                  <h2 className="text-lg font-black text-[#0F172A] dark:text-white">تفاصيل المطابقة الموزونة (5 معايير مستقلة)</h2>
+                  <p className="text-xs text-[#6C4F3D] dark:text-slate-400">الدرجات المحققة عبر الأوزان الخمسة المعتمدة للوظيفة</p>
                 </div>
                 <span className="text-xs font-mono font-black text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-800 px-2.5 py-1 rounded-xl">
                   ∑ الأوزان = 1.00
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 text-center">
-                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block mb-1">المهارات (جاكارد)</span>
-                  <div className="text-2xl font-black text-emerald-700 dark:text-emerald-300 font-mono">
-                    <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.skills_score, 45)}/45</bdi>
-                  </div>
-                  <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium mt-1 block">|A∩B| / |A∪B|</span>
-                </div>
+              {(() => {
+                const wsMax = Math.round((matchWeights?.skills_weight ?? 0.35) * 100)
+                const wpMax = Math.round((matchWeights?.projects_weight ?? 0.20) * 100)
+                const weMax = Math.round((matchWeights?.experience_weight ?? 0.20) * 100)
+                const wmMax = Math.round((matchWeights?.specialization_weight ?? 0.15) * 100)
+                const wqMax = Math.round((matchWeights?.qualification_weight ?? 0.10) * 100)
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                    <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 text-center">
+                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block mb-1">المهارات (التغطية)</span>
+                      <div className="text-2xl font-black text-emerald-700 dark:text-emerald-300 font-mono">
+                        <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.skills_score, wsMax)}/{wsMax}</bdi>
+                      </div>
+                      <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium mt-1 block">|A∩B|_w / |B|_w</span>
+                    </div>
 
-                <div className="p-4 rounded-2xl bg-[#E0F2FE]/60 dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800 text-center">
-                  <span className="text-xs font-bold text-[#0284C7] dark:text-[#38BDF8] block mb-1">التخصص الأكاديمي</span>
-                  <div className="text-2xl font-black text-[#0284C7] dark:text-[#38BDF8] font-mono">
-                    <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.specialization_score, 25)}/25</bdi>
-                  </div>
-                  <span className="text-[10px] text-[#0284C7]/80 dark:text-[#38BDF8]/80 font-medium mt-1 block">مطابقة التخصص</span>
-                </div>
+                    <div className="p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 text-center">
+                      <span className="text-xs font-bold text-amber-800 dark:text-amber-300 block mb-1">المشاريع الموثقة</span>
+                      <div className="text-2xl font-black text-amber-700 dark:text-amber-300 font-mono">
+                        <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.projects_score, wpMax)}/{wpMax}</bdi>
+                      </div>
+                      <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-medium mt-1 block">GitHub / Live Demo</span>
+                    </div>
 
-                <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700 text-center">
-                  <span className="text-xs font-bold text-[#6C4F3D] dark:text-slate-400 block mb-1">سنوات الخبرة</span>
-                  <div className="text-2xl font-black text-[#0F172A] dark:text-white font-mono">
-                    <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.experience_score, 20)}/20</bdi>
-                  </div>
-                  <span className="text-[10px] text-[#6C4F3D] dark:text-slate-400 font-medium mt-1 block">معيار الخبرة</span>
-                </div>
+                    <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700 text-center">
+                      <span className="text-xs font-bold text-[#6C4F3D] dark:text-slate-400 block mb-1">سنوات الخبرة</span>
+                      <div className="text-2xl font-black text-[#0F172A] dark:text-white font-mono">
+                        <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.experience_score, weMax)}/{weMax}</bdi>
+                      </div>
+                      <span className="text-[10px] text-[#6C4F3D] dark:text-slate-400 font-medium mt-1 block">معيار الخبرة</span>
+                    </div>
 
-                <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 text-center">
-                  <span className="text-xs font-bold text-amber-800 dark:text-amber-300 block mb-1">المؤهل والدرجة</span>
-                  <div className="text-2xl font-black text-amber-700 dark:text-amber-300 font-mono">
-                    <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.qualification_score, 10)}/10</bdi>
+                    <div className="p-4 rounded-2xl bg-[#E0F2FE]/60 dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800 text-center">
+                      <span className="text-xs font-bold text-[#0284C7] dark:text-[#38BDF8] block mb-1">التخصص الأكاديمي</span>
+                      <div className="text-2xl font-black text-[#0284C7] dark:text-[#38BDF8] font-mono">
+                        <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.specialization_score, wmMax)}/{wmMax}</bdi>
+                      </div>
+                      <span className="text-[10px] text-[#0284C7]/80 dark:text-[#38BDF8]/80 font-medium mt-1 block">مطابقة التخصص</span>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 text-center col-span-2 sm:col-span-1">
+                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block mb-1">المؤهل والدرجة</span>
+                      <div className="text-2xl font-black text-emerald-700 dark:text-emerald-300 font-mono">
+                        <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.qualification_score, wqMax)}/{wqMax}</bdi>
+                      </div>
+                      <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium mt-1 block">الحد الأدنى للمؤهل</span>
+                    </div>
                   </div>
-                  <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-medium mt-1 block">الحد الأدنى للمؤهل</span>
-                </div>
-              </div>
+                )
+              })()}
             </div>
 
             {/* 2. Skills Portfolio */}

@@ -239,39 +239,45 @@ export const JobDetailsApplyPage: React.FC = () => {
               )}
             </div>
 
-            {/* Matching Weights Breakdown */}
+            {/* Matching Weights Breakdown (5 Criteria) */}
             <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl p-6 border border-[#E8DEC8] dark:border-slate-800 shadow-sm space-y-4 transition-all">
               <h2 className="text-[15px] font-black text-[#0F172A] dark:text-white border-b border-[#E8DEC8]/60 dark:border-slate-800 pb-3">
-                أوزان معايير التوافق المعتمدة للشاغر
+                أوزان معايير التوافق الخمسة المعتمدة للشاغر
               </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
                 <div className="p-3.5 rounded-2xl bg-[#E0F2FE] dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-800">
                   <span className="text-[11px] font-bold text-[#0284C7] dark:text-sky-300 block">المهارات</span>
                   <span className="text-[16px] font-black text-[#0284C7] dark:text-sky-300 font-mono">
-                    <bdi dir="ltr">{Math.round((job.skills_weight || 0.45) * 100)}%</bdi>
+                    <bdi dir="ltr">{Math.round((job.skills_weight ?? 0.35) * 100)}%</bdi>
                   </span>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700">
-                  <span className="text-[11px] font-bold text-[#0F172A] dark:text-slate-200 block">التخصص</span>
-                  <span className="text-[16px] font-black text-[#0284C7] dark:text-sky-400 font-mono">
-                    <bdi dir="ltr">{Math.round((job.specialization_weight || 0.25) * 100)}%</bdi>
+                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
+                  <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 block">المشاريع</span>
+                  <span className="text-[16px] font-black text-amber-700 dark:text-amber-300 font-mono">
+                    <bdi dir="ltr">{Math.round((job.projects_weight ?? 0.20) * 100)}%</bdi>
                   </span>
                 </div>
                 <div className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700">
                   <span className="text-[11px] font-bold text-[#475569] dark:text-slate-300 block">الخبرة</span>
                   <span className="text-[16px] font-black text-[#0F172A] dark:text-white font-mono">
-                    <bdi dir="ltr">{Math.round((job.experience_weight || 0.20) * 100)}%</bdi>
+                    <bdi dir="ltr">{Math.round((job.experience_weight ?? 0.20) * 100)}%</bdi>
                   </span>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-[#E0F2FE] dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-800">
+                <div className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700">
+                  <span className="text-[11px] font-bold text-[#0F172A] dark:text-slate-200 block">التخصص</span>
+                  <span className="text-[16px] font-black text-[#0284C7] dark:text-sky-400 font-mono">
+                    <bdi dir="ltr">{Math.round((job.specialization_weight ?? 0.15) * 100)}%</bdi>
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-[#E0F2FE] dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-800 col-span-2 sm:col-span-1">
                   <span className="text-[11px] font-bold text-[#0284C7] dark:text-sky-300 block">المؤهل</span>
                   <span className="text-[16px] font-black text-[#0284C7] dark:text-sky-300 font-mono">
-                    <bdi dir="ltr">{Math.round((job.qualification_weight || 0.10) * 100)}%</bdi>
+                    <bdi dir="ltr">{Math.round((job.qualification_weight ?? 0.10) * 100)}%</bdi>
                   </span>
                 </div>
               </div>
               <p className="text-[11px] text-[#64748B] dark:text-slate-400 text-center">
-                يتم احتساب درجة التوافق آلياً وفق الأوزان المحددة أعلاه ومقارنتها ببيانات ملفك المهني.
+                يتم احتساب درجة التوافق آلياً وفق الأوزان الخمسة المحددة أعلاه ومقارنتها ببيانات ملفك المهني.
               </p>
             </div>
           </div>
@@ -340,6 +346,14 @@ export const JobDetailsApplyPage: React.FC = () => {
               <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
                 <span className="text-[#64748B] dark:text-slate-400">الخبرة المطلوبة:</span>
                 <span className="font-bold text-[#0F172A] dark:text-slate-200">{job.required_exp ? `${job.required_exp} سنوات` : 'حديث التخرج'}</span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
+                <span className="text-[#64748B] dark:text-slate-400">المشاريع الموثقة المطلوبة:</span>
+                <span className="font-bold text-[#0F172A] dark:text-slate-200">
+                  {job.required_projects && job.required_projects > 0
+                    ? `${job.required_projects} مشاريع موثقة`
+                    : 'لا يُشترط عدد محدد'}
+                </span>
               </div>
             </div>
           </div>

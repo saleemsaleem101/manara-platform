@@ -7,7 +7,7 @@ import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
 import { GraduateMatchBreakdownModal } from '../components/GraduateMatchBreakdownModal'
 import { api } from '../services/api'
-import type { JobApplication } from '../types'
+import type { JobApplication, MatchWeightsSummary } from '../types'
 
 export const ApplicationsTrackingPage: React.FC = () => {
   const [applications, setApplications] = useState<JobApplication[]>([])
@@ -19,6 +19,18 @@ export const ApplicationsTrackingPage: React.FC = () => {
 
   // Selected App for Modal 13
   const [selectedMatchApp, setSelectedMatchApp] = useState<JobApplication | null>(null)
+  const [selectedMatchWeights, setSelectedMatchWeights] = useState<MatchWeightsSummary | undefined>(undefined)
+
+  const handleOpenMatchBreakdown = async (app: JobApplication) => {
+    setSelectedMatchApp(app)
+    setSelectedMatchWeights(app.weights)
+    if (!app.weights) {
+      const matchRes = (await api.getApplicationMatchResult(app.id).catch(() => null)) as Record<string, any> | null
+      if (matchRes?.weights) {
+        setSelectedMatchWeights(matchRes.weights as MatchWeightsSummary)
+      }
+    }
+  }
 
   const fetchApplications = useCallback(async () => {
     try {
@@ -260,7 +272,7 @@ export const ApplicationsTrackingPage: React.FC = () => {
                   <div className="flex items-center justify-between pt-2 border-t border-[#E8DEC8]/60 dark:border-slate-800">
                     <button
                       type="button"
-                      onClick={() => setSelectedMatchApp(app)}
+                      onClick={() => handleOpenMatchBreakdown(app)}
                       className="px-4 py-2 rounded-xl bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E5D7C3]/50 dark:hover:bg-slate-700 text-[#0284C7] dark:text-sky-300 border border-[#E8DEC8] dark:border-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
                     >
                       <span>تفاصيل المطابقة</span>
@@ -287,13 +299,17 @@ export const ApplicationsTrackingPage: React.FC = () => {
       {selectedMatchApp && (
         <GraduateMatchBreakdownModal
           isOpen={Boolean(selectedMatchApp)}
-          onClose={() => setSelectedMatchApp(null)}
+          onClose={() => {
+            setSelectedMatchApp(null)
+            setSelectedMatchWeights(undefined)
+          }}
           jobTitle={selectedMatchApp.job_title}
           companyName={selectedMatchApp.company_name}
           applicationId={selectedMatchApp.id}
           matchScore={selectedMatchApp.matching_score ?? selectedMatchApp.match_score ?? 0}
           status={selectedMatchApp.status}
           scoreBreakdown={selectedMatchApp.score_breakdown}
+          weights={selectedMatchWeights}
         />
       )}
     </div>

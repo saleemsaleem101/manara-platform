@@ -2,6 +2,7 @@ import React from 'react'
 
 export interface MatchBreakdownData {
   skills_score?: number
+  projects_score?: number
   specialization_score?: number
   experience_score?: number
   qualification_score?: number
@@ -10,6 +11,7 @@ export interface MatchBreakdownData {
 
 export interface MatchWeightsData {
   skills_weight?: number
+  projects_weight?: number
   specialization_weight?: number
   experience_weight?: number
   qualification_weight?: number
@@ -46,10 +48,11 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
   // Normalization: if score is 0.88 -> 88%
   const normalizedScore = matchScore <= 1.0 ? Math.round(matchScore * 100) : Math.round(matchScore)
 
-  // Default standard weights per platform specifications (Document paragraph 593: 45% / 25% / 20% / 10%)
-  const ws = Math.round((weights?.skills_weight ?? 0.45) * 100)
-  const wm = Math.round((weights?.specialization_weight ?? 0.25) * 100)
+  // Default standard weights per جدول (2-1) and FR-18: 35% / 20% / 20% / 15% / 10%
+  const ws = Math.round((weights?.skills_weight ?? 0.35) * 100)
+  const wp = Math.round((weights?.projects_weight ?? 0.20) * 100)
   const we = Math.round((weights?.experience_weight ?? 0.20) * 100)
+  const wm = Math.round((weights?.specialization_weight ?? 0.15) * 100)
   const wq = Math.round((weights?.qualification_weight ?? 0.10) * 100)
   const minThreshold = Math.round((weights?.min_score ?? 0.6) * 100)
 
@@ -63,13 +66,15 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
   }
 
   // Normalized criteria scores (0 to 100)
-  const sSkills = toPercentage(scoreBreakdown?.skills_score, 0.833)
-  const sMajor = toPercentage(scoreBreakdown?.specialization_score, 1.0)
-  const sExp = toPercentage(scoreBreakdown?.experience_score, 1.0)
-  const sQual = toPercentage(scoreBreakdown?.qualification_score, 1.0)
+  const sSkills = toPercentage(scoreBreakdown?.skills_score, 0.0)
+  const sProjects = toPercentage(scoreBreakdown?.projects_score, 1.0)
+  const sMajor = toPercentage(scoreBreakdown?.specialization_score, 0.0)
+  const sExp = toPercentage(scoreBreakdown?.experience_score, 0.0)
+  const sQual = toPercentage(scoreBreakdown?.qualification_score, 0.0)
 
   // Earned points for each criterion
   const earnedSkills = Math.round((sSkills * ws) / 100 * 10) / 10
+  const earnedProjects = Math.round((sProjects * wp) / 100 * 10) / 10
   const earnedMajor = Math.round((sMajor * wm) / 100 * 10) / 10
   const earnedExp = Math.round((sExp * we) / 100 * 10) / 10
   const earnedQual = Math.round((sQual * wq) / 100 * 10) / 10
@@ -147,24 +152,27 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
               {/* Formula Badge */}
               <div className="p-3 bg-white/90 dark:bg-slate-900/90 rounded-xl border border-[#BAE6FD] dark:border-slate-700 text-xs shadow-xs space-y-1.5">
                 <div className="font-bold text-[#0F172A] dark:text-white">
-                  صيغة احتساب التوافق الموزون: <bdi dir="ltr" className="font-mono text-[#0284C7] dark:text-[#38BDF8]">Score = ws·Ss + wm·Sm + we·Se + wq·Sq</bdi>
+                  صيغة احتساب التوافق الموزون (SAW):{' '}
+                  <bdi dir="ltr" className="font-mono text-[#0284C7] dark:text-[#38BDF8]">
+                    Score = ws·Ss + wp·Sp + we·Se + wm·Sm + wq·Sq
+                  </bdi>
                 </div>
                 <div className="text-[#475569] dark:text-slate-300 text-[11px] leading-relaxed">
-                  المهارات (<bdi dir="ltr">{ws}%</bdi>) + التخصص الأكاديمي (<bdi dir="ltr">{wm}%</bdi>) + الخبرة (<bdi dir="ltr">{we}%</bdi>) + المؤهل (<bdi dir="ltr">{wq}%</bdi>) ={' '}
+                  المهارات (<bdi dir="ltr">{ws}%</bdi>) + المشاريع (<bdi dir="ltr">{wp}%</bdi>) + الخبرة (<bdi dir="ltr">{we}%</bdi>) + التخصص (<bdi dir="ltr">{wm}%</bdi>) + المؤهل (<bdi dir="ltr">{wq}%</bdi>) ={' '}
                   <span className="text-[#0D6E44] dark:text-[#34D399] font-black font-mono"><bdi dir="ltr">{normalizedScore}%</bdi></span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* SECTION 2: 4 MATCHING CRITERIA BREAKDOWN */}
+          {/* SECTION 2: 5 MATCHING CRITERIA BREAKDOWN */}
           <div>
             <h4 className="text-sm font-black text-[#0F172A] dark:text-white mb-3">
-              تفصيل المعايير الأربعة المعتمدة وفق شروط الوظيفة المعلنة
+              تفصيل المعايير الخمسة المعتمدة وفق شروط الوظيفة المعلنة
             </h4>
 
             <div className="space-y-3">
-              {/* Criterion 1: Skills */}
+              {/* Criterion 1: Skills Coverage */}
               <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/80 border border-[#E8DEC8] dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-xl bg-[#E0F2FE] dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-500/40 flex items-center justify-center shrink-0">
@@ -175,10 +183,10 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
                   </div>
                   <div>
                     <h5 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-white">
-                      1. نسبة تشابه المهارات الموزونة (معامل Jaccard Similarity)
+                      1. تغطية المهارات التقنية المطلوبة بمستوى الإتقان
                     </h5>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
-                      احتساب التشابه الرياضي: <bdi dir="ltr">Ss = |A ∩ B| / |A ∪ B|</bdi> استناداً لدليل المهارات المهيكلة (Predefined Taxonomy) ومستويات الإتقان لمنع التشابه العشوائي للكلمات.
+                      معامل التغطية غير المتماثل: <bdi dir="ltr">Ss = |A ∩ B|_w / |B|_w</bdi> على المهارات التقنية المعتمدة دون معاقبة الخريج على المهارات الإضافية.
                     </p>
                   </div>
                 </div>
@@ -197,35 +205,34 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
                 </div>
               </div>
 
-              {/* Criterion 2: Major */}
+              {/* Criterion 2: Verified Projects */}
               <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/80 border border-[#E8DEC8] dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#E0F2FE] dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-500/40 flex items-center justify-center shrink-0">
-                    <svg className="w-5 h-5 text-[#0284C7] dark:text-[#38BDF8]" viewBox="0 0 24 24" fill="currentColor">
-                      <polygon points="12,3 22,8 12,13 2,8" />
-                      <path d="M5 11v6c0 3 7 5 7 5s7-2 7-5v-6" opacity="0.8" />
+                  <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] dark:bg-amber-950/60 border border-[#FDE68A] dark:border-amber-600/40 flex items-center justify-center shrink-0">
+                    <svg className="w-5 h-5 text-[#92400E] dark:text-[#FBBF24]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                     </svg>
                   </div>
                   <div>
                     <h5 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-white">
-                      2. ملاءمة التخصص والمجال الدراسي الأكاديمي
+                      2. المشاريع البرمجية الموثقة (GitHub / Live Demo)
                     </h5>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
-                      مطابقة المؤهل الجامعي والكلية والقسم مع المجال المطلوب
+                      معيار مستقل (<bdi dir="ltr">Sp = min(P_grad / P_req, 1)</bdi>): يحتسب المشاريع الموثقة بروابط مستودع GitHub أو معاينة تشغيل حية مقارنةً بمتطلب الشاغر.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-4 shrink-0">
                   <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-[#E8DEC8] dark:border-slate-700 text-center min-w-[120px]">
-                    <span className="text-[10px] text-[#64748B] dark:text-slate-400 block font-medium">الوزن: <bdi dir="ltr">{wm}%</bdi></span>
-                    <span className="text-xs font-black text-[#0284C7] dark:text-[#38BDF8] font-mono">المكتسب: <bdi dir="ltr">{earnedMajor}%</bdi></span>
+                    <span className="text-[10px] text-[#64748B] dark:text-slate-400 block font-medium">الوزن: <bdi dir="ltr">{wp}%</bdi></span>
+                    <span className="text-xs font-black text-[#B45309] dark:text-[#FBBF24] font-mono">المكتسب: <bdi dir="ltr">{earnedProjects}%</bdi></span>
                   </div>
                   <div className="w-24 text-start">
                     <div className="w-full bg-[#E8DEC8] dark:bg-slate-700 rounded-full h-2">
-                      <div className="bg-gradient-to-r from-[#0284C7] to-[#38BDF8] h-2 rounded-full" style={{ width: `${sMajor}%` }} />
+                      <div className="bg-gradient-to-r from-[#D97706] to-[#FBBF24] h-2 rounded-full" style={{ width: `${sProjects}%` }} />
                     </div>
-                    <span className="text-[10px] font-black text-[#0284C7] dark:text-[#38BDF8] block mt-1 font-mono"><bdi dir="ltr">{sMajor}%</bdi></span>
+                    <span className="text-[10px] font-black text-[#B45309] dark:text-[#FBBF24] block mt-1 font-mono"><bdi dir="ltr">{sProjects}%</bdi></span>
                   </div>
                 </div>
               </div>
@@ -242,10 +249,10 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
                   </div>
                   <div>
                     <h5 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-white">
-                      3. سنوات الخبرة العملية والمشاريع (معيار الثقة وتعويض حديثي التخرج)
+                      3. سنوات الخبرة العملية
                     </h5>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
-                      تقييم سنوات الخبرة مع تعويض تلقائي لحديثي التخرج عبر فحص مشاريع التخرج وكود مستودعات GitHub تلقائياً كمعيار ثقة للكفاءة.
+                      احتساب إجمالي الخبرة المسجلة مقارنةً بالخبرة المطلوبة للشاغر كمعيار مستقل دون ازدواج مع المشاريع.
                     </p>
                   </div>
                 </div>
@@ -264,7 +271,40 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
                 </div>
               </div>
 
-              {/* Criterion 4: Qualification */}
+              {/* Criterion 4: Major */}
+              <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/80 border border-[#E8DEC8] dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#E0F2FE] dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-500/40 flex items-center justify-center shrink-0">
+                    <svg className="w-5 h-5 text-[#0284C7] dark:text-[#38BDF8]" viewBox="0 0 24 24" fill="currentColor">
+                      <polygon points="12,3 22,8 12,13 2,8" />
+                      <path d="M5 11v6c0 3 7 5 7 5s7-2 7-5v-6" opacity="0.8" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h5 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-white">
+                      4. ملاءمة التخصص والمجال الدراسي الأكاديمي
+                    </h5>
+                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                      مطابقة المؤهل الجامعي والكلية والقسم مع التخصص المطلوب للوظيفة
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0">
+                  <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-[#E8DEC8] dark:border-slate-700 text-center min-w-[120px]">
+                    <span className="text-[10px] text-[#64748B] dark:text-slate-400 block font-medium">الوزن: <bdi dir="ltr">{wm}%</bdi></span>
+                    <span className="text-xs font-black text-[#0284C7] dark:text-[#38BDF8] font-mono">المكتسب: <bdi dir="ltr">{earnedMajor}%</bdi></span>
+                  </div>
+                  <div className="w-24 text-start">
+                    <div className="w-full bg-[#E8DEC8] dark:bg-slate-700 rounded-full h-2">
+                      <div className="bg-gradient-to-r from-[#0284C7] to-[#38BDF8] h-2 rounded-full" style={{ width: `${sMajor}%` }} />
+                    </div>
+                    <span className="text-[10px] font-black text-[#0284C7] dark:text-[#38BDF8] block mt-1 font-mono"><bdi dir="ltr">{sMajor}%</bdi></span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Criterion 5: Qualification */}
               <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/80 border border-[#E8DEC8] dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-xl bg-[#E8F8F2] dark:bg-emerald-950/60 border border-[#BDE8D2] dark:border-emerald-500/40 flex items-center justify-center shrink-0">
@@ -276,7 +316,7 @@ export const GraduateMatchBreakdownModal: React.FC<GraduateMatchBreakdownModalPr
                   </div>
                   <div>
                     <h5 className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-white">
-                      4. المؤهل العلمي والدرجة الأكاديمية
+                      5. المؤهل العلمي والدرجة الأكاديمية
                     </h5>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
                       التحقق من الدرجة الأكاديمية والمعدل وسجل التخرج المعتمد

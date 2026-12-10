@@ -28,6 +28,7 @@ export const JobPostPage: React.FC = () => {
   const [title, setTitle] = useState('')
   const [requiredMajor, setRequiredMajor] = useState('')
   const [requiredExp, setRequiredExp] = useState(0)
+  const [requiredProjects, setRequiredProjects] = useState(0)
   const [requiredQualification, setRequiredQualification] = useState<'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'>('BACHELOR')
   const [location, setLocation] = useState('')
   const [jobType, setJobType] = useState<'FULL_TIME' | 'PART_TIME' | 'REMOTE' | 'HYBRID'>('FULL_TIME')
@@ -137,20 +138,22 @@ export const JobPostPage: React.FC = () => {
     }
   ]
 
-  // Matching Weights: ∑w = 1.0 (Official Document Paragraph 593: 45% / 25% / 20% / 10%)
-  const [skillsWeight, setSkillsWeight] = useState(0.45)
-  const [majorWeight, setMajorWeight] = useState(0.25)
+  // Matching Weights: ∑w = 1.0 (جدول 2-1 و FR-18: 35% / 20% / 20% / 15% / 10%)
+  const [skillsWeight, setSkillsWeight] = useState(0.35)
+  const [projectsWeight, setProjectsWeight] = useState(0.20)
   const [expWeight, setExpWeight] = useState(0.20)
+  const [majorWeight, setMajorWeight] = useState(0.15)
   const [qualWeight, setQualWeight] = useState(0.10)
   const [minMatchScore, setMinMatchScore] = useState(0.60)
 
-  const totalWeight = Math.round((skillsWeight + majorWeight + expWeight + qualWeight) * 100) / 100
+  const totalWeight = Math.round((skillsWeight + projectsWeight + majorWeight + expWeight + qualWeight) * 100) / 100
   const isWeightsValid = Math.abs(totalWeight - 1.0) < 0.001
 
   // Unique IDs for form controls
   const titleInputId = useId()
   const majorSelectId = useId()
   const expSelectId = useId()
+  const projectsSelectId = useId()
   const qualSelectId = useId()
   const locationInputId = useId()
   const jobTypeSelectId = useId()
@@ -158,6 +161,7 @@ export const JobPostPage: React.FC = () => {
   const skillSearchInputId = useId()
   const descTextareaId = useId()
   const skillsWeightSliderId = useId()
+  const projectsWeightSliderId = useId()
   const majorWeightSliderId = useId()
   const expWeightSliderId = useId()
   const qualWeightSliderId = useId()
@@ -181,6 +185,7 @@ export const JobPostPage: React.FC = () => {
           setTitle(job.title)
           setRequiredMajor(job.required_major)
           setRequiredExp(job.required_exp || 0)
+          setRequiredProjects(job.required_projects || 0)
           setRequiredQualification(job.required_qualification || 'BACHELOR')
           setLocation(job.location || '')
           setJobType(job.job_type || 'FULL_TIME')
@@ -189,6 +194,7 @@ export const JobPostPage: React.FC = () => {
             setDeadline(job.deadline.split('T')[0])
           }
           if (job.skills_weight !== undefined) setSkillsWeight(job.skills_weight)
+          if (job.projects_weight !== undefined) setProjectsWeight(job.projects_weight)
           if (job.specialization_weight !== undefined) setMajorWeight(job.specialization_weight)
           if (job.experience_weight !== undefined) setExpWeight(job.experience_weight)
           if (job.qualification_weight !== undefined) setQualWeight(job.qualification_weight)
@@ -261,11 +267,13 @@ export const JobPostPage: React.FC = () => {
         description,
         required_major: requiredMajor,
         required_exp: Number(requiredExp) || 0,
+        required_projects: Number(requiredProjects) || 0,
         required_qualification: requiredQualification,
         location,
         job_type: jobType,
         deadline: deadline || undefined,
         skills_weight: skillsWeight,
+        projects_weight: projectsWeight,
         specialization_weight: majorWeight,
         experience_weight: expWeight,
         qualification_weight: qualWeight,
@@ -511,6 +519,27 @@ export const JobPostPage: React.FC = () => {
                   </div>
 
                   <div>
+                    <label htmlFor={projectsSelectId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
+                      عدد المشاريع البرمجية الموثقة المطلوبة
+                    </label>
+                    <select
+                      id={projectsSelectId}
+                      value={requiredProjects}
+                      onChange={(e) => setRequiredProjects(Number(e.target.value))}
+                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
+                    >
+                      <option value={0}>0 (لا يُشترط عدد محدد — درجة كاملة)</option>
+                      <option value={1}>مشروع واحد موثق على الأقل</option>
+                      <option value={2}>مشروعان موثقان (GitHub / Live Demo)</option>
+                      <option value={3}>3 مشاريع موثقة</option>
+                      <option value={4}>4 مشاريع موثقة</option>
+                      <option value={5}>5 مشاريع موثقة</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
                     <label htmlFor={locationInputId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
                       المدينة / مقر العمل
                     </label>
@@ -523,9 +552,7 @@ export const JobPostPage: React.FC = () => {
                       className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
                     />
                   </div>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label htmlFor={jobTypeSelectId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
                       نمط ونوع العمل
@@ -565,7 +592,7 @@ export const JobPostPage: React.FC = () => {
                         المهارات والتقنيات المطلوبة (دليل كلية الحاسبات والهندسة) <span className="text-rose-500">*</span>
                       </label>
                       <p className="text-[11px] text-[#6C4F3D] dark:text-slate-400 mt-0.5">
-                        حدد المهارات المطلوبة بدقة من التخصصات أدناه لتفعيل المطابقة الموزونة التلقائية (معامل تشابه جاكارد الرياضي).
+                        حدد المهارات المطلوبة بدقة لتفعيل معامل تغطية المهارات الموزون بمستوى الإتقان (دون عقوبة للمهارات الإضافية).
                       </p>
                     </div>
                     <span className="text-[11px] px-2.5 py-1 rounded-full bg-sky-100 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 font-black border border-sky-200 dark:border-sky-800 shadow-2xs">
@@ -741,13 +768,13 @@ export const JobPostPage: React.FC = () => {
                   </div>
 
                   {/* Algorithm explanation tip */}
-                  <div className="mt-2.5 p-2.5 rounded-xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-900/40 flex items-center justify-between text-[11px] text-[#0369A1] dark:text-sky-300">
+                  <div className="mt-2.5 p-2.5 rounded-xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-900/40 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#0369A1] dark:text-sky-300">
                     <span className="flex items-center gap-1.5">
                       <span>📐</span>
-                      <span>معيار المهارات يمثل <strong>45%</strong> من إجمالي درجة التوافق التلقائي للمرشحين (معامل تشابه جاكارد الرياضي).</span>
+                      <span>معيار المهارات التقنية يمثل افتراضياً <strong>35%</strong> من إجمالي درجة التوافق (تغطية غير متماثلة بدون عقوبة الإضافات).</span>
                     </span>
-                    <span className="font-mono font-bold text-[10px] bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-800">
-                      Ss = |Job ∩ Cand| / |Job ∪ Cand|
+                    <span className="font-mono font-bold text-[10px] bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-800" dir="ltr">
+                      Ss = |A ∩ B|_w / |B|_w
                     </span>
                   </div>
                 </div>
@@ -779,21 +806,21 @@ export const JobPostPage: React.FC = () => {
                   2
                 </div>
                 <div>
-                  <h2 className="text-lg font-black text-[#0F172A] dark:text-white">أوزان معايير التوافق</h2>
-                  <p className="text-xs text-[#6C4F3D] dark:text-slate-400">حدد أوزان العوامل الأربعة بشرط: المجموع = 1.0 (100%) تماماً</p>
+                  <h2 className="text-lg font-black text-[#0F172A] dark:text-white">أوزان معايير التوافق (5 معايير)</h2>
+                  <p className="text-xs text-[#6C4F3D] dark:text-slate-400">حدد أوزان العوامل الخمسة بشرط: المجموع = 1.0 (100%) تماماً</p>
                 </div>
               </div>
 
               {/* Formula Badge */}
               <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700 mb-4 text-xs">
                 <div className="flex items-center justify-between font-black mb-2">
-                  <span className="text-[#0284C7] dark:text-[#38BDF8]">صيغة التوافق الموزونة:</span>
+                  <span className="text-[#0284C7] dark:text-[#38BDF8]">صيغة التوافق الموزونة (SAW):</span>
                   <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
                     ∑w = 1.00 (100%)
                   </span>
                 </div>
                 <p className="text-[#6C4F3D] dark:text-slate-300 text-[11px] leading-relaxed font-mono" dir="ltr">
-                  Score = (ws × Ss) + (wm × Sm) + (we × Se) + (wq × Sq)
+                  Score = (ws × Ss) + (wp × Sp) + (we × Se) + (wm × Sm) + (wq × Sq)
                 </p>
               </div>
 
@@ -804,13 +831,14 @@ export const JobPostPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      setSkillsWeight(0.65)
-                      setMajorWeight(0.25)
+                      setSkillsWeight(0.40)
+                      setProjectsWeight(0.35)
+                      setMajorWeight(0.15)
                       setExpWeight(0.0)
                       setQualWeight(0.10)
                     }}
                     className={`p-2.5 rounded-xl border text-[11px] font-bold text-start transition cursor-pointer ${
-                      expWeight === 0.0 && skillsWeight === 0.65
+                      expWeight === 0.0 && projectsWeight === 0.35 && skillsWeight === 0.40
                         ? 'bg-[#E0F2FE]/70 dark:bg-sky-950/60 border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-[#38BDF8]'
                         : 'bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700 text-[#0F172A] dark:text-white hover:border-[#38BDF8]'
                     }`}
@@ -820,20 +848,21 @@ export const JobPostPage: React.FC = () => {
                       <span>نمط خريجي الحاسوب الجدد</span>
                     </div>
                     <span className="text-[10px] text-[#6C4F3D] dark:text-slate-400 block">
-                      خبرة 0% • تركيز كلي على المشاريع والمهارات
+                      40% مهارات • 35% مشاريع • 15% تخصص • 0% خبرة • 10% مؤهل
                     </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => {
-                      setSkillsWeight(0.45)
-                      setMajorWeight(0.25)
+                      setSkillsWeight(0.35)
+                      setProjectsWeight(0.20)
                       setExpWeight(0.20)
+                      setMajorWeight(0.15)
                       setQualWeight(0.10)
                     }}
                     className={`p-2.5 rounded-xl border text-[11px] font-bold text-start transition cursor-pointer ${
-                      expWeight === 0.20 && skillsWeight === 0.45
+                      expWeight === 0.20 && projectsWeight === 0.20 && skillsWeight === 0.35 && majorWeight === 0.15
                         ? 'bg-[#E0F2FE]/70 dark:bg-sky-950/60 border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-[#38BDF8]'
                         : 'bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700 text-[#0F172A] dark:text-white hover:border-[#38BDF8]'
                     }`}
@@ -843,18 +872,18 @@ export const JobPostPage: React.FC = () => {
                       <span>النمط الموزون القياسي</span>
                     </div>
                     <span className="text-[10px] text-[#6C4F3D] dark:text-slate-400 block">
-                      45% مهارات • 25% تخصص • 20% خبرة • 10% مؤهل
+                      35% مهارات • 20% مشاريع • 20% خبرة • 15% تخصص • 10% مؤهل
                     </span>
                   </button>
                 </div>
               </div>
 
-              {/* 4 Weights Sliders */}
+              {/* 5 Weights Sliders */}
               <div className="space-y-4">
                 {/* Weight 1: Skills */}
                 <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
                   <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={skillsWeightSliderId} className="text-[#0F172A] dark:text-white">وزن المهارات (تشابه جاكارد)</label>
+                    <label htmlFor={skillsWeightSliderId} className="text-[#0F172A] dark:text-white">1. وزن المهارات التقنية (التغطية الموزونة)</label>
                     <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
                       <bdi dir="ltr">{(skillsWeight * 100).toFixed(0)}% ({skillsWeight.toFixed(2)})</bdi>
                     </span>
@@ -871,30 +900,30 @@ export const JobPostPage: React.FC = () => {
                   />
                 </div>
 
-                {/* Weight 2: Major */}
+                {/* Weight 2: Projects */}
                 <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
                   <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={majorWeightSliderId} className="text-[#0F172A] dark:text-white">وزن التخصص الأكاديمي</label>
-                    <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
-                      <bdi dir="ltr">{(majorWeight * 100).toFixed(0)}% ({majorWeight.toFixed(2)})</bdi>
+                    <label htmlFor={projectsWeightSliderId} className="text-[#0F172A] dark:text-white">2. وزن المشاريع البرمجية الموثقة (GitHub / Demo)</label>
+                    <span className="font-mono text-[#B45309] dark:text-[#FBBF24] bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-md border border-amber-200 dark:border-amber-800">
+                      <bdi dir="ltr">{(projectsWeight * 100).toFixed(0)}% ({projectsWeight.toFixed(2)})</bdi>
                     </span>
                   </div>
                   <input
-                    id={majorWeightSliderId}
+                    id={projectsWeightSliderId}
                     type="range"
                     min="0"
                     max="1"
                     step="0.05"
-                    value={majorWeight}
-                    onChange={(e) => setMajorWeight(parseFloat(e.target.value))}
-                    className="w-full accent-[#0284C7] dark:accent-[#38BDF8] cursor-pointer"
+                    value={projectsWeight}
+                    onChange={(e) => setProjectsWeight(parseFloat(e.target.value))}
+                    className="w-full accent-[#D97706] dark:accent-[#FBBF24] cursor-pointer"
                   />
                 </div>
 
                 {/* Weight 3: Experience */}
                 <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
                   <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={expWeightSliderId} className="text-[#0F172A] dark:text-white">وزن سنوات الخبرة العملية</label>
+                    <label htmlFor={expWeightSliderId} className="text-[#0F172A] dark:text-white">3. وزن سنوات الخبرة العملية</label>
                     <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
                       <bdi dir="ltr">{(expWeight * 100).toFixed(0)}% ({expWeight.toFixed(2)})</bdi>
                     </span>
@@ -911,10 +940,30 @@ export const JobPostPage: React.FC = () => {
                   />
                 </div>
 
-                {/* Weight 4: Qualification */}
+                {/* Weight 4: Major */}
                 <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
                   <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={qualWeightSliderId} className="text-[#0F172A] dark:text-white">وزن المؤهل التعليمي</label>
+                    <label htmlFor={majorWeightSliderId} className="text-[#0F172A] dark:text-white">4. وزن التخصص الأكاديمي</label>
+                    <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
+                      <bdi dir="ltr">{(majorWeight * 100).toFixed(0)}% ({majorWeight.toFixed(2)})</bdi>
+                    </span>
+                  </div>
+                  <input
+                    id={majorWeightSliderId}
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={majorWeight}
+                    onChange={(e) => setMajorWeight(parseFloat(e.target.value))}
+                    className="w-full accent-[#0284C7] dark:accent-[#38BDF8] cursor-pointer"
+                  />
+                </div>
+
+                {/* Weight 5: Qualification */}
+                <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
+                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+                    <label htmlFor={qualWeightSliderId} className="text-[#0F172A] dark:text-white">5. وزن المؤهل التعليمي</label>
                     <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
                       <bdi dir="ltr">{(qualWeight * 100).toFixed(0)}% ({qualWeight.toFixed(2)})</bdi>
                     </span>

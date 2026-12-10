@@ -296,11 +296,26 @@ export const SkillsPortfolioPage: React.FC = () => {
           : { skill_name: item.name, proficiency_level: item.proficiency_level }
       })
 
-      try {
-        await api.addGraduateSkillsBatch(payloadList as any)
-      } catch {
-        await Promise.all(payloadList.map(payload => api.addGraduateSkill(payload as any)))
+      // تحقق استباقي من سقف 15 مهارة تقنية أساسية لمنع تضخيم المهارات (Skill Stuffing)
+      const softTrackSkills = new Set(
+        (TAXONOMY_TRACKS.find(t => t.id === 'SOFT')?.skills || []).map(s => s.toLowerCase())
+      )
+      const existingTechCount = graduateSkills.filter(gs => gs.skill_category !== 'SOFT').length
+      const existingNames = new Set(graduateSkills.map(gs => (gs.skill_name || '').toLowerCase()))
+      const newTechAdditions = selectedSkillsBatch.filter(item => {
+        const matchedAvail = availableSkills.find(s => String(s.id) === String(item.id) || s.name.toLowerCase() === item.name.toLowerCase())
+        const isSoft = matchedAvail ? matchedAvail.category === 'SOFT' : softTrackSkills.has(item.name.toLowerCase())
+        const alreadyOwned = existingNames.has(item.name.toLowerCase())
+        return !isSoft && !alreadyOwned
+      }).length
+
+      if (existingTechCount + newTechAdditions > 15) {
+        showNotification(`الحد الأقصى للمهارات التقنية هو 15 مهارة فقط منعاً لتضخيم الملف (لديك ${existingTechCount} حالياً).`, 'error')
+        setIsSubmittingSkills(false)
+        return
       }
+
+      await api.addGraduateSkillsBatch(payloadList as any)
 
       showNotification(`تم حفظ ${selectedSkillsBatch.length} مهارة بنجاح في ملفك المهني ✓`)
       setShowSkillModal(false)
@@ -636,7 +651,7 @@ export const SkillsPortfolioPage: React.FC = () => {
                 </div>
 
                 <p className="text-[#475569] dark:text-slate-300 text-[11.5px] leading-relaxed mt-2.5">
-                  تعتمد المنصة دليلاً مهيكلاً شاملاً لكافة أقسام كلية الحاسبات والهندسة يمنع تباين المسميات اللغوية العشوائية ويوفر مدخلات قياسية ذات معرفات فريدة لخوارزمية المطابقة الموزونة (معامل تشابه جاكارد الرياضي). يشمل الدليل: 22 لغة برمجة وأنظمة أساسية، 23 تقنية لهندسة البرمجيات والويب، 12 مجالاً للذكاء الاصطناعي وعلم البيانات، 14 تخصصاً للأمن السيبراني والشبكات، 11 مجالاً لهندسة الحاسوب والأنظمة المدمجة و IoT، 22 أداة لقواعد البيانات والسحابة و DevOps، و 10 مهارات قيادية وهندسية.
+                  تعتمد المنصة دليلاً مهيكلاً شاملاً لكافة أقسام كلية الحاسبات والهندسة يمنع تباين المسميات اللغوية العشوائية ويوفر مدخلات قياسية ذات معرفات فريدة لخوارزمية المطابقة الموزونة (معامل تغطية المهارات التقنية غير المتماثل بدون عقوبة للإضافات وبسقف أقصى 15 مهارة تقنية). يشمل الدليل: 22 لغة برمجة وأنظمة أساسية، 23 تقنية لهندسة البرمجيات والويب، 12 مجالاً للذكاء الاصطناعي وعلم البيانات، 14 تخصصاً للأمن السيبراني والشبكات، 11 مجالاً لهندسة الحاسوب والأنظمة المدمجة و IoT، 22 أداة لقواعد البيانات والسحابة و DevOps، و 10 مهارات قيادية وهندسية.
                 </p>
 
                 {/* Categorized Track Chips with Specialization-First Navigation */}
@@ -757,9 +772,14 @@ export const SkillsPortfolioPage: React.FC = () => {
               {/* Technical Skills */}
               <div className="mb-6">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-[13px] font-bold text-[#475569] dark:text-slate-300">
-                    المهارات التقنية والبرمجية (Technical Skills):
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[13px] font-bold text-[#475569] dark:text-slate-300">
+                      المهارات التقنية والبرمجية (Technical Skills):
+                    </h3>
+                    <span className="text-[10.5px] px-2 py-0.5 rounded-full font-black bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-[#BAE6FD] dark:border-sky-800 font-mono">
+                      <bdi dir="ltr">{techSkills.length} / 15</bdi>
+                    </span>
+                  </div>
                   <button
                     onClick={() => openAddSkill()}
                     className="text-[12px] font-bold text-[#0284C7] dark:text-sky-400 hover:underline cursor-pointer"
@@ -921,10 +941,10 @@ export const SkillsPortfolioPage: React.FC = () => {
                 <span className="text-base">🚀</span>
                 <div className="text-xs">
                   <span className="font-black text-amber-900 dark:text-amber-300 block mb-0.5">
-                    معيار الثقة وتحليل روابط GitHub ومشاريع التخرج:
+                    معيار المشاريع البرمجية الموثقة (20% مستقل):
                   </span>
                   <p className="text-amber-800/90 dark:text-amber-200/80 text-[11px] leading-relaxed">
-                    الميزة النوعية لخوارزمية منارة: يتم تحليل مشاريع التخرج وروابط مستودعات GitHub تلقائياً كمعيار ثقة يعوض غياب سنوات الخبرة لخريجي كليات الحاسوب الجدد ويرفع درجة المطابقة التوافقية أمام الشركات.
+                    لضمان الشفافية ومنع التلاعب، يُحتسب المشروع ضمن درجة المطابقة (وزن افتراضي 20%) فقط عندما يكون موثقاً برابط مستودع GitHub أو رابط معاينة تشغيل مباشرة (Live Demo).
                   </p>
                 </div>
               </div>
@@ -1665,7 +1685,7 @@ export const SkillsPortfolioPage: React.FC = () => {
                       رابط مستودع GitHub
                     </label>
                     <span className="text-[10px] font-bold text-[#0284C7] dark:text-sky-400">
-                      معيار ثقة 30%
+                      مطلوب للتوثيق (أو Live Demo)
                     </span>
                   </div>
                   <input
@@ -1676,7 +1696,7 @@ export const SkillsPortfolioPage: React.FC = () => {
                     className="w-full h-10 px-3 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-[12px] text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8]"
                   />
                   <p className="text-[10px] text-[#64748B] dark:text-slate-400 mt-1">
-                    يتم تحليله تلقائياً كمعيار كفاءة برمجية لحديثي التخرج.
+                    إرفاق رابط GitHub أو رابط المعاينة شرط لاحتساب المشروع في معيار المشاريع (20%).
                   </p>
                 </div>
                 <div>
@@ -1721,7 +1741,7 @@ export const SkillsPortfolioPage: React.FC = () => {
                     🎓 هذا المشروع هو مشروع التخرج الجامعي (Capstone / Graduation Project)
                   </span>
                   <span className="text-[11px] font-medium text-amber-800/80 dark:text-amber-200/70 block mt-0.5 leading-relaxed">
-                    معيار ثقة رئيسي في خوارزمية منارة: يعوض غياب سنوات الخبرة تلقائياً بنسبة تصل إلى 40% لحديثي التخرج أمام الشركات.
+                    يُبرز مشروعك التخرجي بشارة توثيق مميزة أمام جهات التوظيف ضمن معيار المشاريع الموثقة (20%).
                   </span>
                 </label>
               </div>

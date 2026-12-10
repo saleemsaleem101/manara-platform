@@ -163,6 +163,24 @@ export interface JobSkillRequirement {
   weight: number
 }
 
+export interface MatchWeightsSummary {
+  skills_weight?: number
+  projects_weight?: number
+  specialization_weight?: number
+  experience_weight?: number
+  qualification_weight?: number
+  min_score?: number
+}
+
+export interface ScoreBreakdown {
+  skills_score: number
+  projects_score?: number
+  specialization_score: number
+  experience_score: number
+  qualification_score: number
+  final_score: number
+}
+
 export interface Job {
   id: number
   title: string
@@ -175,9 +193,11 @@ export interface Job {
   required_major: string
   required_qualification: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
   required_exp: number
+  required_projects?: number
   status: 'OPEN' | 'CLOSED' | 'DRAFT'
   deadline?: string
   skills_weight?: number
+  projects_weight?: number
   specialization_weight?: number
   experience_weight?: number
   qualification_weight?: number
@@ -225,13 +245,8 @@ export interface JobApplication {
   status: 'SUBMITTED' | 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN'
   match_score?: number
   matching_score?: number
-  score_breakdown?: {
-    skills_score: number
-    specialization_score: number
-    experience_score: number
-    qualification_score: number
-    final_score: number
-  }
+  score_breakdown?: ScoreBreakdown
+  weights?: MatchWeightsSummary
   status_history?: ApplicationStatusHistoryItem[]
   applied_at: string
   updated_at?: string
@@ -244,9 +259,11 @@ export interface CreateJobPayload {
   required_major: string
   required_qualification?: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
   required_exp: number
+  required_projects?: number
   location?: string
   job_type?: 'FULL_TIME' | 'PART_TIME' | 'REMOTE' | 'HYBRID'
   skills_weight: number
+  projects_weight: number
   specialization_weight: number
   experience_weight: number
   qualification_weight: number
@@ -348,13 +365,8 @@ export interface CandidateProfile {
   video_duration_seconds?: number
   video_visibility?: 'PUBLIC' | 'COMPANIES_ONLY' | 'PRIVATE'
   match_score?: number
-  score_breakdown?: {
-    skills_score: number
-    specialization_score: number
-    experience_score: number
-    qualification_score: number
-    final_score: number
-  }
+  score_breakdown?: ScoreBreakdown
+  weights?: MatchWeightsSummary
   github_url?: string | null
   linkedin_url?: string | null
   contact_unlocked?: boolean
