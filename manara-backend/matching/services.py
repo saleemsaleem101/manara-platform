@@ -39,6 +39,7 @@ class MatchingService:
         },
         "information_technology": {
             "تقنية المعلومات",
+            "تقنية معلومات",
             "تكنولوجيا المعلومات",
             "تكنولوجيا معلومات",
             "تقنيه المعلومات",
@@ -70,6 +71,9 @@ class MatchingService:
             "علم البيانات",
             "علوم البيانات والتحليل الرقمي",
             "الذكاء الاصطناعي",
+            "الذكاء الاصطناعي وعلوم البيانات",
+            "الذكاء الاصطناعي وعلم البيانات",
+            "ذكاء الأعمال وتحليل البيانات",
             "ذكاء اصطناعي",
             "data science",
             "artificial intelligence",
@@ -129,7 +133,8 @@ class MatchingService:
             norm = cls._normalize_major_text(getattr(major_obj, "major_name", ""))
         canonical = None
         for group_key, aliases in cls.CANONICAL_MAJOR_GROUPS.items():
-            if norm in aliases:
+            normalized_aliases = {cls._normalize_major_text(alias) for alias in aliases}
+            if norm in normalized_aliases:
                 canonical = group_key
                 break
         is_computing = bool(canonical)

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { api } from '../services/api'
-import { TAXONOMY_TRACKS } from '../constants/skillsTaxonomy'
+import { TAXONOMY_TRACKS, DEFAULT_CANONICAL_MAJORS } from '../constants/skillsTaxonomy'
 import { MAX_VIDEO_SIZE_BYTES } from '../utils/supabaseStorage'
 import type { JobApplication } from '../types'
 
@@ -238,5 +238,54 @@ describe('Candidate Matching & Ranking Logic', () => {
     const funnel = await api.getCompanyHiringFunnel()
     expect(funnel.hired_count).toBe(2)
     expect(String(fetchSpy.mock.calls[2][0])).toContain('/jobs/hiring-funnel/')
+  })
+
+  it('wires withdrawApplication, majors catalog, graduates directory, qualifications, CV, and per-skill options', async () => {
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ message: 'تم سحب الطلب بنجاح' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => [{ id: 1, major_name: 'هندسة البرمجيات', major_family: 'COMPUTING' }],
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ results: [{ id: 12, full_name: 'سالم', specialization: 'علوم الحاسوب' }] }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ message: 'ok', cv_url: 'https://cdn.example.com/cv.pdf' }),
+      } as Response)
+    global.fetch = fetchSpy
+
+    const withdrawRes = await api.withdrawApplication(88)
+    expect(withdrawRes.message).toContain('سحب')
+    expect(String(fetchSpy.mock.calls[0][0])).toContain('/jobs/applications/88/withdraw/')
+
+    const majors = await api.getMajors()
+    expect(majors[0].major_name).toBe('هندسة البرمجيات')
+    expect(String(fetchSpy.mock.calls[1][0])).toContain('/profiles/majors/')
+
+    const grads = await api.getGraduates({ specialization: 'علوم الحاسوب' })
+    expect(grads).toHaveLength(1)
+    expect(String(fetchSpy.mock.calls[2][0])).toContain('/profiles/graduates/')
+
+    const cv = await api.saveGraduateCVUrl('https://cdn.example.com/cv.pdf')
+    expect(cv.cv_url).toBe('https://cdn.example.com/cv.pdf')
+    expect(String(fetchSpy.mock.calls[3][0])).toContain('/profiles/graduate/cv/upload/')
+
+    expect(DEFAULT_CANONICAL_MAJORS).toContain('علوم الحاسوب')
+    expect(DEFAULT_CANONICAL_MAJORS).toContain('هندسة البرمجيات')
   })
 })

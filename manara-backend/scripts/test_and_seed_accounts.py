@@ -9,7 +9,7 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'manara_backend.settings')
 django.setup()
 
 from accounts.models import User
-from profiles.models import GraduateProfile, Company, Skill, GraduateSkill, Major
+from profiles.models import GraduateProfile, Company, Skill, GraduateSkill
 from django.db import transaction
 
 def run():

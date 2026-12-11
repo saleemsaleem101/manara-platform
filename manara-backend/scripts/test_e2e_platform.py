@@ -7,16 +7,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'manara_backend.settings')
 django.setup()
 
-import unittest
-from decimal import Decimal
 from django.db import models
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
-from profiles.models import GraduateProfile, Company, Skill, GraduateSkill, Project, VideoCV
+from profiles.models import GraduateProfile, Company, Skill, VideoCV
 from jobs.models import Job, Application, ApplicationStatusHistory, Message
 from matching.models import MatchingResult
-from notifications.models import Notification
 
 User = get_user_model()
 
@@ -112,8 +109,8 @@ def run_e2e_verification():
 
     # Skills
     skill_py, _ = Skill.objects.get_or_create(name="Python", category="TECHNICAL")
-    skill_react, _ = Skill.objects.get_or_create(name="React", category="TECHNICAL")
-    skill_comm, _ = Skill.objects.get_or_create(name="التواصل الفعال", category="SOFT")
+    Skill.objects.get_or_create(name="React", category="TECHNICAL")
+    Skill.objects.get_or_create(name="التواصل الفعال", category="SOFT")
 
     add_skill_res = grad_client.post('/api/profiles/graduate/skills/', {
         "skill_id": skill_py.id,
@@ -279,7 +276,7 @@ def run_e2e_verification():
 
     # 9. Test FR-12, FR-30: Job Browse & Search
     print("\n--- 8. اختبار استعراض وبحث الوظائف (FR-12, FR-30) ---")
-    browse_res = grad_client.get(f'/api/jobs/?search=Full%20Stack')
+    browse_res = grad_client.get('/api/jobs/?search=Full%20Stack')
     check("بحث واستعراض الوظائف للخريج", browse_res.status_code == 200 and len(browse_res.data) > 0, f"Status: {browse_res.status_code}")
 
     # 10. Test FR-13, FR-15, FR-16, FR-28: Apply for Job & Weighted Matching & Anti-Duplicate
@@ -387,6 +384,41 @@ def run_e2e_verification():
         "email": "grad_e2e@test.com"
     }, format='json')
     check("طلب استعادة كلمة المرور", req_reset.status_code == 200, f"Status: {req_reset.status_code}")
+
+    # 15. Batch 4 Integration Checks (Dictionary, Majors, Qualifications, CV, Directory, Withdraw, Change Password)
+    print("\n--- 14. اختبار الميزات المتكاملة الجديدة (القاموس، التخصصات، المؤهلات، السيرة، الدليل، تغيير كلمة المرور) ---")
+    majors_res = grad_client.get('/api/profiles/majors/')
+    check("جلب قائمة التخصصات المعيارية /api/profiles/majors/", majors_res.status_code == 200 and isinstance(majors_res.data, list))
+
+    qual_res = grad_client.post('/api/profiles/graduate/qualifications/', {
+        "degree": "BACHELOR",
+        "university": "جامعة العلوم والتكنولوجيا",
+        "graduation_year": 2024,
+        "gpa": "3.85",
+    }, format='json')
+    check("إضافة مؤهل أكاديمي للخريج", qual_res.status_code == 201, f"Status: {qual_res.status_code}")
+
+    cv_pdf = SimpleUploadedFile("e2e_resume.pdf", dummy_pdf_bytes, content_type="application/pdf")
+    cv_res = grad_client.post('/api/profiles/graduate/cv/upload/', {"cv": cv_pdf}, format='multipart')
+    check("رفع ملف السيرة الذاتية CV للخريج", cv_res.status_code == 200 and bool(cv_res.data.get('cv_url')), f"Status: {cv_res.status_code}")
+
+    dir_res = comp_client.get('/api/profiles/graduates/?specialization=تقنية')
+    check("استعراض دليل الخريجين للشركة المعتمدة", dir_res.status_code == 200, f"Status: {dir_res.status_code}")
+
+    dict_sk_res = admin_client.post('/api/admin-panel/skills/', {
+        "name": "E2E Temp Skill",
+        "category": "TECHNICAL",
+    }, format='json')
+    check("إضافة مهارة عبر قاموس مدير النظام /api/admin-panel/skills/", dict_sk_res.status_code == 201, f"Status: {dict_sk_res.status_code}")
+    if dict_sk_res.status_code == 201:
+        admin_client.delete(f"/api/admin-panel/skills/{dict_sk_res.data['id']}/")
+
+    chg_pwd_res = grad_client.post('/api/auth/change-password/', {
+        "current_password": "Password123!",
+        "new_password": "NewPassword456!",
+        "confirm_password": "NewPassword456!",
+    }, format='json')
+    check("تغيير كلمة المرور وتدوير التوكن", chg_pwd_res.status_code == 200 and bool(chg_pwd_res.data.get('token')), f"Status: {chg_pwd_res.status_code}")
 
     print("\n" + "=" * 60)
     print(f"نتيجة الفحص الشامل: {len(successes)} نجاح | {len(errors)} فشل")

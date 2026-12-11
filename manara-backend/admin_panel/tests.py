@@ -178,3 +178,127 @@ class AdminPanelTestCase(TestCase):
             self.assertEqual(export_res.status_code, 200, f"Failed export for {fmt}")
             self.assertEqual(export_res['Content-Type'], expected_ct)
 
+
+class AdminDictionaryAndMethodsTestCase(TestCase):
+    """اختبارات المرحلة 1–5: إدارة قاموس المهارات والمترادفات والتخصصات + دوال Administrator (الشكل 3-8)."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = User.objects.create_user(
+            email='dict_admin@manara.edu.ye',
+            name='مدير القاموس المعرفي',
+            role='ADMIN',
+            password='AdminPassword@2026',
+            email_verified=True,
+        )
+        self.grad = User.objects.create_user(
+            email='dict_grad@manara.edu.ye',
+            name='خريج غير مخول للإدارة',
+            role='GRADUATE',
+            password='GradPassword@2026',
+            email_verified=True,
+        )
+        self.comp_user = User.objects.create_user(
+            email='dict_comp@manara.edu.ye',
+            name='شركة قيد الاعتماد',
+            role='COMPANY',
+            password='CompPassword@2026',
+            email_verified=True,
+        )
+        self.company = Company.objects.create(
+            user=self.comp_user,
+            company_name='شركة اختبار الاعتماد',
+            commercial_reg='CR-DICT-01',
+            verification_status='PENDING',
+        )
+
+    def test_administrator_class_diagram_methods(self):
+        """التحقق من دوال manageSkillDictionary() و verifyCompany() على Administrator (الشكل 3-8)."""
+        from admin_panel.models import Administrator
+        from profiles.models import Skill, SkillAlias, Major
+
+        skill = Skill.objects.create(name='Rust Systems', category='TECHNICAL')
+        SkillAlias.objects.create(skill=skill, alias_name='Rust Lang')
+        Major.objects.create(major_name='هندسة الأنظمة المدمجة', college='الحاسوب وتقنية المعلومات')
+
+        admin_proxy = Administrator.objects.get(pk=self.admin.pk)
+        dictionary_summary = admin_proxy.manageSkillDictionary()
+        self.assertEqual(dictionary_summary['skills_count'], 1)
+        self.assertEqual(dictionary_summary['aliases_count'], 1)
+        self.assertEqual(dictionary_summary['majors_count'], 1)
+
+        admin_proxy.verifyCompany(self.company, 'APPROVED')
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.verification_status, 'APPROVED')
+        self.assertTrue(self.company.is_verified)
+
+    def test_admin_taxonomy_skills_aliases_and_majors_crud(self):
+        """التحقق من CRUD المهارات والمترادفات والتخصصات لمدير النظام وحظر غير المصرح لهم."""
+        # حظر غير الأدمن
+        self.client.force_authenticate(user=self.grad)
+        self.assertEqual(self.client.get('/api/admin-panel/skills/').status_code, 403)
+        self.assertEqual(self.client.get('/api/admin-panel/skill-aliases/').status_code, 403)
+        self.assertEqual(self.client.get('/api/admin-panel/majors/').status_code, 403)
+
+        self.client.force_authenticate(user=self.admin)
+
+        # 1. Skills CRUD
+        sk_create = self.client.post('/api/admin-panel/skills/', {
+            'name': 'FastAPI',
+            'category': 'TECHNICAL',
+        }, format='json')
+        self.assertEqual(sk_create.status_code, 201)
+        skill_id = sk_create.data['id']
+
+        sk_list = self.client.get('/api/admin-panel/skills/')
+        self.assertEqual(sk_list.status_code, 200)
+        self.assertIsInstance(sk_list.data, list)
+        self.assertTrue(any(item['id'] == skill_id for item in sk_list.data))
+
+        sk_patch = self.client.patch(f'/api/admin-panel/skills/{skill_id}/', {
+            'name': 'FastAPI Framework',
+        }, format='json')
+        self.assertEqual(sk_patch.status_code, 200)
+        self.assertEqual(sk_patch.data['name'], 'FastAPI Framework')
+
+        # 2. SkillAliases CRUD
+        al_create = self.client.post('/api/admin-panel/skill-aliases/', {
+            'skill': skill_id,
+            'alias_name': 'Fast API Python',
+        }, format='json')
+        self.assertEqual(al_create.status_code, 201)
+        alias_id = al_create.data['id']
+        self.assertEqual(al_create.data['skill_name'], 'FastAPI Framework')
+
+        al_list = self.client.get('/api/admin-panel/skill-aliases/')
+        self.assertEqual(al_list.status_code, 200)
+        self.assertIsInstance(al_list.data, list)
+        self.assertEqual(len(al_list.data), 1)
+
+        al_patch = self.client.patch(f'/api/admin-panel/skill-aliases/{alias_id}/', {
+            'alias_name': 'FastAPI ASGI',
+        }, format='json')
+        self.assertEqual(al_patch.status_code, 200)
+        self.assertEqual(al_patch.data['alias_name'], 'FastAPI ASGI')
+
+        # 3. Majors CRUD
+        root_major = self.client.post('/api/admin-panel/majors/', {
+            'major_name': 'الحوسبة وتقنية المعلومات',
+            'college': 'الحاسوب وتقنية المعلومات',
+            'major_family': 'COMPUTING',
+        }, format='json')
+        self.assertEqual(root_major.status_code, 201)
+        child_major = self.client.post('/api/admin-panel/majors/', {
+            'major_name': 'هندسة السحابة',
+            'college': 'الحاسوب وتقنية المعلومات',
+            'major_family': 'COMPUTING',
+            'parent_major': root_major.data['id'],
+        }, format='json')
+        self.assertEqual(child_major.status_code, 201)
+        self.assertEqual(child_major.data['parent_major_name'], 'الحوسبة وتقنية المعلومات')
+
+        # Delete resources cleanly
+        self.assertEqual(self.client.delete(f'/api/admin-panel/skill-aliases/{alias_id}/').status_code, 204)
+        self.assertEqual(self.client.delete(f'/api/admin-panel/skills/{skill_id}/').status_code, 204)
+        self.assertEqual(self.client.delete(f"/api/admin-panel/majors/{child_major.data['id']}/").status_code, 204)
+

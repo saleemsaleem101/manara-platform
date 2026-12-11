@@ -145,5 +145,42 @@ describe('Auth Services & Validation', () => {
       expect(headers.get('Authorization')).toBe('Token company-reg-token-123')
       expect(headers.get('Content-Type')).toBeNull()
     })
+
+    it('rotates stored token upon changePassword and wires admin dictionary CRUD endpoints', async () => {
+      mockLocalStorage.setItem('manarah_token', 'old-tok-1')
+      const fetchSpy = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ message: 'تم تغيير كلمة المرور بنجاح', token: 'new-tok-2' }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => [{ id: 1, name: 'Python', category: 'TECHNICAL' }],
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 201,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ id: 5, skill: 1, skill_name: 'Python', alias_name: 'Py3' }),
+        } as Response)
+      global.fetch = fetchSpy
+
+      const chg = await api.changePassword('Old12345', 'New12345', 'New12345')
+      expect(chg.token).toBe('new-tok-2')
+      expect(String(fetchSpy.mock.calls[0][0])).toContain('/auth/change-password/')
+
+      const skills = await api.getAdminSkills()
+      expect(skills).toHaveLength(1)
+      expect(String(fetchSpy.mock.calls[1][0])).toContain('/admin-panel/skills/')
+
+      const alias = await api.createAdminSkillAlias({ skill: 1, alias_name: 'Py3' })
+      expect(alias.alias_name).toBe('Py3')
+      expect(String(fetchSpy.mock.calls[2][0])).toContain('/admin-panel/skill-aliases/')
+    })
   })
 })

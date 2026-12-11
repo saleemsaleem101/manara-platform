@@ -405,3 +405,62 @@ class AccountsSprint1TestCase(TestCase):
             })
         self.assertEqual(res.status_code, 400)
         self.assertIn("انتهت صلاحية", res.data.get("error", ""))
+
+    def test_change_password_success_rotates_token_and_rejects_invalid(self):
+        """المرحلة 3/5: تغيير كلمة المرور للمستخدم المسجّل مع تدوير التوكن ورفض المدخلات الخاطئة."""
+        user = User.objects.create_user(
+            email="changepwd@manara.edu.ye",
+            name="طالب تغيير كلمة المرور",
+            role="GRADUATE",
+            password="OldPassword@2026",
+            email_verified=True,
+        )
+        GraduateProfile.objects.create(user=user, specialization="علوم الحاسوب")
+        old_token = Token.objects.create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {old_token.key}")
+
+        wrong_old = self.client.post("/api/auth/change-password/", {
+            "current_password": "WrongOldPassword@2026",
+            "new_password": "NewPassword@2026",
+            "confirm_password": "NewPassword@2026",
+        }, format="json")
+        self.assertEqual(wrong_old.status_code, 400)
+
+        mismatch = self.client.post("/api/auth/change-password/", {
+            "current_password": "OldPassword@2026",
+            "new_password": "NewPassword@2026",
+            "confirm_password": "DifferentPassword@2026",
+        }, format="json")
+        self.assertEqual(mismatch.status_code, 400)
+
+        same_pwd = self.client.post("/api/auth/change-password/", {
+            "current_password": "OldPassword@2026",
+            "new_password": "OldPassword@2026",
+            "confirm_password": "OldPassword@2026",
+        }, format="json")
+        self.assertEqual(same_pwd.status_code, 400)
+
+        ok_res = self.client.post("/api/auth/change-password/", {
+            "current_password": "OldPassword@2026",
+            "new_password": "NewStrongPass@2026",
+            "confirm_password": "NewStrongPass@2026",
+        }, format="json")
+        self.assertEqual(ok_res.status_code, 200)
+        new_token_key = ok_res.data.get("token")
+        self.assertTrue(new_token_key)
+        self.assertNotEqual(new_token_key, old_token.key)
+
+        # التوكن القديم لم يعد صالحاً
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {old_token.key}")
+        self.assertEqual(self.client.get("/api/profiles/graduate/me/").status_code, 401)
+
+        # التوكن الجديد يعمل وتسجيل الدخول بكلمة المرور الجديدة ينجح
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {new_token_key}")
+        self.assertEqual(self.client.get("/api/profiles/graduate/me/").status_code, 200)
+
+        self.client.credentials()
+        login_res = self.client.post("/api/auth/login/", {
+            "email": "changepwd@manara.edu.ye",
+            "password": "NewStrongPass@2026",
+        }, format="json")
+        self.assertEqual(login_res.status_code, 200)

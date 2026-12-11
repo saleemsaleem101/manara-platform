@@ -464,8 +464,7 @@ class JobsNewFeaturesTestCase(TestCase):
 
     def setUp(self):
         from rest_framework.test import APIClient
-        from profiles.models import Major, Skill
-        from jobs.models import JobSkill
+        from profiles.models import Major
         self.client = APIClient()
 
         self.company_user = User.objects.create_user(
@@ -611,7 +610,7 @@ class JobsNewFeaturesTestCase(TestCase):
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from rest_framework import status
-from profiles.models import Skill, GraduateSkill, Major
+from profiles.models import Skill, GraduateSkill
 from jobs.models import ApplicationStatusHistory
 from matching.models import MatchingResult
 from matching.services import MatchingService
@@ -1122,6 +1121,50 @@ class JobsBatch3StatusesMessagesFunnelTests(TestCase):
         self.assertEqual(res.data['shortlist_rate'], 100.0)
         self.assertEqual(res.data['hire_conversion_rate'], 50.0)
         self.assertEqual(len(res.data.get('jobs', [])), 1)
+
+    def test_job_per_skill_required_level_and_weight_preserved_in_edit(self):
+        """المرحلة 4/5: حفظ واسترجاع وتعديل is_required و required_level و weight لكل مهارة في الوظيفة."""
+        from profiles.models import Skill
+
+        s1 = Skill.objects.create(name='Django DRF', category='TECHNICAL')
+        s2 = Skill.objects.create(name='Redis Cache', category='TECHNICAL')
+
+        self.client.force_authenticate(user=self.comp_user)
+        create_res = self.client.post('/api/jobs/', {
+            'title': 'مهندس نظم خلفية متقدم',
+            'description': 'بناء واجهات API عالية الأداء',
+            'required_major': 'علوم الحاسوب',
+            'required_qualification': 'BACHELOR',
+            'skills': [
+                {'skill': s1.id, 'is_required': True, 'required_level': 'EXPERT', 'weight': 2.5},
+                {'skill': s2.id, 'is_required': False, 'required_level': 'BEGINNER', 'weight': 0.5},
+            ],
+        }, format='json')
+        self.assertEqual(create_res.status_code, 201)
+        job_id = create_res.data['id']
+
+        detail = self.client.get(f'/api/jobs/{job_id}/')
+        self.assertEqual(detail.status_code, 200)
+        skills_map = {item['skill']: item for item in detail.data['required_skills']}
+        self.assertTrue(skills_map[s1.id]['is_required'])
+        self.assertEqual(skills_map[s1.id]['required_level'], 'EXPERT')
+        self.assertEqual(float(skills_map[s1.id]['weight']), 2.5)
+        self.assertFalse(skills_map[s2.id]['is_required'])
+        self.assertEqual(skills_map[s2.id]['required_level'], 'BEGINNER')
+        self.assertEqual(float(skills_map[s2.id]['weight']), 0.5)
+
+        patch_res = self.client.patch(f'/api/jobs/{job_id}/', {
+            'skills': [
+                {'skill': s2.id, 'is_required': True, 'required_level': 'ADVANCED', 'weight': 3.0},
+            ],
+        }, format='json')
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(len(patch_res.data['required_skills']), 1)
+        updated_sk = patch_res.data['required_skills'][0]
+        self.assertEqual(updated_sk['skill'], s2.id)
+        self.assertTrue(updated_sk['is_required'])
+        self.assertEqual(updated_sk['required_level'], 'ADVANCED')
+        self.assertEqual(float(updated_sk['weight']), 3.0)
 
 
 

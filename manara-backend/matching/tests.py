@@ -330,20 +330,22 @@ class MatchingServiceTestCase(TestCase):
     def test_experience_calculation_from_experiences_table(self):
         """اختبار حساب سنوات الخبرة ديناميكياً من جدول experiences العلائقي."""
         from profiles.models import Experience
-        from datetime import date, timedelta
+        from datetime import timedelta
+        from django.utils import timezone
 
         # تصفير حقل الخبرة اليدوي
         self.profile.years_of_experience = 0.0
         self.profile.save()
 
         # إضافة خبرة سابقة مدتها سنتان (730 يوم)
-        start = date.today() - timedelta(days=730)
+        today = timezone.localdate()
+        start = today - timedelta(days=730)
         Experience.objects.create(
             graduate=self.profile,
             job_title='Software Developer',
             company_name='Previous Tech',
             start_date=start,
-            end_date=date.today(),
+            end_date=today,
             description='Full-stack development'
         )
 
@@ -817,6 +819,45 @@ class SixPointsAlignmentAndTopKTestCase(TestCase):
         self.assertEqual(del_res.status_code, 204)
         mr_after_del = MatchingResult.objects.get(application=app)
         self.assertEqual(mr_after_del.projects_score, 0.0)
+
+    def test_arabic_taa_marbuta_and_ai_major_classification(self):
+        """المرحلة 2/5: التحقق من تطبيع الهاء/التاء المربوطة ومرادفات الذكاء الاصطناعي في التخصصات."""
+        from matching.services import MatchingService
+
+        _, c_it1, comp_it1 = MatchingService._classify_major_text('تقنية معلومات')
+        _, c_it2, _ = MatchingService._classify_major_text('تقنية المعلومات')
+        self.assertIsNotNone(c_it1)
+        self.assertEqual(c_it1, c_it2)
+        self.assertTrue(comp_it1)
+
+        _, c_se1, _ = MatchingService._classify_major_text('هندسه البرمجيات')
+        _, c_se2, _ = MatchingService._classify_major_text('هندسة البرمجيات')
+        self.assertIsNotNone(c_se1)
+        self.assertEqual(c_se1, c_se2)
+
+        _, c_ai, _ = MatchingService._classify_major_text('الذكاء الاصطناعي وعلوم البيانات')
+        _, c_ds, _ = MatchingService._classify_major_text('علوم البيانات')
+        self.assertIsNotNone(c_ai)
+        self.assertEqual(c_ai, c_ds)
+
+        job = Job.objects.create(
+            company=self.company,
+            title='مهندس تقنية معلومات',
+            description='وصف',
+            required_major='تقنية المعلومات',
+            allow_related_majors=True,
+        )
+        self.profile.specialization = 'تقنية معلومات'
+        self.profile.save(update_fields=['specialization'])
+        score_exact, details_exact = MatchingService._evaluate_major_with_breakdown(self.profile, job)
+        self.assertEqual(score_exact, 1.0)
+        self.assertEqual(details_exact.get('match_type'), 'EXACT')
+
+        self.profile.specialization = 'نظم المعلومات'
+        self.profile.save(update_fields=['specialization'])
+        score_rel, details_rel = MatchingService._evaluate_major_with_breakdown(self.profile, job)
+        self.assertEqual(score_rel, 0.5)
+        self.assertEqual(details_rel.get('match_type'), 'RELATED')
 
 
 

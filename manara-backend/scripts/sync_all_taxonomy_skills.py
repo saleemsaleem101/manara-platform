@@ -9,7 +9,7 @@ import django
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'manara_backend.settings')
 django.setup()
 
-from profiles.models import Skill
+from profiles.models import Major, Skill, SkillAlias
 
 # All skills from TAXONOMY_TRACKS in Frontend
 FRONTEND_TRACKS = {
@@ -76,7 +76,6 @@ for track_id, skills in FRONTEND_TRACKS.items():
             created_count += 1
 
 import importlib
-from profiles.models import SkillAlias
 
 mig_mod = importlib.import_module('profiles.migrations.0004_experience_certificate_url_skillalias')
 alias_created = 0
@@ -95,8 +94,70 @@ for canonical_name, aliases in mig_mod.ALIAS_MAP.items():
         if a_created:
             alias_created += 1
 
+# مزامنة التخصصات الأكاديمية الهرمية لقطاع الحوسبة (Major Hierarchy / /api/profiles/majors/)
+root_major, root_created = Major.objects.get_or_create(
+    major_name='الحوسبة وتقنية المعلومات',
+    defaults={
+        'college': 'كلية الحاسبات وتكنولوجيا المعلومات',
+        'major_family': 'COMPUTING',
+        'parent_major': None,
+    },
+)
+if not root_major.college:
+    root_major.college = 'كلية الحاسبات وتكنولوجيا المعلومات'
+    root_major.major_family = 'COMPUTING'
+    root_major.save(update_fields=['college', 'major_family'])
+
+CANONICAL_IT_MAJORS = [
+    'علوم الحاسوب',
+    'هندسة البرمجيات',
+    'تقنية المعلومات',
+    'نظم المعلومات',
+    'الأمن السيبراني',
+    'الذكاء الاصطناعي وعلوم البيانات',
+    'هندسة الحاسوب',
+    'هندسة الشبكات والاتصالات',
+]
+
+majors_created = 1 if root_created else 0
+for m_name in CANONICAL_IT_MAJORS:
+    existing = Major.objects.filter(major_name__iexact=m_name).first()
+    if existing:
+        updated_fields = []
+        if not existing.college:
+            existing.college = 'كلية الحاسبات وتكنولوجيا المعلومات'
+            updated_fields.append('college')
+        if existing.major_family != 'COMPUTING':
+            existing.major_family = 'COMPUTING'
+            updated_fields.append('major_family')
+        if existing.parent_major_id is None and existing.id != root_major.id:
+            existing.parent_major = root_major
+            updated_fields.append('parent_major')
+        if updated_fields:
+            existing.save(update_fields=updated_fields)
+    else:
+        Major.objects.create(
+            major_name=m_name,
+            college='كلية الحاسبات وتكنولوجيا المعلومات',
+            major_family='COMPUTING',
+            parent_major=root_major,
+        )
+        majors_created += 1
+
+# إسناد التخصص الأب لأي تخصصات حاسوبية موجودة مسبقاً دون ربط هرمي
+for extra_m in Major.objects.filter(major_family='COMPUTING').exclude(id=root_major.id):
+    upd = []
+    if not extra_m.college:
+        extra_m.college = 'كلية الحاسبات وتكنولوجيا المعلومات'
+        upd.append('college')
+    if extra_m.parent_major_id is None:
+        extra_m.parent_major = root_major
+        upd.append('parent_major')
+    if upd:
+        extra_m.save(update_fields=upd)
+
 print(
-    f"Sync complete. New skills: {created_count}. New aliases: {alias_created}. "
-    f"Total skills: {Skill.objects.count()}. Total aliases: {SkillAlias.objects.count()}"
+    f"Sync complete. New skills: {created_count}. New aliases: {alias_created}. New majors: {majors_created}. "
+    f"Total skills: {Skill.objects.count()}. Total aliases: {SkillAlias.objects.count()}. Total majors: {Major.objects.count()}"
 )
 

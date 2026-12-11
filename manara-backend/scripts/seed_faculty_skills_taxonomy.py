@@ -186,7 +186,7 @@ def seed_faculty_skills():
                 updated_count += 1
                 
     total = Skill.objects.count()
-    print(f"✓ تم تحديث قاعدة بيانات Supabase بنجاح:")
+    print("✓ تم تحديث قاعدة بيانات Supabase بنجاح:")
     print(f"  - مهارات جديدة أضيفت: {created_count}")
     print(f"  - مهارات محدثة: {updated_count}")
     print(f"  - إجمالي المهارات المهيكلة المعتمدة في النظام: {total}")

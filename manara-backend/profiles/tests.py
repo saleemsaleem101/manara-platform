@@ -2,7 +2,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework.authtoken.models import Token
 from accounts.models import User
-from profiles.models import GraduateProfile, Skill, GraduateSkill, Project
+from profiles.models import GraduateProfile, Skill
 
 
 class ProfilesSprint1TestCase(TestCase):
@@ -267,48 +267,48 @@ class CompanyProfileTestCase(TestCase):
 
         # 1. ملف نصي صغير متنكر كفيديو (50 بايت) -> يجب أن يُرفض
         fake_video = io.BytesIO(b"This is just some arbitrary plain text content here!")
-        setattr(fake_video, 'size', len(fake_video.getvalue()))
-        setattr(fake_video, 'content_type', 'video/mp4')
+        fake_video.size = len(fake_video.getvalue())
+        fake_video.content_type = 'video/mp4'
         is_valid, err = validate_file(fake_video, allowed_content_types=ALLOWED_VIDEO_TYPES)
         self.assertFalse(is_valid)
         self.assertIn("لا يطابق صيغة فيديو صالحة", err)
 
         # 2. ملف MP4 حقيقي برأس ftyp -> يجب أن يُقبل
         real_mp4 = io.BytesIO(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00isommp42")
-        setattr(real_mp4, 'size', len(real_mp4.getvalue()))
-        setattr(real_mp4, 'content_type', 'video/mp4')
+        real_mp4.size = len(real_mp4.getvalue())
+        real_mp4.content_type = 'video/mp4'
         is_valid, err = validate_file(real_mp4, allowed_content_types=ALLOWED_VIDEO_TYPES)
         self.assertTrue(is_valid)
         self.assertIsNone(err)
 
         # 3. ملف نصي متنكر كصورة PNG (30 بايت) -> يجب أن يُرفض
         fake_png = io.BytesIO(b"Fake image without PNG header")
-        setattr(fake_png, 'size', len(fake_png.getvalue()))
-        setattr(fake_png, 'content_type', 'image/png')
+        fake_png.size = len(fake_png.getvalue())
+        fake_png.content_type = 'image/png'
         is_valid, err = validate_file(fake_png, allowed_content_types=ALLOWED_IMAGE_TYPES)
         self.assertFalse(is_valid)
         self.assertIn("لا يطابق صيغة صورة صالحة", err)
 
         # 4. صورة PNG حقيقية -> يجب أن تُقبل
         real_png = io.BytesIO(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01")
-        setattr(real_png, 'size', len(real_png.getvalue()))
-        setattr(real_png, 'content_type', 'image/png')
+        real_png.size = len(real_png.getvalue())
+        real_png.content_type = 'image/png'
         is_valid, err = validate_file(real_png, allowed_content_types=ALLOWED_IMAGE_TYPES)
         self.assertTrue(is_valid)
         self.assertIsNone(err)
 
         # 5. ملف مستند PDF حقيقي -> يجب أن يُقبل
         real_pdf = io.BytesIO(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-        setattr(real_pdf, 'size', len(real_pdf.getvalue()))
-        setattr(real_pdf, 'content_type', 'application/pdf')
+        real_pdf.size = len(real_pdf.getvalue())
+        real_pdf.content_type = 'application/pdf'
         is_valid, err = validate_file(real_pdf, allowed_content_types=ALLOWED_DOCUMENT_TYPES)
         self.assertTrue(is_valid)
         self.assertIsNone(err)
 
         # 6. ملف نصي متنكر كـ PDF -> يجب أن يُرفض
         fake_pdf = io.BytesIO(b"Hello world, I am not a PDF")
-        setattr(fake_pdf, 'size', len(fake_pdf.getvalue()))
-        setattr(fake_pdf, 'content_type', 'application/pdf')
+        fake_pdf.size = len(fake_pdf.getvalue())
+        fake_pdf.content_type = 'application/pdf'
         is_valid, err = validate_file(fake_pdf, allowed_content_types=ALLOWED_DOCUMENT_TYPES)
         self.assertFalse(is_valid)
         self.assertIn("لا يطابق صيغة مستند صالح", err)
@@ -423,5 +423,113 @@ class ProfileBatch3GapTests(TestCase):
         self.assertEqual(search_res.status_code, 200)
         results = search_res.data.get('results', search_res.data) if isinstance(search_res.data, dict) else search_res.data
         self.assertTrue(any(item['name'] == 'AWS Cloud Services' for item in results))
+
+    def test_majors_endpoint_returns_ordered_unpaginated_list(self):
+        """المرحلة 2/5: نقطة /api/profiles/majors/ ترجع قائمة مرتبة كاملة دون ترقيم صفحات."""
+        from profiles.models import Major
+
+        root = Major.objects.create(major_name='الحوسبة وتقنية المعلومات', college='الحاسوب وتقنية المعلومات')
+        Major.objects.create(major_name='هندسة البرمجيات', college='الحاسوب وتقنية المعلومات', parent_major=root)
+        Major.objects.create(major_name='الأمن السيبراني', college='الحاسوب وتقنية المعلومات', parent_major=root)
+
+        res = self.client.get('/api/profiles/majors/')
+        self.assertEqual(res.status_code, 200)
+        self.assertIsInstance(res.data, list)
+        names = [item['major_name'] for item in res.data]
+        self.assertIn('هندسة البرمجيات', names)
+        self.assertIn('الأمن السيبراني', names)
+
+    def test_qualifications_crud_and_django_admin_registrations(self):
+        """المرحلة 1/5: إدارة المؤهلات العلمية للخريج وتسجيل نماذج القاموس في Django Admin."""
+        from django.contrib import admin as django_admin
+        from profiles.models import Major, SkillAlias, GraduateSkill, Qualification
+
+        for model_cls in (SkillAlias, Major, GraduateSkill, Qualification):
+            self.assertIn(model_cls, django_admin.site._registry)
+
+        major = Major.objects.create(major_name='علوم الحاسوب', college='الحاسوب وتقنية المعلومات')
+        create_res = self.client.post('/api/profiles/graduate/qualifications/', {
+            'degree': 'MASTER',
+            'major': major.id,
+            'university': 'جامعة صنعاء',
+            'graduation_year': 2026,
+            'gpa': '3.92',
+        }, format='json')
+        self.assertEqual(create_res.status_code, 201)
+        self.assertEqual(create_res.data['major_name'], 'علوم الحاسوب')
+        qual_id = create_res.data['id']
+
+        list_res = self.client.get('/api/profiles/graduate/qualifications/')
+        self.assertEqual(list_res.status_code, 200)
+        items = list_res.data.get('results', list_res.data) if isinstance(list_res.data, dict) else list_res.data
+        self.assertEqual(len(items), 1)
+
+        del_res = self.client.delete(f'/api/profiles/graduate/qualifications/{qual_id}/')
+        self.assertEqual(del_res.status_code, 204)
+
+    def test_cv_upload_url_patch_and_delete(self):
+        """المرحلة 3/5: رفع السيرة الذاتية PDF وحفظ رابط خارجي وحذفها مع مزامنة cv_url."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        pdf_bytes = b'%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF'
+        pdf_file = SimpleUploadedFile('grad_resume.pdf', pdf_bytes, content_type='application/pdf')
+
+        upload_res = self.client.post('/api/profiles/graduate/cv/upload/', {'cv': pdf_file}, format='multipart')
+        self.assertEqual(upload_res.status_code, 200)
+        self.assertTrue(upload_res.data.get('cv_url'))
+
+        me_res = self.client.get('/api/profiles/graduate/me/')
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.data.get('cv_url'), upload_res.data.get('cv_url'))
+
+        patch_res = self.client.patch('/api/profiles/graduate/cv/upload/', {
+            'cv_file_url': 'https://drive.google.com/file/d/grad-cv-link',
+        }, format='json')
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.data.get('cv_url'), 'https://drive.google.com/file/d/grad-cv-link')
+
+        del_res = self.client.delete('/api/profiles/graduate/cv/upload/')
+        self.assertEqual(del_res.status_code, 200)
+        self.profile.refresh_from_db()
+        self.assertFalse(bool(self.profile.cv_file))
+        self.assertFalse(bool(self.profile.cv_file_url))
+
+    def test_company_graduates_directory_and_detail_permissions_and_filters(self):
+        """المرحلة 3/5: دليل الخريجين /api/profiles/graduates/ للشركات المعتمدة وحظر الخريجين والشركات المعلقة."""
+        from profiles.models import Company
+
+        # الخريج ممنوع من استعراض دليل الخريجين
+        self.assertEqual(self.client.get('/api/profiles/graduates/').status_code, 403)
+
+        pending_user = User.objects.create_user(
+            email='pending_dir@manara.edu.ye',
+            name='شركة معلقة',
+            role='COMPANY',
+            password='CompPassword@2026',
+            email_verified=True,
+        )
+        Company.objects.create(user=pending_user, company_name='شركة معلقة', verification_status='PENDING')
+        comp_client = APIClient()
+        comp_client.force_authenticate(user=pending_user)
+        self.assertEqual(comp_client.get('/api/profiles/graduates/').status_code, 403)
+
+        approved_user = User.objects.create_user(
+            email='approved_dir@manara.edu.ye',
+            name='شركة معتمدة',
+            role='COMPANY',
+            password='CompPassword@2026',
+            email_verified=True,
+        )
+        Company.objects.create(user=approved_user, company_name='شركة معتمدة', verification_status='APPROVED')
+        comp_client.force_authenticate(user=approved_user)
+
+        ok_list = comp_client.get('/api/profiles/graduates/?specialization=علوم%20الحاسوب')
+        self.assertEqual(ok_list.status_code, 200)
+        items = ok_list.data.get('results', ok_list.data) if isinstance(ok_list.data, dict) else ok_list.data
+        self.assertTrue(any(item['id'] == self.profile.id for item in items))
+
+        detail = comp_client.get(f'/api/profiles/graduates/{self.profile.id}/')
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data['specialization'], 'علوم الحاسوب')
 
 

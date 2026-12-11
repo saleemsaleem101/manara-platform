@@ -29,9 +29,9 @@ class Command(BaseCommand):
             user1.set_password(seed_pwd)
         user1.email_verified = True
         user1.save()
-        token1, _ = Token.objects.get_or_create(user=user1)
+        Token.objects.get_or_create(user=user1)
 
-        profile1, _ = GraduateProfile.objects.get_or_create(
+        GraduateProfile.objects.get_or_create(
             user=user1,
             defaults={
                 "first_name": "سليم",
@@ -70,7 +70,7 @@ class Command(BaseCommand):
         user2.save()
         otp2 = user2.get_verification_code()
 
-        profile2, _ = GraduateProfile.objects.get_or_create(
+        GraduateProfile.objects.get_or_create(
             user=user2,
             defaults={
                 "first_name": "جلال",
