@@ -129,3 +129,32 @@ def validate_file(
 def validateFile(file, max_size_mb: int = 20, allowed_content_types: set[str] | None = None) -> tuple[bool, str | None]:
     """دالة مطابقة تماماً للاسم الوارد في مخطط الأصناف (Class Diagram: validateFile)."""
     return validate_file(file, max_size_mb=max_size_mb, allowed_content_types=allowed_content_types)
+
+
+def store_cr_document_file(company, uploaded_file) -> tuple[bool, str]:
+    """التحقق من ملف السجل التجاري وحفظه وربطه بحساب المنشأة (FR-02, FR-27)."""
+    import os
+    import uuid
+    from django.core.files.storage import default_storage
+
+    allowed_types = ALLOWED_DOCUMENT_TYPES | ALLOWED_IMAGE_TYPES
+    is_valid, err = validate_file(
+        uploaded_file,
+        max_size_mb=10,
+        allowed_content_types=allowed_types,
+    )
+    if not is_valid:
+        return False, err or "ملف السجل التجاري غير صالح."
+
+    ext = os.path.splitext(uploaded_file.name)[1].lower()
+    clean_name = f"cr_docs/cr_{company.id}_{uuid.uuid4().hex[:8]}{ext}"
+    saved_path = default_storage.save(clean_name, uploaded_file)
+    doc_url = default_storage.url(saved_path)
+
+    company.cr_document_url = doc_url
+    if company.verification_status != "APPROVED":
+        company.verification_status = "PENDING"
+        company.save(update_fields=["cr_document_url", "verification_status"])
+    else:
+        company.save(update_fields=["cr_document_url"])
+    return True, doc_url

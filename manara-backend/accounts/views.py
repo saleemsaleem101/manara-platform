@@ -1,5 +1,6 @@
 import logging
-from urllib.parse import quote, unquote
+import re
+from urllib.parse import quote, unquote, urlparse
 
 from django.conf import settings
 from django.contrib.auth import authenticate
@@ -9,6 +10,7 @@ from django.core.mail import send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from rest_framework import status
 from rest_framework.authtoken.models import Token
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -22,15 +24,60 @@ logger = logging.getLogger(__name__)
 PASSWORD_RESET_MAX_AGE_SECONDS = 1800  # 30 دقيقة (FR-25 — متوافق مع الواجهة الأمامية)
 
 
-def send_verification_email(user: User, otp: str, is_resend: bool = False) -> None:
+def _is_allowed_frontend_origin(candidate: str, parsed) -> bool:
+    """التحقق الصارم من أن نطاق الواجهة الأمامية ينتمي للقائمة الموثوقة (NFR-01)."""
+    if not candidate or parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+
+    default_url = getattr(settings, "FRONTEND_URL", "https://manarah-platform.vercel.app").rstrip("/")
+    allowed_origins = {
+        str(origin).strip().rstrip("/")
+        for origin in getattr(settings, "CORS_ALLOWED_ORIGINS", [])
+        if origin
+    }
+    if default_url:
+        allowed_origins.add(default_url)
+
+    if candidate in allowed_origins:
+        return True
+
+    if settings.DEBUG and parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1"):
+        return True
+
+    for pattern in getattr(settings, "CORS_ALLOWED_ORIGIN_REGEXES", []):
+        try:
+            if parsed.scheme == "https" and re.fullmatch(pattern, candidate):
+                return True
+        except re.error:
+            continue
+
+    return False
+
+
+def _resolve_safe_frontend_url(request=None) -> str:
+    """استخلاص رابط الواجهة الأمامية المعتمد فقط وتجاهل أي ترويسة Origin/Referer غير موثوقة."""
+    default_url = getattr(settings, "FRONTEND_URL", "https://manarah-platform.vercel.app").rstrip("/")
+    if ("localhost" in default_url or "127.0.0.1" in default_url) and not settings.DEBUG:
+        default_url = "https://manarah-platform.vercel.app"
+
+    if request is not None:
+        raw_origin = request.headers.get("Origin") or request.headers.get("Referer")
+        if raw_origin:
+            parsed = urlparse(raw_origin)
+            candidate = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+            if _is_allowed_frontend_origin(candidate, parsed):
+                return candidate
+
+    return default_url
+
+
+def send_verification_email(user: User, otp: str, is_resend: bool = False, request=None) -> None:
     """
     إرسال رسالة التفعيل والتحقق إلى البريد الإلكتروني بقالب HTML منسق (FR-26).
     تجمع بين رابط التفعيل الخارجي المباشر (External Link)
     ورمز التحقق الرقمي OTP (6 أرقام) لضمان سهولة الاستخدام وتوافق جميع المتطلبات.
     """
-    frontend_url = getattr(settings, "FRONTEND_URL", "https://manarah-platform.vercel.app").rstrip("/")
-    if ("localhost" in frontend_url or "127.0.0.1" in frontend_url) and not settings.DEBUG:
-        frontend_url = "https://manarah-platform.vercel.app"
+    frontend_url = _resolve_safe_frontend_url(request)
     verify_link = f"{frontend_url}/verify-email?email={user.email}&code={otp}"
     from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "منصة منارة <jalalmatluq@gmail.com>")
 
@@ -132,27 +179,57 @@ def send_verification_email(user: User, otp: str, is_resend: bool = False) -> No
 
 class RegisterView(APIView):
     """
-    إنشاء حساب خريج جديد (Sprint 1 - US-01 / MNRA-12 / MNRA-46).
+    إنشاء حساب خريج أو شركة جديدة (Sprint 1 - US-01 / MNRA-12 / MNRA-46).
+    لا يُصدر رمز وصول (Token) قبل إتمام التحقق من البريد الإلكتروني عبر OTP (FR-26).
     """
     permission_classes = [AllowAny]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def post(self, request):
+        cr_file = (
+            request.FILES.get("cr_document")
+            or request.FILES.get("document")
+            or request.FILES.get("file")
+        )
+        if cr_file and str(request.data.get("role", "GRADUATE")).upper() == "COMPANY":
+            from profiles.validators import ALLOWED_DOCUMENT_TYPES, ALLOWED_IMAGE_TYPES, validate_file
+
+            is_valid, err = validate_file(
+                cr_file,
+                max_size_mb=10,
+                allowed_content_types=ALLOWED_DOCUMENT_TYPES | ALLOWED_IMAGE_TYPES,
+            )
+            if not is_valid:
+                return Response(
+                    {"error": err, "cr_document": [err]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         serializer = UserRegistrationSerializer(data=request.data)
         if serializer.is_valid():
             user = serializer.save()
-            token, _ = Token.objects.get_or_create(user=user)
+            if cr_file and user.role == "COMPANY" and hasattr(user, "company_profile"):
+                from profiles.validators import store_cr_document_file
+
+                store_cr_document_file(user.company_profile, cr_file)
+
             otp_code = user.get_verification_code()
 
             try:
-                send_verification_email(user, otp_code, is_resend=False)
+                send_verification_email(user, otp_code, is_resend=False, request=request)
             except Exception as mail_err:
                 logger.warning("Failed to send verification email: %s", mail_err)
 
+            role_msg = (
+                "تم إنشاء حساب الشركة بنجاح. تم إرسال رمز التحقق إلى بريدكم الإلكتروني."
+                if user.role == "COMPANY"
+                else "تم إنشاء حساب الخريج بنجاح. تم إرسال رمز التحقق إلى بريدك الإلكتروني."
+            )
             return Response(
                 {
                     "user": UserSerializer(user).data,
-                    "token": token.key,
-                    "message": "تم إنشاء حساب الخريج بنجاح. تم إرسال رمز التحقق إلى بريدك الإلكتروني.",
+                    "requires_verification": True,
+                    "message": role_msg,
                 },
                 status=status.HTTP_201_CREATED,
             )
@@ -209,6 +286,14 @@ class LoginView(APIView):
                 user = matched_user
 
         if user:
+            if not user.is_active:
+                return Response(
+                    {
+                        "error": "تم تعطيل هذا الحساب من قِبل إدارة المنصة.",
+                        "is_active": False,
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             if not user.email_verified:
                 return Response(
                     {
@@ -260,7 +345,7 @@ class VerifyEmailView(APIView):
 
         user = None
         if email:
-            user = User.objects.filter(email=email).first()
+            user = User.objects.filter(email__iexact=email).first()
         elif request.user and request.user.is_authenticated:
             user = request.user
         else:
@@ -338,7 +423,7 @@ class ResendOTPView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        user = User.objects.filter(email=email).first()
+        user = User.objects.filter(email__iexact=email).first()
         generic_msg = "إذا كان البريد الإلكتروني مسجلاً، فقد تم إرسال رمز تحقق جديد إلى بريدك."
         if not user:
             return Response(
@@ -357,7 +442,7 @@ class ResendOTPView(APIView):
 
         otp = user.get_verification_code(force_new=True)
         try:
-            send_verification_email(user, otp, is_resend=True)
+            send_verification_email(user, otp, is_resend=True, request=request)
         except Exception as mail_err:
             logger.warning("Failed to resend verification email: %s", mail_err)
 
@@ -383,23 +468,13 @@ class PasswordResetRequestView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        user = User.objects.filter(email=email).first()
+        user = User.objects.filter(email__iexact=email).first()
         if user:
             signer = TimestampSigner(salt="password-reset-salt")
             pw_hash = user.password[:16]
             token = signer.sign(f"{user.id}:{user.email}:{pw_hash}")
 
-            # قراءة رابط الواجهة الأمامية ديناميكياً من الطلب (Origin أو Referer) أو من الإعدادات
-            origin = request.headers.get("Origin") or request.headers.get("Referer")
-            if origin:
-                from urllib.parse import urlparse
-                parsed = urlparse(origin)
-                frontend_url = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
-            else:
-                frontend_url = getattr(settings, "FRONTEND_URL", "https://manarah-platform.vercel.app").rstrip("/")
-
-            if ("localhost" in frontend_url or "127.0.0.1" in frontend_url) and not settings.DEBUG:
-                frontend_url = "https://manarah-platform.vercel.app"
+            frontend_url = _resolve_safe_frontend_url(request)
 
             reset_url = f"{frontend_url}/password-reset?token={quote(token)}"
             from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "منصة منارة <noreply@manara.edu.ye>")

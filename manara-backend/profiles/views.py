@@ -66,7 +66,7 @@ class GraduateProfileView(generics.RetrieveUpdateAPIView):
             profile, _ = GraduateProfile.objects.get_or_create(user=self.request.user)
             return profile
         return get_object_or_404(
-            GraduateProfile.objects.select_related("user").prefetch_related(
+            GraduateProfile.objects.select_related("user", "video_cv_record").prefetch_related(
                 "skills__skill", "projects", "qualifications__major", "experiences"
             ),
             user=self.request.user,
@@ -1088,8 +1088,7 @@ class UploadCRDocumentView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        from django.core.files.storage import default_storage
-        from .validators import validate_file, ALLOWED_DOCUMENT_TYPES, ALLOWED_IMAGE_TYPES
+        from .validators import store_cr_document_file
 
         company, _ = Company.objects.get_or_create(
             user=request.user,
@@ -1101,56 +1100,47 @@ class UploadCRDocumentView(APIView):
             or request.FILES.get('file')
         )
         if uploaded_file:
-            allowed_types = ALLOWED_DOCUMENT_TYPES | ALLOWED_IMAGE_TYPES
-            is_valid, err = validate_file(
-                uploaded_file,
-                max_size_mb=10,
-                allowed_content_types=allowed_types
-            )
-            if not is_valid:
-                return Response({'error': err}, status=status.HTTP_400_BAD_REQUEST)
+            ok, result_or_err = store_cr_document_file(company, uploaded_file)
+            if not ok:
+                return Response({'error': result_or_err}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'message': 'تم استلام وثيقة السجل التجاري بنجاح ✓', 'cr_document_url': result_or_err})
 
-            ext = os.path.splitext(uploaded_file.name)[1].lower()
-            clean_name = f"cr_docs/cr_{company.id}_{uuid.uuid4().hex[:8]}{ext}"
-            saved_path = default_storage.save(clean_name, uploaded_file)
-            doc_url = default_storage.url(saved_path)
-        else:
-            raw_url = str(
-                request.data.get('cr_document_url')
-                or request.data.get('verification_doc_url')
-                or ''
-            ).strip()
-            if not raw_url:
+        raw_url = str(
+            request.data.get('cr_document_url')
+            or request.data.get('verification_doc_url')
+            or ''
+        ).strip()
+        if not raw_url:
+            return Response(
+                {'error': 'يرجى إرفاق ملف وثيقة السجل التجاري الرسمي (PDF أو صورة) أو تقديم رابط المستند.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if len(raw_url) > 500:
+            return Response(
+                {'error': 'طول رابط مستند السجل التجاري يتجاوز الحد المسموح به (500 حرف).'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        lower_url = raw_url.lower()
+        if lower_url.startswith(('javascript:', 'data:', 'vbscript:')):
+            return Response(
+                {'error': 'البروتوكولات غير الآمنة (javascript:, data:) مرفوضة تماماً.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if raw_url.startswith(('http://', 'https://')):
+            validator = URLValidator(schemes=['http', 'https'])
+            try:
+                validator(raw_url)
+            except ValidationError:
                 return Response(
-                    {'error': 'يرجى إرفاق ملف وثيقة السجل التجاري الرسمي (PDF أو صورة) أو تقديم رابط المستند.'},
+                    {'error': 'رابط وثيقة السجل التجاري غير صالح.'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
-            if len(raw_url) > 500:
-                return Response(
-                    {'error': 'طول رابط مستند السجل التجاري يتجاوز الحد المسموح به (500 حرف).'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            lower_url = raw_url.lower()
-            if lower_url.startswith(('javascript:', 'data:', 'vbscript:')):
-                return Response(
-                    {'error': 'البروتوكولات غير الآمنة (javascript:, data:) مرفوضة تماماً.'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            if raw_url.startswith(('http://', 'https://')):
-                validator = URLValidator(schemes=['http', 'https'])
-                try:
-                    validator(raw_url)
-                except ValidationError:
-                    return Response(
-                        {'error': 'رابط وثيقة السجل التجاري غير صالح.'},
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
-            elif not raw_url.startswith(('/', 'media/')):
-                return Response(
-                    {'error': 'رابط المستند يجب أن يكون مساراً محلياً صحيحاً أو رابط ويب صالحاً (http/https).'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            doc_url = raw_url
+        elif not raw_url.startswith(('/', 'media/')):
+            return Response(
+                {'error': 'رابط المستند يجب أن يكون مساراً محلياً صحيحاً أو رابط ويب صالحاً (http/https).'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        doc_url = raw_url
 
         company.cr_document_url = doc_url
         if company.verification_status != 'APPROVED':

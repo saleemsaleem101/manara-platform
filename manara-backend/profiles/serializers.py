@@ -207,10 +207,20 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
                 update_fields.append('phone')
             if update_fields:
                 user.save(update_fields=update_fields)
-        return super().update(instance, validated_data)
+        updated = super().update(instance, validated_data)
+        if 'video_visibility' in validated_data:
+            video_cv = getattr(updated, 'video_cv_record', None)
+            if video_cv and video_cv.privacy_level != updated.video_visibility:
+                video_cv.privacy_level = updated.video_visibility
+                video_cv.save(update_fields=['privacy_level'])
+        return updated
 
     def to_representation(self, instance):
-        from accounts.permissions import can_view_graduate_video, get_effective_video_visibility
+        from accounts.permissions import (
+            can_view_graduate_contact,
+            can_view_graduate_video,
+            get_effective_video_visibility,
+        )
 
         data = super().to_representation(instance)
         request = self.context.get('request')
@@ -227,6 +237,25 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
             data['name'] = instance.user.name
             data['phone'] = instance.user.phone or instance.phone or ''
             data['email_verified'] = getattr(instance.user, 'email_verified', False)
+
+        has_contact_access = can_view_graduate_contact(user, instance)
+        if (
+            not has_contact_access
+            and user
+            and getattr(user, 'is_authenticated', False)
+            and getattr(user, 'role', '') == 'COMPANY'
+        ):
+            has_contact_access = instance.applications.filter(
+                job__company__user_id=user.id,
+                status__in=('ACCEPTED', 'HIRED'),
+            ).exists()
+
+        if not has_contact_access:
+            data['email'] = ''
+            data['user_email'] = ''
+            data['phone'] = ''
+            data['user_phone'] = ''
+
         data['major'] = instance.specialization
         data['experience_years'] = instance.years_of_experience
         data['experienceYears'] = instance.years_of_experience

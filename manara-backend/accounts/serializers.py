@@ -62,10 +62,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             parts = [p for p in name.split() if p]
             if len(parts) < 4:
                 raise serializers.ValidationError({'name': 'يجب إدخال الاسم الرباعي كاملاً.'})
-        if (
-            ('privacy_accepted' in self.initial_data and not attrs.get('privacy_accepted'))
-            or ('terms_accepted' in self.initial_data and not attrs.get('terms_accepted'))
-        ):
+        if not (attrs.get('privacy_accepted') or attrs.get('terms_accepted')):
             raise serializers.ValidationError({
                 'privacy_accepted': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإتمام التسجيل.'
             })
