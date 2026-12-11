@@ -859,5 +859,112 @@ class SixPointsAlignmentAndTopKTestCase(TestCase):
         self.assertEqual(score_rel, 0.5)
         self.assertEqual(details_rel.get('match_type'), 'RELATED')
 
+    def test_phase1_matching_result_serializer_redacts_contact_and_private_video(self):
+        """المرحلة 1: حجب البريد والهاتف في MatchingResultSerializer قبل ACCEPTED/HIRED وإخفاء فيديو PRIVATE."""
+        from rest_framework.test import APIClient, APIRequestFactory
+        from matching.models import MatchingResult
+        from matching.serializers import MatchingResultSerializer
+
+        self.grad_user.phone = '+967777123456'
+        self.grad_user.save(update_fields=['phone'])
+        self.profile.phone = '+967777123456'
+        self.profile.video_cv_url = '/api/profiles/graduate/video/stream/99/'
+        self.profile.video_visibility = 'PRIVATE'
+        self.profile.save(update_fields=['phone', 'video_cv_url', 'video_visibility'])
+
+        job = Job.objects.create(company=self.company, title='Security Check Role', description='d')
+        app = Application.objects.create(job=job, profile=self.profile, status='SHORTLISTED')
+        MatchingResult.objects.create(application=app, skills_score=0.9, final_score=0.9)
+
+        comp_client = APIClient()
+        comp_client.force_authenticate(user=self.company_user)
+        res_short = comp_client.get(f'/api/matching/application/{app.id}/')
+        self.assertEqual(res_short.status_code, 200)
+        self.assertEqual(res_short.data['applicant_email'], '')
+        self.assertEqual(res_short.data['applicant_phone'], '')
+        self.assertIsNone(res_short.data['video_cv_url'])
+
+        # الخريج المالك يرى بياناته وفيديو PRIVATE الخاص به حتى عبر POST /api/matching/job/<id>/
+        grad_client = APIClient()
+        grad_client.force_authenticate(user=self.grad_user)
+        res_grad = grad_client.post(f'/api/matching/job/{job.id}/')
+        self.assertEqual(res_grad.status_code, 201)
+        self.assertEqual(res_grad.data['applicant_email'], self.grad_user.email)
+        self.assertEqual(res_grad.data['applicant_phone'], '+967777123456')
+        self.assertEqual(res_grad.data['video_cv_url'], '/api/profiles/graduate/video/stream/99/')
+
+        # عند تعيين الخريج HIRED + تغيير الرؤية إلى COMPANIES_ONLY يظهر التواصل والفيديو للشركة المعتمدة
+        app.status = 'HIRED'
+        app.save(update_fields=['status'])
+        self.profile.video_visibility = 'COMPANIES_ONLY'
+        self.profile.save(update_fields=['video_visibility'])
+        res_hired = comp_client.get(f'/api/matching/application/{app.id}/')
+        self.assertEqual(res_hired.status_code, 200)
+        self.assertEqual(res_hired.data['applicant_email'], self.grad_user.email)
+        self.assertEqual(res_hired.data['applicant_phone'], '+967777123456')
+        self.assertEqual(res_hired.data['video_cv_url'], '/api/profiles/graduate/video/stream/99/')
+
+        # إذا أصبحت الشركة معلقة تُمنع من video_cv_url المحمي بـ COMPANIES_ONLY
+        self.company.verification_status = 'PENDING'
+        self.company.save(update_fields=['verification_status'])
+        factory = APIRequestFactory()
+        req = factory.get('/')
+        req.user = self.company_user
+        mr = MatchingResult.objects.get(application=app)
+        self.assertIsNone(MatchingResultSerializer(mr, context={'request': req}).data['video_cv_url'])
+
+    def test_phase2_min_score_zero_trap_and_high_school_unknown_qualification(self):
+        """المرحلة 2: إصلاح فخ الصفر لـ minimum_match_score، ودعم HIGH_SCHOOL (=0)، ورفض الدرجات المجهولة بـ 0."""
+        from matching.models import MatchingResult
+        from profiles.models import Major, Qualification
+
+        job_zero = Job.objects.create(
+            company=self.company,
+            title='Open Entry Job',
+            description='Accepts 0 min score',
+            required_major='علوم الحاسوب',
+            required_qualification='HIGH_SCHOOL',
+            minimum_match_score=0.0,
+        )
+        self.profile.specialization = 'إدارة أعمال'
+        self.profile.qualification_level = 'HIGH_SCHOOL'
+        self.profile.save(update_fields=['specialization', 'qualification_level'])
+
+        # 1. خريج HIGH_SCHOOL يطابق وظيفة HIGH_SCHOOL -> 1.0 ويكون مؤهلاً عند minimum_match_score=0.0
+        scores_hs = self.service.calculate_match_scores(self.profile, job_zero)
+        self.assertEqual(scores_hs['qualification_score'], 1.0)
+        self.assertEqual(scores_hs['match_breakdown']['minimum_match_score'], 0.0)
+        self.assertTrue(scores_hs['match_breakdown']['is_eligible'])
+
+        app = Application.objects.create(job=job_zero, profile=self.profile)
+        mr = MatchingResult.objects.create(application=app, final_score=0.25)
+        self.assertTrue(mr.is_eligible())
+
+        # 2. وظيفة تتطلب DIPLOMA (1): خريج HIGH_SCHOOL (0) يحصل على 0.0
+        job_dip = Job.objects.create(
+            company=self.company,
+            title='Diploma Job',
+            description='d',
+            required_qualification='DIPLOMA',
+            minimum_match_score=0.0,
+        )
+        scores_hs_vs_dip = self.service.calculate_match_scores(self.profile, job_dip)
+        self.assertEqual(scores_hs_vs_dip['qualification_score'], 0.0)
+        self.assertEqual(scores_hs_vs_dip['match_breakdown']['minimum_match_score'], 0.0)
+
+        # 3. قيمة مؤهل مجهولة صريحة تأخذ 0 لا 2 (بينما None يستمر بأخذ 2)
+        self.profile.qualification_level = 'CUSTOM_UNLISTED_CERT'
+        self.profile.save(update_fields=['qualification_level'])
+        scores_unknown = self.service.calculate_match_scores(self.profile, job_dip)
+        self.assertEqual(scores_unknown['qualification_score'], 0.0)
+
+        # في جدول Qualifications المرفق: قيمة HIGH_SCHOOL أو غير معروفة تأخذ 0
+        m = Major.objects.create(major_name='عام', college='عام')
+        Qualification.objects.create(
+            graduate=self.profile, degree='HIGH_SCHOOL', major=m, university='ثانوية صنعاء', graduation_year=2025
+        )
+        scores_qtable = self.service.calculate_match_scores(self.profile, job_dip)
+        self.assertEqual(scores_qtable['qualification_score'], 0.0)
+
 
 

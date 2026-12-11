@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { api } from '../services/api'
 import { TAXONOMY_TRACKS, DEFAULT_CANONICAL_MAJORS } from '../constants/skillsTaxonomy'
 import { MAX_VIDEO_SIZE_BYTES } from '../utils/supabaseStorage'
+import {
+  QUALIFICATION_OPTIONS,
+  getQualificationLabel,
+  calculatePortfolioCompletion,
+} from '../utils/qualifications'
 import type { JobApplication } from '../types'
 
 describe('Candidate Matching & Ranking Logic', () => {
@@ -287,5 +292,63 @@ describe('Candidate Matching & Ranking Logic', () => {
 
     expect(DEFAULT_CANONICAL_MAJORS).toContain('علوم الحاسوب')
     expect(DEFAULT_CANONICAL_MAJORS).toContain('هندسة البرمجيات')
+  })
+
+  it('supports HIGH_SCHOOL qualification, dynamic portfolio completion, and aligned admin report endpoints', async () => {
+    expect(QUALIFICATION_OPTIONS.some((o) => o.value === 'HIGH_SCHOOL')).toBe(true)
+    expect(getQualificationLabel('HIGH_SCHOOL')).toBe('ثانوية عامة')
+    expect(getQualificationLabel('DIPLOMA', true)).toBe('دبلوم متوسط')
+
+    // مؤشر اكتمال الملف ديناميكي وليس 96% ثابتاً
+    const emptyPct = calculatePortfolioCompletion({
+      name: '',
+      university: '',
+      major: '',
+      qualificationLevel: 'BACHELOR',
+      bio: '',
+      cvUrl: null,
+      techSkillsCount: 0,
+      totalProjectsCount: 0,
+      verifiedProjectsCount: 0,
+      experiencesCount: 0,
+      totalExperienceMonths: 0,
+      qualificationsCount: 0,
+      videoUrl: '',
+      videoVisibility: 'COMPANIES_ONLY',
+    })
+    expect(emptyPct).toBe(0)
+
+    const fullPct = calculatePortfolioCompletion({
+      name: 'سالم',
+      university: 'جامعة صنعاء',
+      major: 'علوم الحاسوب',
+      qualificationLevel: 'BACHELOR',
+      bio: 'مطور نظم خلفية',
+      cvUrl: 'https://cdn.example.com/cv.pdf',
+      techSkillsCount: 5,
+      totalProjectsCount: 2,
+      verifiedProjectsCount: 1,
+      experiencesCount: 1,
+      totalExperienceMonths: 6,
+      qualificationsCount: 1,
+      videoUrl: 'https://cdn.example.com/intro.mp4',
+      videoVisibility: 'COMPANIES_ONLY',
+    })
+    expect(fullPct).toBe(100)
+
+    const blob = new Blob(['test'], { type: 'application/octet-stream' })
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValue({
+        ok: true,
+        status: 200,
+        blob: async () => blob,
+      } as Response)
+    global.fetch = fetchSpy
+
+    await api.downloadAdminReport('match_scores', 'excel')
+    await api.downloadAdminReport('specializations', 'csv')
+    expect(String(fetchSpy.mock.calls[0][0])).toContain('/admin-panel/reports/?type=match_scores&format=excel')
+    expect(String(fetchSpy.mock.calls[1][0])).toContain('/admin-panel/reports/?type=specializations&format=csv')
   })
 })

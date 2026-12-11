@@ -17,6 +17,7 @@ class MatchingService:
     }
 
     QUALIFICATION_LEVELS = {
+        "HIGH_SCHOOL": 0,
         "DIPLOMA": 1,
         "BACHELOR": 2,
         "MASTER": 3,
@@ -547,24 +548,41 @@ class MatchingService:
         }
 
     @classmethod
+    def _resolve_qualification_level(cls, raw_code):
+        """
+        تحويل رمز المؤهل إلى رقم ترتيبي (ثانوية=0 .. دكتوراه=4):
+        - الفارغ (None / '') يأخذ الافتراضي BACHELOR (2) للتوافق مع الملفات غير المحددة.
+        - القيمة غير المعروفة الصريحة تأخذ 0 ولا تُعامل كبكالوريوس.
+        """
+        cleaned = str(raw_code).strip().upper() if raw_code is not None else ""
+        if not cleaned:
+            return "BACHELOR", cls.QUALIFICATION_LEVELS["BACHELOR"]
+        return cleaned, cls.QUALIFICATION_LEVELS.get(cleaned, 0)
+
+    @classmethod
     def _evaluate_qualification_with_breakdown(cls, profile, job, qual_records=None):
         """
         حساب توافق المؤهل العلمي الثنائي Sq وفق الشكل (3-5) والفقرة (12.2.2):
-        1.0 إذا استوفى أو تجاوز السلم الترتيبي المطلوب (دبلوم=1..دكتوراه=4)، و 0.0 خلاف ذلك.
+        1.0 إذا استوفى أو تجاوز السلم الترتيبي المطلوب (ثانوية عامة=0..دكتوراه=4)، و 0.0 خلاف ذلك.
         """
         if qual_records is None:
             qual_records = list(profile.qualifications.all())
 
-        reverse_levels = {v: k for k, v in cls.QUALIFICATION_LEVELS.items()}
         if qual_records:
-            grad_lvl = max(cls.QUALIFICATION_LEVELS.get(q.degree, 2) for q in qual_records)
-            grad_code = reverse_levels.get(grad_lvl, "BACHELOR")
+            resolved_records = [cls._resolve_qualification_level(q.degree) for q in qual_records]
+            grad_code, grad_lvl = max(
+                resolved_records,
+                key=lambda item: (item[1], item[0] in cls.QUALIFICATION_LEVELS),
+            )
         else:
-            grad_code = getattr(profile, "qualification_level", None) or "BACHELOR"
-            grad_lvl = cls.QUALIFICATION_LEVELS.get(grad_code, 2)
+            grad_code, grad_lvl = cls._resolve_qualification_level(
+                getattr(profile, "qualification_level", None)
+            )
 
-        job_code = getattr(job, "qualification_required", None) or getattr(job, "required_qualification", None) or "BACHELOR"
-        job_lvl = cls.QUALIFICATION_LEVELS.get(job_code, 2)
+        job_code_raw = getattr(job, "qualification_required", None) or getattr(
+            job, "required_qualification", None
+        )
+        job_code, job_lvl = cls._resolve_qualification_level(job_code_raw)
 
         score = 1.0 if grad_lvl >= job_lvl else 0.0
         return score, {
@@ -682,7 +700,8 @@ class MatchingService:
         major_details["weight"] = float(job.specialization_weight)
         qual_details["weight"] = float(job.qualification_weight)
 
-        min_score = float(getattr(job, "minimum_match_score", 0.60) or 0.60)
+        raw_min_score = getattr(job, "minimum_match_score", None)
+        min_score = float(raw_min_score) if raw_min_score is not None else 0.60
         match_breakdown = {
             "skills": skills_details,
             "projects": projects_details,

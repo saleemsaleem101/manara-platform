@@ -464,3 +464,27 @@ class AccountsSprint1TestCase(TestCase):
             "password": "NewStrongPass@2026",
         }, format="json")
         self.assertEqual(login_res.status_code, 200)
+
+    def test_phase3_privacy_consent_accepted_and_rejected(self):
+        """المرحلة 3 (5.4.3): رفض privacy_accepted=False وحفظ موافقة الخصوصية وتاريخها عند True."""
+        bad = self.client.post("/api/auth/register/", {
+            "name": "سالم شايف علي سليمان",
+            "email": "privacy_fail@manara.edu.ye",
+            "role": "GRADUATE",
+            "password": "SecurePassword@2026",
+            "privacy_accepted": False,
+        }, format="json")
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("privacy_accepted", bad.data)
+
+        ok = self.client.post("/api/auth/register/", {
+            "name": "سالم شايف علي سليمان",
+            "email": "privacy_ok@manara.edu.ye",
+            "role": "GRADUATE",
+            "password": "SecurePassword@2026",
+            "privacy_accepted": True,
+        }, format="json")
+        self.assertEqual(ok.status_code, 201)
+        u = User.objects.get(email="privacy_ok@manara.edu.ye")
+        self.assertTrue(u.privacy_accepted)
+        self.assertIsNotNone(u.privacy_accepted_at)

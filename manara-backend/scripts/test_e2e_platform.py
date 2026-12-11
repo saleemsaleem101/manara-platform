@@ -377,6 +377,8 @@ def run_e2e_verification():
     check("استخراج تقرير الوظائف بصيغة CSV", rep_jobs_csv.status_code == 200 and 'text/csv' in rep_jobs_csv.get('Content-Type', ''))
     rep_funnel_json = admin_client.get('/api/admin-panel/reports/?type=hiring_funnel&format=json')
     check("استخراج تقرير مسار الاختيار والتوظيف للإدارة (hiring_funnel)", rep_funnel_json.status_code == 200 and isinstance(rep_funnel_json.data.get('data'), dict))
+    rep_spec_json = admin_client.get('/api/admin-panel/reports/?type=specializations&format=json')
+    check("استخراج تقرير التخصصات والجامعات (specializations)", rep_spec_json.status_code == 200 and isinstance(rep_spec_json.data.get('data'), dict))
 
     # 14. Test FR-25: Password Reset
     print("\n--- 13. اختبار استعادة كلمة المرور (FR-25) ---")

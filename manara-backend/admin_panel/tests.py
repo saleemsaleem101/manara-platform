@@ -302,3 +302,68 @@ class AdminDictionaryAndMethodsTestCase(TestCase):
         self.assertEqual(self.client.delete(f'/api/admin-panel/skills/{skill_id}/').status_code, 204)
         self.assertEqual(self.client.delete(f"/api/admin-panel/majors/{child_major.data['id']}/").status_code, 204)
 
+    def test_phase2_real_skills_demand_specializations_and_match_scores_reports(self):
+        """المرحلة 2: تقارير المهارات والتخصصات/الجامعات الفعلية وتوافق PDF/Excel/CSV دون أرقام صورية."""
+        from jobs.models import Job, JobSkill
+        from matching.models import MatchingResult
+        from profiles.models import Company, GraduateProfile, GraduateSkill, Skill
+
+        comp_user = User.objects.create_user(
+            email='rep2_comp@manara.edu.ye', name='شركة تقارير', role='COMPANY', password='Password@123'
+        )
+        comp = Company.objects.create(
+            user=comp_user, company_name='شركة تقارير', commercial_reg='CR-REP2', verification_status='APPROVED'
+        )
+        job = Job.objects.create(
+            company=comp,
+            title='مهندس بايثون',
+            description='وصف',
+            required_major='هندسة البرمجيات',
+            status='OPEN',
+        )
+        sk_py = Skill.objects.create(name='Python Rep2', category='TECHNICAL')
+        JobSkill.objects.create(job=job, skill=sk_py, required_level='ADVANCED', weight=1.0)
+
+        gp = GraduateProfile.objects.create(
+            user=self.grad,
+            university='جامعة صنعاء',
+            specialization='هندسة البرمجيات',
+            qualification_level='BACHELOR',
+        )
+        GraduateSkill.objects.create(profile=gp, skill=sk_py, proficiency_level='ADVANCED')
+        MatchingResult.objects.create(job=job, graduate=gp, skills_score=1.0, final_score=0.9)
+
+        self.client.force_authenticate(user=self.admin)
+
+        # 1. تقرير skills يحمل أرقام قاعدة البيانات الفعلية (دون أرقام 70+idx*2 الصورية)
+        skills_res = self.client.get('/api/admin-panel/reports/?type=skills')
+        self.assertEqual(skills_res.status_code, 200)
+        rows = skills_res.data['data']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['job_demand_count'], 1)
+        self.assertEqual(rows[0]['demand_share_percent'], 100.0)
+        self.assertEqual(rows[0]['coverage_percent'], 100.0)
+
+        skills_csv = self.client.get('/api/admin-panel/reports/?type=skills&format=csv').content.decode('utf-8-sig')
+        self.assertIn('100.0%', skills_csv)
+        self.assertNotIn('72%', skills_csv)
+
+        # 2. تقرير specializations الجديد يرجع التخصصات والجامعات الحقيقية بكل الصيغ
+        spec_res = self.client.get('/api/admin-panel/reports/?type=specializations')
+        self.assertEqual(spec_res.status_code, 200)
+        spec_data = spec_res.data['data']
+        self.assertEqual(spec_data['specializations'][0]['specialization'], 'هندسة البرمجيات')
+        self.assertEqual(spec_data['specializations'][0]['graduates_count'], 1)
+        self.assertEqual(spec_data['specializations'][0]['jobs_count'], 1)
+        self.assertEqual(spec_data['universities'][0]['university'], 'جامعة صنعاء')
+
+        for rtype in ('skills', 'match_scores', 'specializations'):
+            for fmt, ctype in (
+                ('csv', 'text/csv; charset=utf-8-sig'),
+                ('pdf', 'application/pdf'),
+                ('excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+            ):
+                exp = self.client.get(f'/api/admin-panel/reports/?type={rtype}&format={fmt}')
+                self.assertEqual(exp.status_code, 200, f'Export failed for {rtype}/{fmt}')
+                self.assertEqual(exp['Content-Type'], ctype)
+

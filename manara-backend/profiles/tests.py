@@ -532,4 +532,124 @@ class ProfileBatch3GapTests(TestCase):
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(detail.data['specialization'], 'علوم الحاسوب')
 
+    def test_phase1_unapproved_company_and_video_privacy_sync_nfr02_fr09(self):
+        """المرحلة 1: حظر الشركة غير المعتمدة، ومزامنة VideoCV.privacy_level، وحماية بث وسيريالايزر الفيديو."""
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from profiles.models import Company, VideoCV
+        from profiles.serializers import GraduateProfileSerializer
+        from rest_framework.test import APIRequestFactory
+
+        with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
+            mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00isommp42" + (b"\x00" * 64)
+            video_file = SimpleUploadedFile("intro.mp4", mp4_bytes, content_type="video/mp4")
+            up_res = self.client.post(
+                '/api/profiles/graduate/video/upload/',
+                {'video': video_file, 'duration_seconds': 45, 'video_visibility': 'COMPANIES_ONLY'},
+                format='multipart',
+            )
+            self.assertEqual(up_res.status_code, 201)
+            video_cv = VideoCV.objects.get(graduate=self.profile)
+            self.assertEqual(video_cv.privacy_level, 'COMPANIES_ONLY')
+
+            pending_user = User.objects.create_user(
+                email='pending_sec@manara.edu.ye',
+                name='شركة غير معتمدة',
+                role='COMPANY',
+                password='CompPassword@2026',
+                email_verified=True,
+            )
+            Company.objects.create(user=pending_user, company_name='شركة غير معتمدة', verification_status='PENDING')
+
+            approved_user = User.objects.create_user(
+                email='approved_sec@manara.edu.ye',
+                name='شركة معتمدة أمنياً',
+                role='COMPANY',
+                password='CompPassword@2026',
+                email_verified=True,
+            )
+            Company.objects.create(
+                user=approved_user, company_name='شركة معتمدة أمنياً', verification_status='APPROVED'
+            )
+
+            pending_client = APIClient()
+            pending_client.force_authenticate(user=pending_user)
+            self.assertEqual(pending_client.get(f'/api/profiles/graduates/{self.profile.id}/').status_code, 403)
+            self.assertEqual(
+                pending_client.get(f'/api/profiles/graduate/video/stream/{self.profile.id}/').status_code, 403
+            )
+
+            factory = APIRequestFactory()
+            req_pending = factory.get('/')
+            req_pending.user = pending_user
+            self.assertIsNone(
+                GraduateProfileSerializer(self.profile, context={'request': req_pending}).data['video_cv_url']
+            )
+
+            approved_client = APIClient()
+            approved_client.force_authenticate(user=approved_user)
+            self.assertEqual(approved_client.get(f'/api/profiles/graduates/{self.profile.id}/').status_code, 200)
+            self.assertEqual(
+                approved_client.get(f'/api/profiles/graduate/video/stream/{self.profile.id}/').status_code, 200
+            )
+
+            # تعديل الرؤية إلى PRIVATE يزامن VideoCV.privacy_level ويحجب البث حتى عن الشركة المعتمدة
+            patch_res = self.client.patch(
+                '/api/profiles/graduate/video/',
+                {'video_visibility': 'PRIVATE'},
+                format='json',
+            )
+            self.assertEqual(patch_res.status_code, 200)
+            video_cv.refresh_from_db()
+            self.profile.refresh_from_db()
+            self.assertEqual(video_cv.privacy_level, 'PRIVATE')
+
+            self.assertEqual(
+                approved_client.get(f'/api/profiles/graduate/video/stream/{self.profile.id}/').status_code, 403
+            )
+            detail_priv = approved_client.get(f'/api/profiles/graduates/{self.profile.id}/')
+            self.assertEqual(detail_priv.status_code, 200)
+            self.assertIsNone(detail_priv.data['video_cv_url'])
+
+            # الخريج المالك يستطيع البث عبر ?token=... حتى مع PRIVATE
+            anon_client = APIClient()
+            self.assertEqual(
+                anon_client.get(
+                    f'/api/profiles/graduate/video/stream/{self.profile.id}/?token={self.grad_token.key}'
+                ).status_code,
+                200,
+            )
+
+            # التبديل إلى PUBLIC يفتح البث للجميع مع بقاء المزامنة
+            self.assertEqual(
+                self.client.patch('/api/profiles/graduate/video/', {'video_visibility': 'PUBLIC'}, format='json').status_code,
+                200,
+            )
+            video_cv.refresh_from_db()
+            self.assertEqual(video_cv.privacy_level, 'PUBLIC')
+            self.assertEqual(
+                anon_client.get(f'/api/profiles/graduate/video/stream/{self.profile.id}/').status_code, 200
+            )
+
+    def test_phase3_image_upload_accepts_cloud_url_json(self):
+        """المرحلة 3: دعم توثيق رابط الصورة السحابي المباشر في ImageUploadView عبر JSON."""
+        bad_res = self.client.post(
+            '/api/profiles/upload/image/',
+            {'image_url': 'javascript:alert(1)', 'type': 'profile'},
+            format='json',
+        )
+        self.assertEqual(bad_res.status_code, 400)
+
+        cloud_url = 'https://fkgyihcgkbumqanvmqvg.supabase.co/storage/v1/object/public/videos/profiles/img_1.png'
+        ok_res = self.client.post(
+            '/api/profiles/upload/image/',
+            {'image_url': cloud_url, 'type': 'profile'},
+            format='json',
+        )
+        self.assertEqual(ok_res.status_code, 201)
+        self.assertEqual(ok_res.data['image_url'], cloud_url)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.profile_image, cloud_url)
+
 

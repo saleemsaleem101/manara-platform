@@ -1166,5 +1166,44 @@ class JobsBatch3StatusesMessagesFunnelTests(TestCase):
         self.assertEqual(updated_sk['required_level'], 'ADVANCED')
         self.assertEqual(float(updated_sk['weight']), 3.0)
 
+    def test_phase1_candidate_profile_hides_private_and_unverified_video_url(self):
+        """المرحلة 1: إخفاء video_cv_url في CandidateApplicationProfileSerializer عند PRIVATE أو عدم اعتماد الشركة."""
+        from profiles.models import VideoCV
+
+        self.profile.video_cv_url = '/api/profiles/graduate/video/stream/55/'
+        self.profile.video_visibility = 'PRIVATE'
+        self.profile.save(update_fields=['video_cv_url', 'video_visibility'])
+        VideoCV.objects.create(
+            graduate=self.profile,
+            file_url=self.profile.video_cv_url,
+            privacy_level='PRIVATE',
+        )
+
+        # الشركة المعتمدة لا ترى رابط الفيديو الخاص PRIVATE
+        self.client.force_authenticate(user=self.comp_user)
+        priv_res = self.client.get(f'/api/jobs/applications/{self.application.id}/')
+        self.assertEqual(priv_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(priv_res.data['video_visibility'], 'PRIVATE')
+        self.assertIsNone(priv_res.data['video_cv_url'])
+
+        # الخريج نفسه يرى رابط الفيديو حتى لو كان PRIVATE
+        self.client.force_authenticate(user=self.grad_user)
+        owner_res = self.client.get(f'/api/jobs/applications/{self.application.id}/')
+        self.assertEqual(owner_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(owner_res.data['video_cv_url'], '/api/profiles/graduate/video/stream/55/')
+
+        # مع COMPANIES_ONLY يظهر للشركة المعتمدة ويُحجب إذا أصبحت غير معتمدة
+        self.profile.set_video_visibility('COMPANIES_ONLY')
+        self.client.force_authenticate(user=self.comp_user)
+        comp_ok = self.client.get(f'/api/jobs/applications/{self.application.id}/')
+        self.assertEqual(comp_ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(comp_ok.data['video_cv_url'], '/api/profiles/graduate/video/stream/55/')
+
+        self.company.verification_status = 'PENDING'
+        self.company.save(update_fields=['verification_status'])
+        comp_pending = self.client.get(f'/api/jobs/applications/{self.application.id}/')
+        self.assertEqual(comp_pending.status_code, status.HTTP_200_OK)
+        self.assertIsNone(comp_pending.data['video_cv_url'])
+
 
 

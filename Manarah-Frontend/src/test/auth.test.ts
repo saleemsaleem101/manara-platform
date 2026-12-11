@@ -182,5 +182,59 @@ describe('Auth Services & Validation', () => {
       expect(alias.alias_name).toBe('Py3')
       expect(String(fetchSpy.mock.calls[2][0])).toContain('/admin-panel/skill-aliases/')
     })
+
+    it('forwards privacy_accepted on registration and falls back cleanly for image/CV/CR uploads', async () => {
+      mockLocalStorage.setItem('manarah_token', 'grad-tok-1')
+      const fetchSpy = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 201,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({
+            message: 'ok',
+            user: { id: 1, name: 'خريج', email: 'p@manara.edu.ye', role: 'GRADUATE', email_verified: false },
+          }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 201,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ message: 'saved', image_url: 'https://cdn.example.com/a.png', file_size: 0 }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 201,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ message: 'local', image_url: '/media/profiles/a.png', file_size: 12 }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ message: 'cr', cr_document_url: '/media/cr_docs/c.pdf' }),
+        } as Response)
+      global.fetch = fetchSpy
+
+      await api.register({
+        name: 'خريج علي محمد حسن',
+        email: 'p@manara.edu.ye',
+        password: 'StrongPassword2026',
+        privacy_accepted: true,
+      })
+      const regBody = JSON.parse(String((fetchSpy.mock.calls[0][1] as RequestInit).body))
+      expect(regBody.privacy_accepted).toBe(true)
+
+      const savedUrl = await api.saveImageUrl('https://cdn.example.com/a.png', 'profile')
+      expect(savedUrl.image_url).toBe('https://cdn.example.com/a.png')
+
+      const imgFile = new File([new Uint8Array([1, 2, 3])], 'avatar.png', { type: 'image/png' })
+      const upImg = await api.uploadImageWithCloudFallback(imgFile, 'profile')
+      expect(upImg.image_url).toBe('/media/profiles/a.png')
+
+      const crFile = new File([new Uint8Array([1, 2, 3])], 'cr.pdf', { type: 'application/pdf' })
+      const upCr = await api.uploadCRDocumentWithCloudFallback(crFile, 'comp-tok')
+      expect(upCr.cr_document_url).toBe('/media/cr_docs/c.pdf')
+    })
   })
 })
