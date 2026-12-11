@@ -40,6 +40,60 @@ class IsAdminRole(permissions.BasePermission):
         )
 
 
+def is_verified_company_user(user) -> bool:
+    """التحقق الموحد من أن المستخدم حساب شركة معتمد (verification_status == 'APPROVED')."""
+    if not (
+        user
+        and getattr(user, 'is_authenticated', False)
+        and getattr(user, 'role', '') == 'COMPANY'
+    ):
+        return False
+    company = getattr(user, 'company_profile', None)
+    return company is not None and company.verification_status == 'APPROVED'
+
+
+def get_effective_video_visibility(profile) -> str:
+    """إرجاع مستوى رؤية الفيديو التعريفي الفعلي بين VideoCV وGraduateProfile."""
+    if not profile:
+        return 'PRIVATE'
+    video_cv = getattr(profile, 'video_cv_record', None)
+    if video_cv and getattr(video_cv, 'privacy_level', None):
+        return video_cv.privacy_level
+    return getattr(profile, 'video_visibility', None) or 'COMPANIES_ONLY'
+
+
+def can_view_graduate_video(user, profile, visibility: str | None = None) -> bool:
+    """
+    التحقق من صلاحية عرض أو بث الفيديو التعريفي للخريج (FR-09, NFR-02):
+    - المالك والمدير (ADMIN): مسموح دائماً.
+    - PUBLIC: مسموح للجميع.
+    - COMPANIES_ONLY: مقتصر على الشركات المعتمدة (APPROVED) بالإضافة للمالك والأدمن.
+    - PRIVATE: مقتصر على المالك والأدمن فقط.
+    """
+    if not profile:
+        return False
+    effective_visibility = visibility or get_effective_video_visibility(profile)
+    is_auth = bool(user and getattr(user, 'is_authenticated', False))
+    if is_auth:
+        user_role = getattr(user, 'role', '')
+        if user.id == profile.user_id or user_role == 'ADMIN':
+            return True
+        if effective_visibility == 'PUBLIC':
+            return True
+        if effective_visibility == 'COMPANIES_ONLY':
+            return is_verified_company_user(user)
+        return False
+    return effective_visibility == 'PUBLIC'
+
+
+def can_view_graduate_contact(user, profile, application=None) -> bool:
+    """التحقق من صلاحية الاطلاع على بيانات التواصل المباشر للمتقدم."""
+    is_auth = bool(user and getattr(user, 'is_authenticated', False))
+    if is_auth and (getattr(user, 'role', '') == 'ADMIN' or (profile and user.id == profile.user_id)):
+        return True
+    return application is not None and getattr(application, 'status', None) in ('ACCEPTED', 'HIRED')
+
+
 class IsVerifiedCompany(permissions.BasePermission):
     """
     شركة معتمدة من الإدارة فقط (FR-23).
@@ -48,11 +102,7 @@ class IsVerifiedCompany(permissions.BasePermission):
     message = 'لا يمكن نشر الوظائف قبل اعتماد حساب الشركة من إدارة المنصة.'
 
     def has_permission(self, request, view):
-        user = request.user
-        if not (user and user.is_authenticated and getattr(user, 'role', '') == 'COMPANY'):
-            return False
-        company = getattr(user, 'company_profile', None)
-        return company is not None and company.verification_status == 'APPROVED'
+        return is_verified_company_user(request.user)
 
 
 class IsJobOwner(permissions.BasePermission):

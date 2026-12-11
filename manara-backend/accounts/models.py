@@ -52,6 +52,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     phone = models.CharField(max_length=20, blank=True, default='', verbose_name='رقم الهاتف')
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='GRADUATE', verbose_name='نوع الحساب')
     email_verified = models.BooleanField(default=False, verbose_name='تم تأكيد البريد')
+    privacy_accepted = models.BooleanField(default=True, verbose_name='الموافقة على الخصوصية والشروط')
+    privacy_accepted_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ الموافقة على الخصوصية')
     otp_code = models.CharField(max_length=12, blank=True, default='', verbose_name='رمز التحقق المؤقت')
     otp_created_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ توليد رمز التحقق')
     is_active = models.BooleanField(default=True, verbose_name='نشط')

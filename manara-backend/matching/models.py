@@ -146,8 +146,9 @@ class MatchingResult(models.Model):
     def is_eligible(self, threshold=None):
         """التحقق من تجاوز الحد الأدنى لدرجة التوافق (+ isEligible في مخطط الأصناف و FR-18)."""
         if threshold is None:
-            threshold = getattr(self.job, "min_score", 0.0) if self.job else 0.0
-        return self.final_score >= (threshold or 0.0)
+            raw_min = getattr(self.job, "minimum_match_score", None) if self.job else None
+            threshold = 0.0 if raw_min is None else raw_min
+        return self.final_score >= float(threshold)
 
     def isEligible(self, threshold=None):
         return self.is_eligible(threshold)
