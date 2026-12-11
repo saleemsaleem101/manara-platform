@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BrandLogo } from '../components/BrandLogo'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { TermsPrivacyModal } from '../components/TermsPrivacyModal'
 import { api } from '../services/api'
 import { validatePassword } from '../utils/validators'
 import { useMajors } from '../hooks/useMajors'
@@ -24,6 +25,7 @@ export const RegisterPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false)
 
   const isFormValid = Boolean(
     formData.name.trim() &&
@@ -64,6 +66,7 @@ export const RegisterPage: React.FC = () => {
         university: formData.university.trim(),
         major: formData.major.trim(),
         specialization: formData.major.trim(),
+        privacy_accepted: formData.agreeTerms,
       })
 
       sessionStorage.setItem('manarah_registered_email', formData.email)
@@ -285,17 +288,26 @@ export const RegisterPage: React.FC = () => {
                 </div>
 
                 {/* Terms */}
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex items-start gap-2 pt-1">
                   <input
                     type="checkbox"
                     id="agreeTerms"
                     checked={formData.agreeTerms}
                     onChange={(e) => setFormData({ ...formData, agreeTerms: e.target.checked })}
-                    className="w-4 h-4 rounded text-[#0284C7] focus:ring-[#BAE6FD] border-[#CBD5E1] cursor-pointer"
+                    className="w-4 h-4 mt-0.5 rounded text-[#0284C7] focus:ring-[#BAE6FD] border-[#CBD5E1] cursor-pointer"
                   />
-                  <label htmlFor="agreeTerms" className="text-[12px] text-[#475569] cursor-pointer">
-                    أوافق على الشروط والأحكام وسياسة الخصوصية وحماية البيانات
-                  </label>
+                  <div className="text-[12px] text-[#475569] dark:text-slate-300 leading-relaxed">
+                    <label htmlFor="agreeTerms" className="cursor-pointer">
+                      أوافق على{' '}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowPrivacyModal(true)}
+                      className="text-[#0284C7] dark:text-[#38BDF8] font-bold underline cursor-pointer"
+                    >
+                      الشروط والأحكام وسياسة الخصوصية وحماية البيانات
+                    </button>
+                  </div>
                 </div>
 
                 {/* CTA Button */}
@@ -394,6 +406,11 @@ export const RegisterPage: React.FC = () => {
       </main>
 
       <div className="h-4" />
+      <TermsPrivacyModal
+        isOpen={showPrivacyModal}
+        onClose={() => setShowPrivacyModal(false)}
+        onAccept={() => setFormData((prev) => ({ ...prev, agreeTerms: true }))}
+      />
     </div>
   )
 }

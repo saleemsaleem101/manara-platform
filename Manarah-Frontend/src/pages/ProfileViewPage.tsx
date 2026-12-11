@@ -4,6 +4,7 @@ import { Navbar } from '../components/Navbar'
 import { useProfile } from '../context/ProfileContext'
 import { api } from '../services/api'
 import type { BackendProfile } from '../types'
+import { getQualificationLabel } from '../utils/qualifications'
 
 export const ProfileViewPage: React.FC = () => {
   const { profile, isLoading, refreshProfile } = useProfile()
@@ -145,13 +146,7 @@ export const ProfileViewPage: React.FC = () => {
 
               <div className="text-start">
                 <div className="text-[14px] font-bold text-[#0F172A] dark:text-white">
-                  {profile.qualification_level === 'DIPLOMA'
-                    ? 'دبلوم'
-                    : profile.qualification_level === 'MASTER'
-                    ? 'ماجستير'
-                    : profile.qualification_level === 'DOCTORATE'
-                    ? 'دكتوراه'
-                    : 'بكالوريوس'}{' '}
+                  {getQualificationLabel(profile.qualification_level)}{' '}
                   {profile.major || 'غير محدد'}
                 </div>
                 <div className="text-[12px] text-[#64748B] dark:text-slate-400 mt-0.5">
@@ -190,7 +185,7 @@ export const ProfileViewPage: React.FC = () => {
                       >
                         <div>
                           <span className="font-bold text-[#0F172A] dark:text-white">
-                            {q.degree === 'DIPLOMA' ? 'دبلوم' : q.degree === 'MASTER' ? 'ماجستير' : q.degree === 'DOCTORATE' ? 'دكتوراه' : 'بكالوريوس'}{' '}
+                            {getQualificationLabel(q.degree)}{' '}
                             {q.major_name || ''}
                           </span>
                           <span className="text-[#64748B] dark:text-slate-400 ms-2">

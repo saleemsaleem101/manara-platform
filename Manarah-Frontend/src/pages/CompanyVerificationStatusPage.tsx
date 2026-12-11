@@ -62,21 +62,22 @@ export const CompanyVerificationStatusPage: React.FC = () => {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
 
-    if (file.size > 5 * 1024 * 1024) {
-      setFeedback({ text: 'حجم الوثيقة يتجاوز الحد المسموح به: 5 ميجابايت كحد أقصى.', type: 'error' })
+    if (file.size > 10 * 1024 * 1024) {
+      setFeedback({ text: 'حجم الوثيقة يتجاوز الحد المسموح به: 10 ميجابايت كحد أقصى.', type: 'error' })
       return
     }
 
     try {
       setIsSubmitting(true)
-      const formData = new FormData()
-      formData.append('document', file)
-      const res = await api.uploadCRDocument(formData)
+      const res = await api.uploadCRDocumentWithCloudFallback(file)
       if (res.cr_document_url) {
         setResubmitDocUrl(res.cr_document_url)
-        setFeedback({ text: 'تم رفع وثيقة السجل التجاري بنجاح ✓', type: 'success' })
+        setFeedback({ text: 'تم رفع وثيقة السجل التجاري وإرسالها للمراجعة بنجاح ✓', type: 'success' })
+        await refreshProfile()
+        await fetchStatus()
       }
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
@@ -87,6 +88,7 @@ export const CompanyVerificationStatusPage: React.FC = () => {
   }
 
   const status = profile?.verification_status || 'PENDING'
+  const hasCrDocument = Boolean(profile?.cr_document_url || profile?.verification_doc_url)
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] dark:bg-[#0B1120] flex flex-col font-sans text-start text-[#0F172A] dark:text-white transition-colors duration-300 selection:bg-[#BAE6FD] selection:text-[#0284C7]" dir="rtl">
@@ -223,9 +225,15 @@ export const CompanyVerificationStatusPage: React.FC = () => {
                       <span className="block text-emerald-600 dark:text-emerald-400 text-base mb-1">✓</span>
                       <span>2. تفعيل البريد</span>
                     </div>
-                    <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 font-black">
-                      <span className="block text-emerald-600 dark:text-emerald-400 text-base mb-1">✓</span>
-                      <span>3. رفع السجل التجاري</span>
+                    <div
+                      className={`p-3 rounded-xl border font-black ${
+                        hasCrDocument
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      <span className="block text-base mb-1">{hasCrDocument ? '✓' : '📄'}</span>
+                      <span>{hasCrDocument ? '3. رفع السجل التجاري' : '3. إرفاق السجل التجاري'}</span>
                     </div>
                     <div className="p-3 rounded-xl bg-[#E0F2FE]/70 dark:bg-sky-950/60 border border-[#0284C7] dark:border-[#38BDF8] text-[#0284C7] dark:text-[#38BDF8] font-black ring-2 ring-[#BAE6FD] dark:ring-sky-800">
                       <span className="block text-[#0284C7] dark:text-[#38BDF8] text-base mb-1">⏳</span>
@@ -257,11 +265,35 @@ export const CompanyVerificationStatusPage: React.FC = () => {
                   </div>
                   <div className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700">
                     <span className="text-[#6C4F3D] dark:text-slate-400 block mb-1 font-semibold">وثيقة السجل التجاري:</span>
-                    <span className="font-black text-[#0284C7] dark:text-[#38BDF8]">
-                      {profile?.cr_document_url ? 'مرفوعة وبانتظار المراجعة ✓' : 'لم يتم إرفاق ملف'}
+                    <span className={`font-black ${hasCrDocument ? 'text-[#0284C7] dark:text-[#38BDF8]' : 'text-amber-700 dark:text-amber-300'}`}>
+                      {hasCrDocument ? 'مرفوعة وبانتظار المراجعة ✓' : 'لم يتم إرفاق ملف'}
                     </span>
                   </div>
                 </div>
+
+                {/* Upload Form in PENDING state when no CR document has been attached yet */}
+                {!hasCrDocument && (
+                  <div className="p-5 rounded-2xl bg-[#E0F2FE]/40 dark:bg-sky-950/20 border border-dashed border-[#0284C7]/50 dark:border-sky-800 space-y-3">
+                    <div>
+                      <h3 className="text-xs sm:text-sm font-black text-[#0F172A] dark:text-white">
+                        استكمال إرفاق وثيقة السجل التجاري الآن
+                      </h3>
+                      <p className="text-[11px] text-[#6C4F3D] dark:text-slate-300 mt-0.5">
+                        تخطّيت رفع الوثيقة عند التسجيل؛ يرجى رفع نسخة السجل التجاري الرسمية (PDF أو صورة حتى 10 ميجابايت) لتسريع الاعتماد الإداري.
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-black cursor-pointer transition shadow-sm">
+                      <span>{isSubmitting ? 'جاري رفع الوثيقة...' : '📤 اختيار ورفع وثيقة السجل التجاري'}</span>
+                      <input
+                        type="file"
+                        disabled={isSubmitting}
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        onChange={handleFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                )}
 
                 <div className="pt-2">
                   <Link

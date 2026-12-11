@@ -120,6 +120,8 @@ export interface HiringFunnelReport {
   companies?: Array<HiringFunnelJobSummary & { company_id: number; jobs_count: number }>
 }
 
+export type QualificationLevel = 'HIGH_SCHOOL' | 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
+
 export interface GraduateProfile {
   name: string
   email: string
@@ -127,7 +129,7 @@ export interface GraduateProfile {
   city: string
   university: string
   major: string
-  qualification_level?: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
+  qualification_level?: QualificationLevel
   graduationYear: number
   gpa: string
   experienceYears: string
@@ -142,7 +144,7 @@ export interface GraduateProfile {
 
 export interface QualificationItem {
   id?: number
-  degree: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
+  degree: QualificationLevel
   major?: number | null
   major_name?: string | null
   university: string
@@ -172,7 +174,7 @@ export interface BackendProfile {
   city?: string
   university?: string
   specialization?: string
-  qualification_level?: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
+  qualification_level?: QualificationLevel
   graduation_year?: number
   gpa?: string
   years_of_experience?: string
@@ -276,6 +278,7 @@ export interface CompanyRegisterPayload {
   website?: string
   description?: string
   cr_document_url?: string
+  privacy_accepted?: boolean
 }
 
 export interface JobSkillRequirement {
@@ -390,7 +393,7 @@ export interface Job {
   job_type: 'FULL_TIME' | 'PART_TIME' | 'REMOTE' | 'HYBRID'
   required_major: string
   allow_related_majors?: boolean
-  required_qualification: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
+  required_qualification: QualificationLevel
   required_exp: number
   required_exp_months?: number
   required_projects?: number
@@ -465,7 +468,7 @@ export interface CreateJobPayload {
   requirements?: string
   required_major: string
   allow_related_majors?: boolean
-  required_qualification?: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
+  required_qualification?: QualificationLevel
   required_exp: number
   required_exp_months?: number
   required_projects?: number

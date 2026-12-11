@@ -4,7 +4,8 @@ import { Navbar } from '../components/Navbar'
 import { useProfile } from '../context/ProfileContext'
 import { useMajors } from '../hooks/useMajors'
 import { api } from '../services/api'
-import type { ExperienceItem, QualificationItem } from '../types'
+import type { ExperienceItem, QualificationItem, QualificationLevel } from '../types'
+import { QUALIFICATION_OPTIONS, getQualificationLabel } from '../utils/qualifications'
 
 export const ProfileEditPage: React.FC = () => {
   const navigate = useNavigate()
@@ -54,7 +55,7 @@ export const ProfileEditPage: React.FC = () => {
   const [qualifications, setQualifications] = useState<QualificationItem[]>([])
   const [qualAdding, setQualAdding] = useState(false)
   const [qualDeletingId, setQualDeletingId] = useState<number | null>(null)
-  const [newQualDegree, setNewQualDegree] = useState<'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'>('BACHELOR')
+  const [newQualDegree, setNewQualDegree] = useState<QualificationLevel>('BACHELOR')
   const [newQualMajorId, setNewQualMajorId] = useState<string>('')
   const [newQualUniversity, setNewQualUniversity] = useState('')
   const [newQualGradYear, setNewQualGradYear] = useState<number>(2026)
@@ -85,7 +86,7 @@ export const ProfileEditPage: React.FC = () => {
     try {
       setPhotoUploading(true)
       setError('')
-      const res = await api.uploadImage(file, 'profile')
+      const res = await api.uploadImageWithCloudFallback(file, 'profile')
       setProfileImagePreview(res.image_url)
       await refreshProfile()
     } catch (err: unknown) {
@@ -107,7 +108,7 @@ export const ProfileEditPage: React.FC = () => {
     try {
       setCvBusy(true)
       setError('')
-      const res = await api.uploadGraduateCV(file)
+      const res = await api.uploadGraduateCVWithCloudFallback(file)
       setCvUrl(res.cv_url || res.cv_file_url || res.cv_file || '')
       await refreshProfile()
     } catch (err: unknown) {
@@ -471,15 +472,16 @@ export const ProfileEditPage: React.FC = () => {
                   onChange={(e) =>
                     setForm({
                       ...form,
-                      qualification_level: e.target.value as 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE',
+                      qualification_level: e.target.value as QualificationLevel,
                     })
                   }
                   className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-[13px] font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] transition"
                 >
-                  <option value="DIPLOMA">دبلوم متوسط</option>
-                  <option value="BACHELOR">بكالوريوس</option>
-                  <option value="MASTER">ماجستير</option>
-                  <option value="DOCTORATE">دكتوراه</option>
+                  {QUALIFICATION_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.detailedLabel}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="text-start">
@@ -541,7 +543,7 @@ export const ProfileEditPage: React.FC = () => {
             <div className="pt-4 border-t border-[#E8DEC8]/60 dark:border-slate-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-black text-[#0F172A] dark:text-white">
-                  الشهادات والمؤهلات العلمية الإضافية (دبلوم / بكالوريوس / ماجستير / دكتوراه)
+                  الشهادات والمؤهلات العلمية الإضافية (ثانوية عامة / دبلوم / بكالوريوس / ماجستير / دكتوراه)
                 </h3>
                 <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
                   تُربط مع دليل التخصصات المعتمد
@@ -553,13 +555,14 @@ export const ProfileEditPage: React.FC = () => {
                   <label className="block text-[11px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">الدرجة</label>
                   <select
                     value={newQualDegree}
-                    onChange={(e) => setNewQualDegree(e.target.value as 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE')}
+                    onChange={(e) => setNewQualDegree(e.target.value as QualificationLevel)}
                     className="w-full px-2.5 py-2 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
                   >
-                    <option value="DIPLOMA">دبلوم</option>
-                    <option value="BACHELOR">بكالوريوس</option>
-                    <option value="MASTER">ماجستير</option>
-                    <option value="DOCTORATE">دكتوراه</option>
+                    {QUALIFICATION_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="sm:col-span-3">
@@ -632,13 +635,7 @@ export const ProfileEditPage: React.FC = () => {
                     >
                       <div>
                         <div className="text-xs font-black text-[#0F172A] dark:text-white">
-                          {q.degree === 'DIPLOMA'
-                            ? 'دبلوم'
-                            : q.degree === 'MASTER'
-                            ? 'ماجستير'
-                            : q.degree === 'DOCTORATE'
-                            ? 'دكتوراه'
-                            : 'بكالوريوس'}{' '}
+                          {getQualificationLabel(q.degree)}{' '}
                           {q.major_name || ''}
                         </div>
                         <div className="text-[11px] text-[#64748B] dark:text-slate-400">

@@ -732,7 +732,7 @@ export const LandingPage: React.FC = () => {
               </p>
               <div className="flex flex-wrap gap-4 pt-2 text-xs font-mono text-[#BAE6FD] justify-center lg:justify-start">
                 <span>✦ واجهات برمجية REST APIs مؤمنة</span>
-                <span>✦ قاعدة بيانات موثوقة PostgreSQL (manarah_db1)</span>
+                <span>✦ قاعدة بيانات موثوقة ومؤمّنة PostgreSQL</span>
                 <span>✦ تشفير الملفات والاتصال الآمن HTTPS</span>
               </div>
             </div>
@@ -1031,7 +1031,7 @@ export const LandingPage: React.FC = () => {
                 تلتزم منصة منارة بحماية بيانات المستخدمين وسرية الملفات والتحقق الإلزامي من كافة المنشآت لضمان بيئة عمل آمنة وموثوقة.
               </p>
               <div className="inline-block px-3 py-1 rounded-full bg-slate-800 text-[11px] font-bold text-[#BAE6FD] border border-slate-700">
-                قاعدة بيانات معتمدة: manarah_db1
+                بنية سحابية معتمدة ومشفّرة (HTTPS / PostgreSQL)
               </div>
             </div>
           </div>

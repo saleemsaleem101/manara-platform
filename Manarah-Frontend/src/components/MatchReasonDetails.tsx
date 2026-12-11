@@ -1,15 +1,9 @@
 import React from 'react'
 import type { MatchDetailsBreakdown } from '../types'
+import { QUALIFICATION_LABELS } from '../utils/qualifications'
 
 interface MatchReasonDetailsProps {
   matchBreakdown?: MatchDetailsBreakdown
-}
-
-const QUAL_LABELS: Record<string, string> = {
-  DIPLOMA: 'دبلوم',
-  BACHELOR: 'بكالوريوس',
-  MASTER: 'ماجستير',
-  DOCTORATE: 'دكتوراه',
 }
 
 export const MatchReasonDetails: React.FC<MatchReasonDetailsProps> = ({ matchBreakdown }) => {
@@ -156,7 +150,7 @@ export const MatchReasonDetails: React.FC<MatchReasonDetailsProps> = ({ matchBre
               </span>
             </div>
             <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-              المطلوب: {QUAL_LABELS[qual.required_level] || qual.required_level} • مؤهلك: {QUAL_LABELS[qual.graduate_level] || qual.graduate_level}
+              المطلوب: {QUALIFICATION_LABELS[qual.required_level] || qual.required_level} • مؤهلك: {QUALIFICATION_LABELS[qual.graduate_level] || qual.graduate_level}
             </p>
           </div>
         )}

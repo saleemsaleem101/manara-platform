@@ -8,13 +8,7 @@ import { useMajors } from '../hooks/useMajors'
 import { getEmbedVideoInfo, getVideoSourceUrl } from '../utils/video'
 import type { GraduateDirectoryItem } from '../types'
 import { getErrorMessage } from '../types'
-
-const QUAL_LABELS: Record<string, string> = {
-  DIPLOMA: 'دبلوم',
-  BACHELOR: 'بكالوريوس',
-  MASTER: 'ماجستير',
-  DOCTORATE: 'دكتوراه',
-}
+import { QUALIFICATION_LABELS as QUAL_LABELS, QUALIFICATION_OPTIONS } from '../utils/qualifications'
 
 export const CompanyGraduatesBrowsePage: React.FC = () => {
   const { majorNames } = useMajors()
@@ -124,10 +118,11 @@ export const CompanyGraduatesBrowsePage: React.FC = () => {
             className="px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs font-bold focus:outline-none focus:border-[#38BDF8]"
           >
             <option value="">جميع المؤهلات</option>
-            <option value="DIPLOMA">دبلوم</option>
-            <option value="BACHELOR">بكالوريوس</option>
-            <option value="MASTER">ماجستير</option>
-            <option value="DOCTORATE">دكتوراه</option>
+            {QUALIFICATION_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
           <input
             type="text"

@@ -4,8 +4,9 @@ import { Navbar } from '../components/Navbar'
 import { LoadingState } from '../components/LoadingState'
 import { api } from '../services/api'
 import { useMajors } from '../hooks/useMajors'
-import type { CreateJobPayload, Skill, CompanyProfile } from '../types'
+import type { CreateJobPayload, QualificationLevel, Skill, CompanyProfile } from '../types'
 import { TAXONOMY_TRACKS } from '../constants/skillsTaxonomy'
+import { QUALIFICATION_OPTIONS } from '../utils/qualifications'
 
 type SkillProficiencyLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'EXPERT'
 
@@ -43,7 +44,7 @@ export const JobPostPage: React.FC = () => {
   const [requiredExpMonths, setRequiredExpMonths] = useState(0)
   const [requiredProjects, setRequiredProjects] = useState(0)
   const [topKLimit, setTopKLimit] = useState<number | null>(10)
-  const [requiredQualification, setRequiredQualification] = useState<'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'>('BACHELOR')
+  const [requiredQualification, setRequiredQualification] = useState<QualificationLevel>('BACHELOR')
   const [location, setLocation] = useState('')
   const [jobType, setJobType] = useState<'FULL_TIME' | 'PART_TIME' | 'REMOTE' | 'HYBRID'>('FULL_TIME')
   const [description, setDescription] = useState('')
@@ -480,13 +481,14 @@ export const JobPostPage: React.FC = () => {
                     <select
                       id={qualSelectId}
                       value={requiredQualification}
-                      onChange={(e) => setRequiredQualification(e.target.value as 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE')}
+                      onChange={(e) => setRequiredQualification(e.target.value as QualificationLevel)}
                       className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
                     >
-                      <option value="DIPLOMA">دبلوم متوسط</option>
-                      <option value="BACHELOR">بكالوريوس</option>
-                      <option value="MASTER">ماجستير</option>
-                      <option value="DOCTORATE">دكتوراه</option>
+                      {QUALIFICATION_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.detailedLabel}
+                        </option>
+                      ))}
                     </select>
                   </div>
 

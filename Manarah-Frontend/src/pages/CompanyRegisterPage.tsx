@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BrandLogo } from '../components/BrandLogo'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { TermsPrivacyModal } from '../components/TermsPrivacyModal'
 import { api } from '../services/api'
 import { validatePassword } from '../utils/validators'
 
@@ -37,6 +38,7 @@ export const CompanyRegisterPage: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false)
 
   const isFormValid = Boolean(
     companyName.trim() &&
@@ -110,14 +112,13 @@ export const CompanyRegisterPage: React.FC = () => {
         location: location.trim(),
         password,
         role: 'COMPANY',
+        privacy_accepted: agreeTerms,
       })
 
       let uploadedOk = true
       if (crDocumentFile && authRes.token) {
         try {
-          const crForm = new FormData()
-          crForm.append('cr_document', crDocumentFile)
-          await api.uploadCRDocument(crForm, authRes.token)
+          await api.uploadCRDocumentWithCloudFallback(crDocumentFile, authRes.token)
         } catch {
           uploadedOk = false
           setCrUploadNote('تم تسجيل الحساب بنجاح، لكن تعذر رفع السجل التجاري تلقائياً ويمكنك رفعه من صفحة حالة الاعتماد.')
@@ -461,17 +462,27 @@ export const CompanyRegisterPage: React.FC = () => {
               </div>
 
               {/* Terms & Conditions Checkbox */}
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex items-start gap-2 pt-1">
                 <input
                   type="checkbox"
                   id="companyAgreeTerms"
                   checked={agreeTerms}
                   onChange={(e) => setAgreeTerms(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#0284C7] focus:ring-[#38BDF8] border-[#E8DEC8] dark:border-slate-700 cursor-pointer"
+                  className="w-4 h-4 mt-0.5 rounded text-[#0284C7] focus:ring-[#38BDF8] border-[#E8DEC8] dark:border-slate-700 cursor-pointer"
                 />
-                <label htmlFor="companyAgreeTerms" className="text-xs text-[#6C4F3D] dark:text-slate-300 font-medium cursor-pointer">
-                  أوافق على <span className="text-[#0284C7] dark:text-[#38BDF8] font-bold underline">الشروط والأحكام</span> و<span className="text-[#0284C7] dark:text-[#38BDF8] font-bold underline">سياسة الخصوصية</span> لمنصة منارة
-                </label>
+                <div className="text-xs text-[#6C4F3D] dark:text-slate-300 font-medium leading-relaxed">
+                  <label htmlFor="companyAgreeTerms" className="cursor-pointer">
+                    أوافق على{' '}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowPrivacyModal(true)}
+                    className="text-[#0284C7] dark:text-[#38BDF8] font-bold underline cursor-pointer"
+                  >
+                    الشروط والأحكام وسياسة الخصوصية
+                  </button>{' '}
+                  لمنصة منارة
+                </div>
               </div>
 
               {/* Submit Button */}
@@ -598,6 +609,11 @@ export const CompanyRegisterPage: React.FC = () => {
           </div>
         </div>
       </main>
+      <TermsPrivacyModal
+        isOpen={showPrivacyModal}
+        onClose={() => setShowPrivacyModal(false)}
+        onAccept={() => setAgreeTerms(true)}
+      />
     </div>
   )
 }

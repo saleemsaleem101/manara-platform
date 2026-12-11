@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Navbar } from '../components/Navbar'
+import { useProfile } from '../context/ProfileContext'
 import { api } from '../services/api'
 import type { Skill, GraduateSkill, ProjectItem, VideoCVInfo } from '../types'
 import { getEmbedVideoInfo, getVideoSourceUrl } from '../utils/video'
 import { uploadVideoToSupabase, MAX_VIDEO_SIZE_BYTES } from '../utils/supabaseStorage'
 import { TAXONOMY_TRACKS } from '../constants/skillsTaxonomy'
+import { calculatePortfolioCompletion } from '../utils/qualifications'
 
 export const SkillsPortfolioPage: React.FC = () => {
+  const { profile } = useProfile()
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -17,6 +20,8 @@ export const SkillsPortfolioPage: React.FC = () => {
   const [availableSkills, setAvailableSkills] = useState<Skill[]>([])
   const [graduateSkills, setGraduateSkills] = useState<GraduateSkill[]>([])
   const [projects, setProjects] = useState<ProjectItem[]>([])
+  const [experiencesCount, setExperiencesCount] = useState(0)
+  const [qualificationsCount, setQualificationsCount] = useState(0)
   const [videoInfo, setVideoInfo] = useState<VideoCVInfo>({
     video_cv_url: '',
     video_duration_seconds: 90,
@@ -80,16 +85,20 @@ export const SkillsPortfolioPage: React.FC = () => {
 
   const fetchData = async () => {
     try {
-      const [skillsList, gradSkills, projs, vid] = await Promise.all([
+      const [skillsList, gradSkills, projs, vid, exps, quals] = await Promise.all([
         api.getSkills().catch(() => []),
         api.getGraduateSkills().catch(() => []),
         api.getGraduateProjects().catch(() => []),
         api.getGraduateVideo().catch(() => null),
+        api.getGraduateExperiences().catch(() => []),
+        api.getGraduateQualifications().catch(() => []),
       ])
 
       setAvailableSkills(skillsList)
       setGraduateSkills(gradSkills)
       setProjects(projs)
+      setExperiencesCount(exps.length)
+      setQualificationsCount(quals.length)
       if (vid) setVideoInfo(vid)
     } catch {
       // Keep state intact
@@ -275,7 +284,7 @@ export const SkillsPortfolioPage: React.FC = () => {
       setIsSavingProject(true)
       let finalImageUrl = projectImageUrl || undefined
       if (selectedProjectImageFile) {
-        const uploaded = await api.uploadImage(selectedProjectImageFile, 'project')
+        const uploaded = await api.uploadImageWithCloudFallback(selectedProjectImageFile, 'project')
         finalImageUrl = uploaded.image_url
       }
       const payload = {
@@ -465,6 +474,26 @@ export const SkillsPortfolioPage: React.FC = () => {
 
   const techSkills = graduateSkills.filter((s) => !s.skill_category || s.skill_category === 'TECHNICAL')
   const softSkills = graduateSkills.filter((s) => s.skill_category === 'SOFT')
+  const verifiedProjectsCount = projects.filter(
+    (p) => Boolean(p.github_url?.trim() || p.project_url?.trim())
+  ).length
+  const hasUploadedVideo = Boolean(videoInfo.video_cv_url?.trim())
+  const completionPercent = calculatePortfolioCompletion({
+    name: profile.name,
+    university: profile.university,
+    major: profile.major,
+    qualificationLevel: profile.qualification_level,
+    bio: profile.bio,
+    cvUrl: profile.cvUrl,
+    techSkillsCount: techSkills.length,
+    totalProjectsCount: projects.length,
+    verifiedProjectsCount,
+    experiencesCount,
+    totalExperienceMonths: profile.totalExperienceMonths ?? 0,
+    qualificationsCount,
+    videoUrl: videoInfo.video_cv_url,
+    videoVisibility: videoInfo.video_visibility,
+  })
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] dark:bg-[#0B1120] pb-16 font-['Cairo'] text-start text-[#0F172A] dark:text-slate-100 transition-colors duration-300" dir="rtl">
@@ -1062,31 +1091,54 @@ export const SkillsPortfolioPage: React.FC = () => {
               <div className="flex items-center justify-between pb-3.5 border-b border-[#E8DEC8]/60 dark:border-slate-800 mb-4">
                 <h2 className="text-[15px] font-black text-[#0F172A] dark:text-white">مؤشر اكتمال الملف المهني</h2>
                 <span className="text-[16px] font-black font-['Plus_Jakarta_Sans'] text-[#0284C7] dark:text-sky-400">
-                  <bdi dir="ltr">96%</bdi>
+                  <bdi dir="ltr">{completionPercent}%</bdi>
                 </span>
               </div>
 
               {/* Progress Bar */}
               <div className="w-full bg-[#FAF7F2] dark:bg-slate-800 h-2.5 rounded-full overflow-hidden mb-4 border border-[#E8DEC8]/60 dark:border-slate-700">
-                <div className="bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] h-full rounded-full transition-all duration-500 w-[96%]" />
+                <div
+                  className="bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] h-full rounded-full transition-all duration-500"
+                  style={{ width: `${completionPercent}%` }}
+                />
               </div>
 
               <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-relaxed mb-3">
-                ملفك المهني يستوفي كافة معايير خوارزمية المطابقة الموزونة للشركات المعتمدة في منصة منارة.
+                {completionPercent >= 85
+                  ? 'ملفك المهني مكتمل وجاهز لخوارزمية المطابقة الموزونة لدى الشركات المعتمدة.'
+                  : completionPercent >= 50
+                  ? 'مستوى جيد! أضف المزيد من المهارات التقنية أو مشروعاً موثقاً برابط لرفع جاهزيتك.'
+                  : 'استكمل بيانات ملفك وأضف مهاراتك التقنية ومشاريعك الموثقة لتحسين فرص ترشيحك.'}
               </p>
 
               <div className="space-y-2 text-[11px] font-medium text-[#475569] dark:text-slate-300">
                 <div className="flex items-center gap-2">
-                  <span className="text-[#0284C7] dark:text-sky-400 font-bold">✓</span>
-                  <span>المهارات التقنية: {techSkills.length} مهارات مسجلة</span>
+                  <span className={`font-bold ${techSkills.length > 0 ? 'text-[#0284C7] dark:text-sky-400' : 'text-amber-500'}`}>
+                    {techSkills.length > 0 ? '✓' : '•'}
+                  </span>
+                  <span>المهارات التقنية: {techSkills.length} مهارة مسجلة</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[#0284C7] dark:text-sky-400 font-bold">✓</span>
-                  <span>المشاريع المنجزة: {projects.length} مشاريع برمجية</span>
+                  <span className={`font-bold ${verifiedProjectsCount > 0 ? 'text-[#0284C7] dark:text-sky-400' : 'text-amber-500'}`}>
+                    {verifiedProjectsCount > 0 ? '✓' : '•'}
+                  </span>
+                  <span>
+                    المشاريع المنجزة: {projects.length} ({verifiedProjectsCount} موثق برابط)
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[#0284C7] dark:text-sky-400 font-bold">✓</span>
-                  <span>الفيديو التعريفي: معتمد ومتاح لأصحاب العمل</span>
+                  <span className={`font-bold ${hasUploadedVideo ? 'text-[#0284C7] dark:text-sky-400' : 'text-slate-400'}`}>
+                    {hasUploadedVideo ? '✓' : '○'}
+                  </span>
+                  <span>
+                    {!hasUploadedVideo
+                      ? 'الفيديو التعريفي: لم يُضف بعد (اختياري للعرض فقط)'
+                      : videoInfo.video_visibility === 'PRIVATE'
+                      ? 'الفيديو التعريفي: مرفوع (بوضع خاص PRIVATE)'
+                      : videoInfo.video_visibility === 'PUBLIC'
+                      ? 'الفيديو التعريفي: مرفوع ومتاح للجميع (PUBLIC)'
+                      : 'الفيديو التعريفي: مرفوع ومتاح للشركات المعتمدة'}
+                  </span>
                 </div>
               </div>
             </div>

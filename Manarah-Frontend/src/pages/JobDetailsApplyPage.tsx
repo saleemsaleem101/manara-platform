@@ -10,6 +10,7 @@ import { MatchReasonDetails } from '../components/MatchReasonDetails'
 import { useProfile } from '../context/ProfileContext'
 import { api } from '../services/api'
 import type { Job, JobApplication, MatchDetailsBreakdown } from '../types'
+import { getQualificationLabel } from '../utils/qualifications'
 
 export const JobDetailsApplyPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -398,7 +399,7 @@ export const JobDetailsApplyPage: React.FC = () => {
               </div>
               <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
                 <span className="text-[#64748B] dark:text-slate-400">المؤهل الأدنى:</span>
-                <span className="font-bold text-[#0F172A] dark:text-slate-200">{job.required_qualification || 'بكالوريوس'}</span>
+                <span className="font-bold text-[#0F172A] dark:text-slate-200">{getQualificationLabel(job.required_qualification)}</span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
                 <span className="text-[#64748B] dark:text-slate-400">الخبرة والتدريب المطلوبة:</span>

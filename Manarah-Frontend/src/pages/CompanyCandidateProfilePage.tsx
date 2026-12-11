@@ -9,6 +9,7 @@ import { ApplicationMessagesModal } from '../components/ApplicationMessagesModal
 import { api } from '../services/api'
 import type { CandidateProfile, ApplicationStatusHistoryItem, MatchWeightsSummary, ApplicationStatus } from '../types'
 import { getEmbedVideoInfo, getVideoSourceUrl } from '../utils/video'
+import { getQualificationLabel } from '../utils/qualifications'
 
 export const CompanyCandidateProfilePage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -397,7 +398,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                       >
                         <div>
                           <div className="text-xs font-black text-[#0F172A] dark:text-white">
-                            {q.degree === 'DIPLOMA' ? 'دبلوم' : q.degree === 'MASTER' ? 'ماجستير' : q.degree === 'DOCTORATE' ? 'دكتوراه' : 'بكالوريوس'}{' '}
+                            {getQualificationLabel(q.degree)}{' '}
                             {q.major_name || ''}
                           </div>
                           <div className="text-[11px] text-[#6C4F3D] dark:text-slate-400">

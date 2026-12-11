@@ -5,6 +5,10 @@
  */
 
 import { ApiError } from '../types'
+import {
+  isSupabaseStorageConfigured,
+  uploadAssetToSupabase,
+} from '../utils/supabaseStorage'
 import type {
   AuthUser,
   BackendProfile,
@@ -137,6 +141,7 @@ export const api = {
     university?: string
     major?: string
     specialization?: string
+    privacy_accepted?: boolean
   }): Promise<AuthResponse> {
     const result = await request<AuthResponse>('/auth/register/', {
       method: 'POST',
@@ -318,6 +323,40 @@ export const api = {
     })
   },
 
+  async saveImageUrl(
+    image_url: string,
+    type: 'general' | 'profile' | 'logo' | 'project' = 'project'
+  ): Promise<{ message: string; image_url: string; file_size: number }> {
+    return request<{ message: string; image_url: string; file_size: number }>('/profiles/upload/image/', {
+      method: 'POST',
+      body: JSON.stringify({ image_url, type }),
+    })
+  },
+
+  async uploadImageWithCloudFallback(
+    file: File,
+    type: 'general' | 'profile' | 'logo' | 'project' = 'project'
+  ): Promise<{ message: string; image_url: string; file_size: number }> {
+    if (isSupabaseStorageConfigured()) {
+      const category =
+        type === 'profile' ? 'profile_image' : type === 'logo' ? 'company_logo' : 'project_image'
+      try {
+        const publicUrl = await uploadAssetToSupabase(file, category)
+        if (type === 'profile' || type === 'logo') {
+          return await this.saveImageUrl(publicUrl, type)
+        }
+        return {
+          message: 'تم رفع الصورة إلى التخزين السحابي بنجاح ✓',
+          image_url: publicUrl,
+          file_size: file.size,
+        }
+      } catch {
+        // Fallback transparently to Django multipart upload
+      }
+    }
+    return this.uploadImage(file, type)
+  },
+
   // 9.5 الخبرات العملية وسجلات التدريب الميداني بالأشهر (FR-05, FR-15)
   async getGraduateExperiences(): Promise<ExperienceItem[]> {
     const data = await request<ExperienceItem[] | { results: ExperienceItem[] }>('/profiles/graduate/experiences/')
@@ -368,6 +407,20 @@ export const api = {
       method: 'POST',
       body: formData,
     })
+  },
+
+  async uploadGraduateCVWithCloudFallback(
+    file: File
+  ): Promise<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }> {
+    if (isSupabaseStorageConfigured()) {
+      try {
+        const publicUrl = await uploadAssetToSupabase(file, 'cv_file')
+        return await this.saveGraduateCVUrl(publicUrl)
+      } catch {
+        // Fallback transparently to Django multipart upload
+      }
+    }
+    return this.uploadGraduateCV(file)
   },
 
   async saveGraduateCVUrl(cv_file_url: string): Promise<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }> {
@@ -465,6 +518,23 @@ export const api = {
       headers: customHeaders,
       body: isFormData ? data : JSON.stringify(data),
     })
+  },
+
+  async uploadCRDocumentWithCloudFallback(
+    file: File,
+    overrideToken?: string
+  ): Promise<{ message: string; cr_document_url: string }> {
+    if (isSupabaseStorageConfigured()) {
+      try {
+        const publicUrl = await uploadAssetToSupabase(file, 'cr_document')
+        return await this.uploadCRDocument({ cr_document_url: publicUrl }, overrideToken)
+      } catch {
+        // Fallback transparently to Django FormData upload
+      }
+    }
+    const crForm = new FormData()
+    crForm.append('cr_document', file)
+    return this.uploadCRDocument(crForm, overrideToken)
   },
 
   // 15. الشواغر والفرص الوظيفية وتتبع الطلبات (Screen 09 / FR-10, FR-12, FR-13, FR-14, FR-30)
@@ -610,14 +680,14 @@ export const api = {
 
   // 20. استخراج وتصدير تقارير الأداء (Screen 12 / FR-21)
   async getAdminReport(
-    type: 'jobs' | 'skills' | 'match_scores' | 'companies' | 'hiring_funnel',
+    type: 'jobs' | 'skills' | 'match_scores' | 'specializations' | 'companies' | 'hiring_funnel',
     format: 'csv' | 'json' = 'json'
   ): Promise<Record<string, unknown> | string> {
     return request<Record<string, unknown> | string>(`/admin-panel/reports/?type=${type}&format=${format}`)
   },
 
   async downloadAdminReport(
-    type: 'jobs' | 'skills' | 'match_scores' | 'companies' | 'hiring_funnel',
+    type: 'jobs' | 'skills' | 'match_scores' | 'specializations' | 'companies' | 'hiring_funnel',
     format: 'pdf' | 'excel' | 'csv'
   ): Promise<Blob> {
     const authHeader = getAuthHeader()

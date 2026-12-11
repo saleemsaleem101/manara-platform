@@ -41,7 +41,11 @@ export const AdminDashboardReportsPage: React.FC = () => {
   const [previewDoc, setPreviewDoc] = useState<{ companyName: string; crNumber: string; url?: string } | null>(null)
 
   // Report Modal State
-  const [activeReport, setActiveReport] = useState<{ title: string; type: 'jobs' | 'skills' | 'match_scores' | 'hiring_funnel'; data: Record<string, unknown>[] | Record<string, unknown> | string } | null>(null)
+  const [activeReport, setActiveReport] = useState<{
+    title: string
+    type: 'jobs' | 'skills' | 'match_scores' | 'specializations' | 'companies' | 'hiring_funnel'
+    data: Record<string, unknown>[] | Record<string, unknown> | string
+  } | null>(null)
   const [isExporting, setIsExporting] = useState<string | null>(null)
 
   const showNotification = (text: string, type: 'success' | 'error' = 'success') => {
@@ -132,7 +136,7 @@ export const AdminDashboardReportsPage: React.FC = () => {
   }
 
   const handleExportReport = async (
-    type: 'jobs' | 'skills' | 'match_scores' | 'hiring_funnel',
+    type: 'jobs' | 'skills' | 'match_scores' | 'specializations' | 'companies' | 'hiring_funnel',
     format: 'pdf' | 'excel' | 'csv',
     label: string
   ) => {
@@ -439,48 +443,95 @@ export const AdminDashboardReportsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Report 2 */}
+              {/* Report 2: Weighted Matching Scores Efficiency */}
               <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-5 shadow-sm space-y-2 hover:border-[#38BDF8] transition">
                 <h3 className="text-sm font-black text-[#0F172A] dark:text-white">
                   تقرير كفاءة خوارزمية المطابقة الموزونة
                 </h3>
                 <p className="text-xs text-[#6C4F3D] dark:text-slate-400 leading-relaxed">
-                  تحليل أداء عوامل الأوزان ومتوسط درجات التوافق المحققة
+                  تحليل أداء عوامل الأوزان وتوزيع درجات التوافق المحققة
                 </p>
-                <div className="pt-1">
+                <div className="pt-1 flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={Boolean(isExporting)}
-                    onClick={() => handleExportReport('skills', 'excel', 'تقرير كفاءة خوارزمية المطابقة الموزونة')}
-                    className="py-2.5 px-6 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-xs transition shadow-md hover:shadow-sky-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={() => handleExportReport('match_scores', 'excel', 'تقرير كفاءة خوارزمية المطابقة الموزونة')}
+                    className="py-2.5 px-5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-xs transition shadow-md hover:shadow-sky-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {isExporting === 'match_scores' ? (
+                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    ) : null}
+                    <span>تصدير Excel</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('match_scores', 'pdf', 'تقرير كفاءة خوارزمية المطابقة الموزونة')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
+                  >
+                    PDF
+                  </button>
+                </div>
+              </div>
+
+              {/* Report 3: Universities & Specializations Demand */}
+              <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-5 shadow-sm space-y-2 hover:border-[#38BDF8] transition">
+                <h3 className="text-sm font-black text-[#0F172A] dark:text-white">
+                  تقرير الجامعات والتخصصات الأكثر طلباً
+                </h3>
+                <p className="text-xs text-[#6C4F3D] dark:text-slate-400 leading-relaxed">
+                  مؤشرات احتياج سوق العمل للتخصصات الأكاديمية وتوزيع الخريجين بالجامعات
+                </p>
+                <div className="pt-1 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('specializations', 'csv', 'تقرير الجامعات والتخصصات الأكثر طلباً')}
+                    className="py-2.5 px-5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-xs transition shadow-md hover:shadow-sky-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {isExporting === 'specializations' ? (
+                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    ) : null}
+                    <span>تصدير CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('specializations', 'excel', 'تقرير الجامعات والتخصصات الأكثر طلباً')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
+                  >
+                    Excel
+                  </button>
+                </div>
+              </div>
+
+              {/* Report 4: Required Market Skills */}
+              <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-5 shadow-sm space-y-2 hover:border-[#38BDF8] transition">
+                <h3 className="text-sm font-black text-[#0F172A] dark:text-white">
+                  تقرير المهارات المطلوبة وتغطية السوق
+                </h3>
+                <p className="text-xs text-[#6C4F3D] dark:text-slate-400 leading-relaxed">
+                  أكثر المهارات انتشاراً لدى الخريجين مقارنة بطلب الوظائف الفعلية
+                </p>
+                <div className="pt-1 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('skills', 'excel', 'تقرير المهارات المطلوبة وتغطية السوق')}
+                    className="py-2.5 px-5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-xs transition shadow-md hover:shadow-sky-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     {isExporting === 'skills' ? (
                       <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : null}
                     <span>تصدير Excel</span>
                   </button>
-                </div>
-              </div>
-
-              {/* Report 3 */}
-              <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-5 shadow-sm space-y-2 hover:border-[#38BDF8] transition">
-                <h3 className="text-sm font-black text-[#0F172A] dark:text-white">
-                  تقرير الجامعات والتخصصات الأكثر طلباً
-                </h3>
-                <p className="text-xs text-[#6C4F3D] dark:text-slate-400 leading-relaxed">
-                  مؤشرات احتياج سوق العمل والمهارات الشاغرة
-                </p>
-                <div className="pt-1">
                   <button
                     type="button"
                     disabled={Boolean(isExporting)}
-                    onClick={() => handleExportReport('match_scores', 'csv', 'تقرير الجامعات والتخصصات الأكثر طلباً')}
-                    className="py-2.5 px-6 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-xs transition shadow-md hover:shadow-sky-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={() => handleExportReport('skills', 'csv', 'تقرير المهارات المطلوبة وتغطية السوق')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
                   >
-                    {isExporting === 'match_scores' ? (
-                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    ) : null}
-                    <span>تصدير CSV</span>
+                    CSV
                   </button>
                 </div>
               </div>
