@@ -3,7 +3,6 @@ import re
 import uuid
 from urllib.parse import urlparse
 
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import models
@@ -15,7 +14,7 @@ from rest_framework import generics, permissions, status
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 
 from .models import (
     Major,
@@ -255,8 +254,9 @@ class SubmitCompanyVerificationView(APIView):
 # ============================================================
 class MajorListCreateView(generics.ListCreateAPIView):
     """عرض قائمة التخصصات الأكاديمية (للجميع) أو إضافة تخصص جديد (لمدير النظام فقط)."""
-    queryset = Major.objects.all()
+    queryset = Major.objects.select_related('parent_major').all().order_by('id')
     serializer_class = MajorSerializer
+    pagination_class = None
 
     def get_permissions(self):
         if self.request.method == 'POST':
@@ -587,7 +587,7 @@ class VideoUploadView(APIView):
     """
 
     permission_classes = [IsGraduate]
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
     throttle_scope = "video_upload"
 
     MAX_SIZE_MB = 20
@@ -709,11 +709,13 @@ class VideoStreamView(APIView):
 
         can_view = False
         if user.is_authenticated:
-            if user.id == profile.user_id or getattr(user, "role", "") == "ADMIN":
-                can_view = True
-            elif visibility == "PUBLIC":
-                can_view = True
-            elif visibility == "COMPANIES_ONLY" and getattr(user, "role", "") == "COMPANY":
+            user_role = getattr(user, "role", "")
+            if (
+                user.id == profile.user_id
+                or user_role == "ADMIN"
+                or visibility == "PUBLIC"
+                or (visibility == "COMPANIES_ONLY" and user_role == "COMPANY")
+            ):
                 can_view = True
         elif visibility == "PUBLIC":
             can_view = True
@@ -787,13 +789,12 @@ class CVUploadView(APIView):
     """
 
     permission_classes = [IsGraduate]
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     ALLOWED_CONTENT_TYPES = {
         "application/pdf",
         "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/octet-stream",
     }
     MAX_SIZE_MB = 10
 
@@ -835,15 +836,60 @@ class CVUploadView(APIView):
         file_url = default_storage.url(saved_path)
 
         profile.cv_file = file_url
-        profile.save(update_fields=["cv_file"])
+        profile.cv_file_url = file_url
+        profile.save(update_fields=["cv_file", "cv_file_url"])
 
         return Response(
             {
                 "message": "تم رفع ملف السيرة الذاتية بنجاح.",
                 "cv_file": file_url,
+                "cv_file_url": file_url,
+                "cv_url": file_url,
             },
             status=status.HTTP_200_OK,
         )
+
+    def patch(self, request):
+        raw_url = str(request.data.get("cv_file_url") or request.data.get("cv_url") or "").strip()
+        if not raw_url:
+            return Response(
+                {"error": "يرجى تزويد رابط السيرة الذاتية."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if raw_url.lower().startswith(("javascript:", "data:", "vbscript:")):
+            return Response(
+                {"error": "رابط السيرة الذاتية غير آمن أو غير صالح."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        profile, _ = GraduateProfile.objects.get_or_create(user=request.user)
+        profile.cv_file_url = raw_url
+        profile.cv_file = raw_url
+        profile.save(update_fields=["cv_file_url", "cv_file"])
+        return Response(
+            {
+                "message": "تم حفظ رابط السيرة الذاتية بنجاح.",
+                "cv_file": raw_url,
+                "cv_file_url": raw_url,
+                "cv_url": raw_url,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request):
+        from django.core.files.storage import default_storage
+        profile, _ = GraduateProfile.objects.get_or_create(user=request.user)
+        for existing_url in (profile.cv_file, profile.cv_file_url):
+            if existing_url and '/media/' in existing_url:
+                old_rel = existing_url.split('/media/', 1)[-1]
+                if default_storage.exists(old_rel):
+                    try:
+                        default_storage.delete(old_rel)
+                    except Exception:
+                        pass
+        profile.cv_file = ''
+        profile.cv_file_url = ''
+        profile.save(update_fields=["cv_file", "cv_file_url"])
+        return Response({"message": "تم حذف السيرة الذاتية."}, status=status.HTTP_200_OK)
 
 
 # ============================================================
@@ -906,10 +952,8 @@ class ImageUploadView(APIView):
         image_file.seek(0)
 
         is_valid_magic = (
-            file_bytes.startswith(b'\xff\xd8\xff')  # JPEG
-            or file_bytes.startswith(b'\x89PNG\r\n\x1a\n')  # PNG
-            or (file_bytes.startswith(b'RIFF') and b'WEBP' in file_bytes[:16])  # WebP
-            or file_bytes.startswith(b'GIF87a') or file_bytes.startswith(b'GIF89a')  # GIF
+            file_bytes.startswith((b'\xff\xd8\xff', b'\x89PNG\r\n\x1a\n', b'GIF87a', b'GIF89a'))
+            or (file_bytes.startswith(b'RIFF') and b'WEBP' in file_bytes[:16])
         )
 
         if not is_valid_magic:

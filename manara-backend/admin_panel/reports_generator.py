@@ -1,15 +1,17 @@
 import io
 import os
 import csv
-from datetime import datetime
-from typing import Any, Dict, List, Union
+from typing import Any
+from django.utils import timezone
 
 try:
     import arabic_reshaper
     from bidi.algorithm import get_display
 except ImportError:
     arabic_reshaper = None
-    get_display = lambda text: text
+
+    def get_display(text):
+        return text
 
 try:
     import openpyxl
@@ -108,7 +110,7 @@ def generate_pdf_report(report_type: str, data: Any) -> bytes:
             ar(report_title),
         ],
         [
-            ar(f"تاريخ التصدير: {datetime.now().strftime('%Y-%m-%d %H:%M')}"),
+            ar(f"تاريخ التصدير: {timezone.localtime().strftime('%Y-%m-%d %H:%M')}"),
             ar(report_subtitle),
         ],
     ]
@@ -378,7 +380,7 @@ def generate_excel_report(report_type: str, data: Any) -> bytes:
 
     ws.merge_cells("A2:F2")
     sub_cell = ws["A2"]
-    sub_cell.value = f"تاريخ ووقت استخراج التقرير: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} • نظام منارة للذكاء الاصطناعي"
+    sub_cell.value = f"تاريخ ووقت استخراج التقرير: {timezone.localtime().strftime('%Y-%m-%d %H:%M:%S')} • نظام منارة للذكاء الاصطناعي"
     sub_cell.font = font_sub
     sub_cell.alignment = align_center
     ws.row_dimensions[2].height = 20

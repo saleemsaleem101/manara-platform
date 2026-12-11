@@ -8,6 +8,12 @@ from .views import (
     JobAdminDetailView,
     DashboardStatsView,
     ReportsView,
+    AdminSkillListCreateView,
+    AdminSkillDetailView,
+    AdminSkillAliasListCreateView,
+    AdminSkillAliasDetailView,
+    AdminMajorListCreateView,
+    AdminMajorDetailView,
 )
 
 urlpatterns = [
@@ -31,4 +37,10 @@ urlpatterns = [
     ),
     path('dashboard/', DashboardStatsView.as_view(), name='admin-dashboard'),
     path('reports/', ReportsView.as_view(), name='admin-reports'),
+    path('skills/', AdminSkillListCreateView.as_view(), name='admin-skills'),
+    path('skills/<int:pk>/', AdminSkillDetailView.as_view(), name='admin-skill-detail'),
+    path('skill-aliases/', AdminSkillAliasListCreateView.as_view(), name='admin-skill-aliases'),
+    path('skill-aliases/<int:pk>/', AdminSkillAliasDetailView.as_view(), name='admin-skill-alias-detail'),
+    path('majors/', AdminMajorListCreateView.as_view(), name='admin-majors'),
+    path('majors/<int:pk>/', AdminMajorDetailView.as_view(), name='admin-major-detail'),
 ]

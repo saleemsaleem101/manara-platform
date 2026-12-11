@@ -5,8 +5,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from .models import MatchingResult
 from .serializers import MatchingResultSerializer
 from .services import MatchingService
-from jobs.models import Job, Application
-from profiles.models import GraduateProfile
+from jobs.models import Job
 
 
 class ApplicationMatchResultView(generics.RetrieveAPIView):

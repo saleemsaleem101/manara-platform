@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from accounts.models import User
-from profiles.models import Company
+from profiles.models import Company, Major, Skill, SkillAlias
 
 
 class UserManagementSerializer(serializers.ModelSerializer):
@@ -79,3 +79,90 @@ class JobAdminSerializer(serializers.ModelSerializer):
 
     def get_company_verified(self, obj):
         return bool(obj.company and obj.company.verification_status == 'APPROVED')
+
+
+class SkillAdminSerializer(serializers.ModelSerializer):
+    """سيريالايزر إدارة المهارات المعيارية لمدير النظام (الشكل 3-1 / الشكل 3-8)."""
+    aliases_count = serializers.IntegerField(source='aliases.count', read_only=True)
+    graduates_count = serializers.IntegerField(source='graduate_holders.count', read_only=True)
+    jobs_count = serializers.IntegerField(source='job_requirements.count', read_only=True)
+    aliases_preview = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Skill
+        fields = ('id', 'name', 'category', 'aliases_count', 'graduates_count', 'jobs_count', 'aliases_preview')
+
+    def get_aliases_preview(self, obj):
+        return [a.alias_name for a in obj.aliases.all()[:6]]
+
+    def validate_name(self, value):
+        clean = str(value or '').strip()
+        if not clean:
+            raise serializers.ValidationError('اسم المهارة لا يمكن أن يكون فارغاً.')
+        qs = Skill.objects.filter(name__iexact=clean)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('هذه المهارة مسجلة بالفعل في القاموس الموحد.')
+        return clean
+
+
+class SkillAliasAdminSerializer(serializers.ModelSerializer):
+    """سيريالايزر إدارة مترادفات المهارات لمدير النظام (SKILL_ALIASES / Manage Skills & Aliases)."""
+    skill_name = serializers.ReadOnlyField(source='skill.name')
+
+    class Meta:
+        model = SkillAlias
+        fields = ('id', 'skill', 'skill_name', 'alias_name', 'normalized_alias', 'created_at')
+        read_only_fields = ('normalized_alias', 'created_at')
+
+    def to_internal_value(self, data):
+        if hasattr(data, 'copy'):
+            data = data.copy()
+        else:
+            data = dict(data)
+        if 'skill_id' in data and 'skill' not in data:
+            data['skill'] = data['skill_id']
+        if 'skill' not in data and 'skill_name' in data:
+            sk = Skill.objects.filter(name__iexact=str(data['skill_name']).strip()).first()
+            if sk:
+                data['skill'] = sk.id
+        return super().to_internal_value(data)
+
+    def validate_alias_name(self, value):
+        clean = str(value or '').strip()
+        if not clean:
+            raise serializers.ValidationError('صيغة المترادف لا يمكن أن تكون فارغة.')
+        qs = SkillAlias.objects.filter(alias_name__iexact=clean)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('هذا المترادف مسجل بالفعل.')
+        return clean
+
+
+class MajorAdminSerializer(serializers.ModelSerializer):
+    """سيريالايزر إدارة التخصصات الهرمية لمدير النظام."""
+    parent_major_name = serializers.ReadOnlyField(source='parent_major.major_name')
+    is_computing_major = serializers.ReadOnlyField()
+
+    class Meta:
+        model = Major
+        fields = ('id', 'major_name', 'college', 'major_family', 'parent_major', 'parent_major_name', 'is_computing_major')
+
+    def validate_major_name(self, value):
+        clean = str(value or '').strip()
+        if not clean:
+            raise serializers.ValidationError('اسم التخصص لا يمكن أن يكون فارغاً.')
+        qs = Major.objects.filter(major_name__iexact=clean)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('هذا التخصص مسجل بالفعل.')
+        return clean
+
+    def validate(self, attrs):
+        parent = attrs.get('parent_major')
+        if self.instance is not None and parent is not None and parent.id == self.instance.id:
+            raise serializers.ValidationError({'parent_major': 'لا يمكن أن يكون التخصص أباً لنفسه.'})
+        return attrs

@@ -1,5 +1,4 @@
 import logging
-from typing import Any
 from urllib.parse import quote, unquote
 
 from django.conf import settings
@@ -8,7 +7,6 @@ from django.contrib.auth.password_validation import validate_password as django_
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -17,7 +15,7 @@ from rest_framework.views import APIView
 from rest_framework.throttling import AnonRateThrottle
 
 from .models import User
-from .serializers import UserRegistrationSerializer, UserSerializer
+from .serializers import UserRegistrationSerializer, UserSerializer, ChangePasswordSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -205,9 +203,10 @@ class LoginView(APIView):
         if not user:
             from accounts.models import User
             matched_user = User.objects.filter(email__iexact=email).first()
-            if matched_user:
-                if matched_user.check_password(password) or matched_user.check_password(password.strip()):
-                    user = matched_user
+            if matched_user and (
+                matched_user.check_password(password) or matched_user.check_password(password.strip())
+            ):
+                user = matched_user
 
         if user:
             if not user.email_verified:
@@ -461,8 +460,8 @@ class PasswordResetRequestView(APIView):
                     html_message=html_reset,
                     fail_silently=False,
                 )
-            except Exception as e:
-                logger.error("Failed to send reset email to %s: %s", user.email, e, exc_info=True)
+            except Exception:
+                logger.exception("Failed to send reset email to %s", user.email)
 
             if settings.DEBUG:
                 print(
@@ -550,6 +549,43 @@ class PasswordResetConfirmView(APIView):
         return Response(
             {
                 "message": "تم تحديث كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول بكلمة المرور الجديدة."
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ChangePasswordView(APIView):
+    """
+    تغيير كلمة المرور للمستخدم المصادق عليه حالياً وتدوير التوكن الأمني (صفحة إعدادات الحساب 6.9.3).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data, context={'request': request})
+        if not serializer.is_valid():
+            errors = []
+            for val in serializer.errors.values():
+                if isinstance(val, list):
+                    errors.extend(str(item) for item in val)
+                else:
+                    errors.append(str(val))
+            return Response(
+                {"error": " • ".join(errors) if errors else "البيانات المدخلة غير صالحة.", "details": serializer.errors},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = request.user
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password"])
+
+        # تدوير رمز الجلسة لحماية الحساب وإرجاع رمز جديد صالح للجلسة الحالية
+        Token.objects.filter(user=user).delete()
+        new_token = Token.objects.create(user=user)
+
+        return Response(
+            {
+                "message": "تم تغيير كلمة المرور بنجاح وتحديث رمز جلستك.",
+                "token": new_token.key,
             },
             status=status.HTTP_200_OK,
         )

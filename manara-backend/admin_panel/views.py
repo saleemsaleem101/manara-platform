@@ -1,5 +1,4 @@
-import csv
-from django.db import transaction
+from django.db import models, transaction
 from django.db.models import Count, Avg
 from django.utils import timezone
 from django.http import HttpResponse
@@ -10,7 +9,7 @@ from rest_framework.response import Response
 
 from accounts.models import User
 from accounts.permissions import IsAdminRole
-from profiles.models import Company, GraduateSkill
+from profiles.models import Company, GraduateSkill, Major, Skill, SkillAlias
 from jobs.models import Job, Application, ApplicationStatusHistory
 from matching.models import MatchingResult
 from notifications.services import create_notification
@@ -18,6 +17,9 @@ from .serializers import (
     UserManagementSerializer,
     CompanyVerificationSerializer,
     JobAdminSerializer,
+    SkillAdminSerializer,
+    SkillAliasAdminSerializer,
+    MajorAdminSerializer,
 )
 from .reports_generator import (
     generate_pdf_report,
@@ -425,15 +427,98 @@ class ReportsView(APIView):
             response["Content-Disposition"] = f'attachment; filename="report_{report_type}.csv"'
             return response
 
-        is_empty = False
-        if isinstance(data, list) and len(data) == 0:
-            is_empty = True
-        elif isinstance(data, dict) and data.get("total", data.get("total_applications", 0)) == 0:
-            is_empty = True
+        is_empty = (
+            (isinstance(data, list) and len(data) == 0)
+            or (isinstance(data, dict) and data.get("total", data.get("total_applications", 0)) == 0)
+        )
 
         response_payload = {"type": report_type, "data": data}
         if is_empty:
             response_payload["message"] = "عدم وجود نتائج"
 
         return Response(response_payload, status=status.HTTP_200_OK)
+
+
+# ============================================================
+# إدارة قاموس المهارات والمترادفات والتخصصات لمدير النظام (الشكل 3-1 / الشكل 3-8)
+# ============================================================
+class AdminSkillListCreateView(generics.ListCreateAPIView):
+    """عرض وإضافة المهارات المعيارية في القاموس الموحد لمدير النظام."""
+    serializer_class = SkillAdminSerializer
+    permission_classes = [IsAdminRole]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = Skill.objects.prefetch_related('aliases').all().order_by('name')
+        search = str(self.request.query_params.get('search') or '').strip()
+        category = str(self.request.query_params.get('category') or '').strip().upper()
+        if category in ('TECHNICAL', 'SOFT'):
+            qs = qs.filter(category=category)
+        if search:
+            qs = qs.filter(
+                models.Q(name__icontains=search) | models.Q(aliases__alias_name__icontains=search)
+            ).distinct()
+        return qs
+
+
+class AdminSkillDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """تعديل أو حذف مهارة من القاموس الموحد لمدير النظام."""
+    serializer_class = SkillAdminSerializer
+    permission_classes = [IsAdminRole]
+    queryset = Skill.objects.prefetch_related('aliases').all()
+
+
+class AdminSkillAliasListCreateView(generics.ListCreateAPIView):
+    """عرض وإضافة مترادفات المهارات (SKILL_ALIASES) لمدير النظام."""
+    serializer_class = SkillAliasAdminSerializer
+    permission_classes = [IsAdminRole]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = SkillAlias.objects.select_related('skill').all().order_by('skill__name', 'alias_name')
+        search = str(self.request.query_params.get('search') or '').strip()
+        skill_id = self.request.query_params.get('skill_id')
+        if skill_id:
+            try:
+                qs = qs.filter(skill_id=int(skill_id))
+            except (TypeError, ValueError):
+                pass
+        if search:
+            qs = qs.filter(
+                models.Q(alias_name__icontains=search) | models.Q(skill__name__icontains=search)
+            )
+        return qs
+
+
+class AdminSkillAliasDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """تعديل أو حذف مترادفة مهارة لمدير النظام."""
+    serializer_class = SkillAliasAdminSerializer
+    permission_classes = [IsAdminRole]
+    queryset = SkillAlias.objects.select_related('skill').all()
+
+
+class AdminMajorListCreateView(generics.ListCreateAPIView):
+    """عرض وإضافة التخصصات الأكاديمية الهرمية لمدير النظام."""
+    serializer_class = MajorAdminSerializer
+    permission_classes = [IsAdminRole]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = Major.objects.select_related('parent_major').all().order_by('id')
+        search = str(self.request.query_params.get('search') or '').strip()
+        family = str(self.request.query_params.get('major_family') or '').strip().upper()
+        if family in ('COMPUTING', 'OTHER'):
+            qs = qs.filter(major_family=family)
+        if search:
+            qs = qs.filter(
+                models.Q(major_name__icontains=search) | models.Q(college__icontains=search)
+            )
+        return qs
+
+
+class AdminMajorDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """تعديل أو حذف تخصص أكاديمي لمدير النظام."""
+    serializer_class = MajorAdminSerializer
+    permission_classes = [IsAdminRole]
+    queryset = Major.objects.select_related('parent_major').all()
 

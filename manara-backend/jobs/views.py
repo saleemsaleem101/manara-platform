@@ -621,7 +621,7 @@ class ApplicationMessagesView(APIView):
         )
 
     def post(self, request, pk):
-        app, is_grad, is_comp = _get_authorized_application_for_chat(
+        app, is_grad, _is_comp = _get_authorized_application_for_chat(
             request.user, pk, allow_admin=False
         )
         if app.status == "WITHDRAWN":

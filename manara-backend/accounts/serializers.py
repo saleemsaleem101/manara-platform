@@ -123,3 +123,31 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ('id', 'name', 'email', 'phone', 'role', 'is_active', 'email_verified', 'created_at')
         read_only_fields = ('role', 'is_active', 'email_verified', 'created_at')
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """سيريالايزر تغيير كلمة المرور للمستخدم المسجّل حالياً (6.9.3 / إعدادات الحساب)."""
+    current_password = serializers.CharField(write_only=True, required=True)
+    new_password = serializers.CharField(write_only=True, required=True)
+    confirm_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+
+    def validate_current_password(self, value):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not user or not user.check_password(value):
+            raise serializers.ValidationError('كلمة المرور الحالية غير صحيحة.')
+        return value
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        current_pwd = attrs.get('current_password', '')
+        new_pwd = attrs.get('new_password', '')
+        confirm_pwd = attrs.get('confirm_password')
+
+        if confirm_pwd not in (None, '') and new_pwd != confirm_pwd:
+            raise serializers.ValidationError({'confirm_password': 'تأكيد كلمة المرور الجديدة غير متطابق.'})
+        if new_pwd == current_pwd:
+            raise serializers.ValidationError({'new_password': 'كلمة المرور الجديدة يجب أن تختلف عن الحالية.'})
+        django_validate_password(new_pwd, user=user)
+        return attrs

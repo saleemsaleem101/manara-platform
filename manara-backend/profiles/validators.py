@@ -2,12 +2,10 @@
 وحدة التحقق من صحة الملفات المرفوعة لمنصة منارة (FR-27 ومخطط الأصناف الشكل 3-10).
 تتحقق من نوع الملف وحجمه وتوقيعه الرقمي (Magic Bytes) قبل الحفظ.
 """
-from typing import Optional, Set, Tuple
 from django.core.exceptions import ValidationError
-from django.conf import settings
 
 
-ALLOWED_VIDEO_TYPES: Set[str] = {
+ALLOWED_VIDEO_TYPES: set[str] = {
     "video/mp4",
     "video/avi",
     "video/quicktime",
@@ -16,14 +14,14 @@ ALLOWED_VIDEO_TYPES: Set[str] = {
     "video/x-msvideo",
 }
 
-ALLOWED_IMAGE_TYPES: Set[str] = {
+ALLOWED_IMAGE_TYPES: set[str] = {
     "image/jpeg",
     "image/png",
     "image/webp",
     "image/gif",
 }
 
-ALLOWED_DOCUMENT_TYPES: Set[str] = {
+ALLOWED_DOCUMENT_TYPES: set[str] = {
     "application/pdf",
     "application/msword",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -33,9 +31,9 @@ ALLOWED_DOCUMENT_TYPES: Set[str] = {
 def validate_file(
     file,
     max_size_mb: int = 20,
-    allowed_content_types: Optional[Set[str]] = None,
+    allowed_content_types: set[str] | None = None,
     raise_exception: bool = False
-) -> Tuple[bool, Optional[str]]:
+) -> tuple[bool, str | None]:
     """
     دالة التحقق المستقلة من الملفات المرفوعة (+ validateFile في مخطط الأصناف و FR-27).
     
@@ -101,10 +99,8 @@ def validate_file(
 
             elif content_type in ALLOWED_IMAGE_TYPES or (not content_type and any(t in ALLOWED_IMAGE_TYPES for t in (allowed_content_types or []))):
                 is_valid_image = (
-                    file_bytes.startswith(b"\xff\xd8\xff")  # JPEG
-                    or file_bytes.startswith(b"\x89PNG\r\n\x1a\n")  # PNG
-                    or (file_bytes.startswith(b"RIFF") and b"WEBP" in file_bytes[:16])  # WebP
-                    or file_bytes.startswith(b"GIF87a") or file_bytes.startswith(b"GIF89a")  # GIF
+                    file_bytes.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a"))
+                    or (file_bytes.startswith(b"RIFF") and b"WEBP" in file_bytes[:16])
                 )
                 if not is_valid_image:
                     err = "محتوى وتوقيع الملف الرقمي لا يطابق صيغة صورة صالحة (PNG, JPG, WEBP, GIF)."
@@ -113,11 +109,7 @@ def validate_file(
                     return False, err
 
             elif content_type in ALLOWED_DOCUMENT_TYPES or (not content_type and any(t in ALLOWED_DOCUMENT_TYPES for t in (allowed_content_types or []))):
-                is_valid_doc = (
-                    file_bytes.startswith(b"%PDF")  # PDF
-                    or file_bytes.startswith(b"PK\x03\x04")  # DOCX (ZIP container)
-                    or file_bytes.startswith(b"\xd0\xcf\x11\xe0")  # DOC (OLE2 compound)
-                )
+                is_valid_doc = file_bytes.startswith((b"%PDF", b"PK\x03\x04", b"\xd0\xcf\x11\xe0"))
                 if not is_valid_doc:
                     err = "محتوى وتوقيع الملف الرقمي لا يطابق صيغة مستند صالح (PDF, DOC, DOCX)."
                     if raise_exception:
@@ -134,6 +126,6 @@ def validate_file(
     return True, None
 
 
-def validateFile(file, max_size_mb: int = 20, allowed_content_types: Optional[Set[str]] = None) -> Tuple[bool, Optional[str]]:
+def validateFile(file, max_size_mb: int = 20, allowed_content_types: set[str] | None = None) -> tuple[bool, str | None]:
     """دالة مطابقة تماماً للاسم الوارد في مخطط الأصناف (Class Diagram: validateFile)."""
     return validate_file(file, max_size_mb=max_size_mb, allowed_content_types=allowed_content_types)

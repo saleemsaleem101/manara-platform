@@ -343,7 +343,7 @@ class JobSerializer(serializers.ModelSerializer):
         if has_months_input and exp_months is not None and not has_years_input:
             attrs["required_exp"] = int(exp_months) // 12
         elif has_years_input and not has_months_input and self.instance and self.instance.required_exp_months is not None:
-            attrs["required_exp_months"] = int(round(float(attrs.get("required_exp") or 0) * 12))
+            attrs["required_exp_months"] = round(float(attrs.get("required_exp") or 0) * 12)
 
         job_status = attrs.get("status")
         if job_status and job_status not in dict(Job.STATUS_CHOICES):
