@@ -7,6 +7,7 @@ import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
 import { GraduateMatchBreakdownModal } from '../components/GraduateMatchBreakdownModal'
 import { ApplicationMessagesModal } from '../components/ApplicationMessagesModal'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { api } from '../services/api'
 import type { JobApplication, MatchWeightsSummary } from '../types'
 
@@ -15,16 +16,41 @@ export const ApplicationsTrackingPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Tabs: ALL, UNDER_REVIEW (includes SUBMITTED), SHORTLISTED, ACCEPTED, HIRED, REJECTED
+  // Tabs: ALL, UNDER_REVIEW (includes SUBMITTED), SHORTLISTED, ACCEPTED, HIRED, REJECTED, WITHDRAWN
   const [activeTab, setActiveTab] = useState<
-    'ALL' | 'UNDER_REVIEW' | 'SHORTLISTED' | 'ACCEPTED' | 'HIRED' | 'REJECTED'
+    'ALL' | 'UNDER_REVIEW' | 'SHORTLISTED' | 'ACCEPTED' | 'HIRED' | 'REJECTED' | 'WITHDRAWN'
   >('ALL')
 
-  // Selected App for Modal 13 & Messages Modal
+  // Selected App for Modal 13 & Messages Modal & Withdraw Confirmation
   const [selectedMatchApp, setSelectedMatchApp] = useState<JobApplication | null>(null)
   const [selectedMatchWeights, setSelectedMatchWeights] = useState<MatchWeightsSummary | undefined>(undefined)
   const [chatModalApp, setChatModalApp] = useState<JobApplication | null>(null)
   const [unreadByApp, setUnreadByApp] = useState<Record<string, number>>({})
+  const [withdrawTarget, setWithdrawTarget] = useState<JobApplication | null>(null)
+  const [isWithdrawing, setIsWithdrawing] = useState(false)
+  const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
+
+  const canWithdraw = (status: JobApplication['status']) =>
+    status === 'SUBMITTED' || status === 'UNDER_REVIEW' || status === 'SHORTLISTED'
+
+  const handleConfirmWithdraw = async () => {
+    if (!withdrawTarget) return
+    try {
+      setIsWithdrawing(true)
+      await api.withdrawApplication(withdrawTarget.id)
+      setApplications((prev) =>
+        prev.map((a) => (a.id === withdrawTarget.id ? { ...a, status: 'WITHDRAWN', messaging_unlocked: false } : a))
+      )
+      setFeedback({ text: `تم سحب طلب التوظيف لوظيفة "${withdrawTarget.job_title}" بنجاح.`, type: 'success' })
+      setWithdrawTarget(null)
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message
+      setFeedback({ text: msg || 'تعذّر سحب طلب التوظيف', type: 'error' })
+      setWithdrawTarget(null)
+    } finally {
+      setIsWithdrawing(false)
+    }
+  }
 
   const handleOpenMatchBreakdown = async (app: JobApplication) => {
     setSelectedMatchApp(app)
@@ -99,6 +125,21 @@ export const ApplicationsTrackingPage: React.FC = () => {
             <span>←</span>
           </Link>
         </div>
+
+        {feedback && (
+          <div
+            className={`p-4 rounded-2xl text-xs font-bold flex items-center justify-between border shadow-xs ${
+              feedback.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
+                : 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-900'
+            }`}
+          >
+            <span>{feedback.text}</span>
+            <button type="button" onClick={() => setFeedback(null)} className="font-black px-2 cursor-pointer">
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* Status Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#E8DEC8] dark:border-slate-800">
@@ -185,6 +226,21 @@ export const ApplicationsTrackingPage: React.FC = () => {
             مرفوض (
             <bdi dir="ltr">
               {applications.filter((a) => a.status === 'REJECTED').length}
+            </bdi>
+            )
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('WITHDRAWN')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+              activeTab === 'WITHDRAWN'
+                ? 'bg-slate-600 text-white shadow-sm font-black'
+                : 'bg-[#FAF7F2] dark:bg-slate-800 text-[#475569] dark:text-slate-300 hover:bg-[#E5D7C3]/50 dark:hover:bg-slate-700 border border-[#E8DEC8] dark:border-slate-700'
+            }`}
+          >
+            مسحوب (
+            <bdi dir="ltr">
+              {applications.filter((a) => a.status === 'WITHDRAWN').length}
             </bdi>
             )
           </button>
@@ -354,6 +410,16 @@ export const ApplicationsTrackingPage: React.FC = () => {
                           </span>
                         )}
                       </button>
+
+                      {canWithdraw(app.status) && (
+                        <button
+                          type="button"
+                          onClick={() => setWithdrawTarget(app)}
+                          className="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold transition cursor-pointer"
+                        >
+                          سحب الطلب
+                        </button>
+                      )}
                     </div>
 
                     <Link
@@ -403,6 +469,18 @@ export const ApplicationsTrackingPage: React.FC = () => {
           }
         />
       )}
+
+      {/* Confirm Withdraw Application Dialog (FR-13) */}
+      <ConfirmDialog
+        isOpen={Boolean(withdrawTarget)}
+        title="تأكيد سحب طلب التوظيف"
+        message={`هل أنت متأكد من سحب طلب التوظيف المقدم لوظيفة "${withdrawTarget?.job_title || ''}" لدى ${withdrawTarget?.company_name || ''}؟ لا يمكن التراجع عن هذا الإجراء.`}
+        confirmLabel="نعم، سحب الطلب"
+        variant="danger"
+        isLoading={isWithdrawing}
+        onConfirm={handleConfirmWithdraw}
+        onCancel={() => !isWithdrawing && setWithdrawTarget(null)}
+      />
     </div>
   )
 }

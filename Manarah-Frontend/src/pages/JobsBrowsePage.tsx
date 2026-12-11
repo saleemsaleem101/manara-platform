@@ -2,9 +2,11 @@ import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { api } from '../services/api'
+import { useMajors } from '../hooks/useMajors'
 import type { Job, JobApplication } from '../types'
 
 export const JobsBrowsePage: React.FC = () => {
+  const { majorNames } = useMajors()
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -167,10 +169,11 @@ export const JobsBrowsePage: React.FC = () => {
               className="w-full px-3 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 text-xs font-bold bg-[#FAF7F2] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:border-[#38BDF8] text-[#0F172A] dark:text-white"
             >
               <option value="الكل">التخصص: الكل</option>
-              <option value="هندسة البرمجيات">هندسة البرمجيات</option>
-              <option value="علوم الحاسوب">علوم الحاسوب</option>
-              <option value="نظم المعلومات">نظم المعلومات</option>
-              <option value="الأمن السيبراني">الأمن السيبراني</option>
+              {majorNames.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
             </select>
           </div>
 

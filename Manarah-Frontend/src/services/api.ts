@@ -29,6 +29,11 @@ import type {
   CandidateProfile,
   AdminUser,
   AdminJobItem,
+  MajorItem,
+  QualificationItem,
+  GraduateDirectoryItem,
+  AdminSkillItem,
+  AdminSkillAliasItem,
 } from '../types'
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
@@ -330,6 +335,68 @@ export const api = {
     await request(`/profiles/graduate/experiences/${id}/`, {
       method: 'DELETE',
     })
+  },
+
+  // 9.6 التخصصات الأكاديمية والمؤهلات والسيرة الذاتية CV واستعراض الخريجين (FR-05 / US-07)
+  async getMajors(): Promise<MajorItem[]> {
+    const data = await request<MajorItem[] | { results: MajorItem[] }>('/profiles/majors/')
+    return Array.isArray(data) ? data : data.results || []
+  },
+
+  async getGraduateQualifications(): Promise<QualificationItem[]> {
+    const data = await request<QualificationItem[] | { results: QualificationItem[] }>('/profiles/graduate/qualifications/')
+    return Array.isArray(data) ? data : data.results || []
+  },
+
+  async createGraduateQualification(payload: Partial<QualificationItem>): Promise<QualificationItem> {
+    return request<QualificationItem>('/profiles/graduate/qualifications/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteGraduateQualification(id: number): Promise<void> {
+    await request(`/profiles/graduate/qualifications/${id}/`, {
+      method: 'DELETE',
+    })
+  },
+
+  async uploadGraduateCV(file: File): Promise<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }> {
+    const formData = new FormData()
+    formData.append('cv', file)
+    return request<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }>('/profiles/graduate/cv/upload/', {
+      method: 'POST',
+      body: formData,
+    })
+  },
+
+  async saveGraduateCVUrl(cv_file_url: string): Promise<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }> {
+    return request<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }>('/profiles/graduate/cv/upload/', {
+      method: 'PATCH',
+      body: JSON.stringify({ cv_file_url }),
+    })
+  },
+
+  async deleteGraduateCV(): Promise<{ message: string }> {
+    return request<{ message: string }>('/profiles/graduate/cv/upload/', {
+      method: 'DELETE',
+    })
+  },
+
+  async getGraduates(params?: { search?: string; specialization?: string; university?: string; qualification?: string; skill_id?: number }): Promise<GraduateDirectoryItem[]> {
+    const query = new URLSearchParams()
+    if (params?.search) query.append('search', params.search)
+    if (params?.specialization) query.append('specialization', params.specialization)
+    if (params?.university) query.append('university', params.university)
+    if (params?.qualification) query.append('qualification', params.qualification)
+    if (params?.skill_id) query.append('skill_id', String(params.skill_id))
+    const qs = query.toString()
+    const data = await request<GraduateDirectoryItem[] | { results: GraduateDirectoryItem[] }>(`/profiles/graduates/${qs ? `?${qs}` : ''}`)
+    return Array.isArray(data) ? data : data.results || []
+  },
+
+  async getGraduateById(id: number): Promise<GraduateDirectoryItem> {
+    return request<GraduateDirectoryItem>(`/profiles/graduates/${id}/`)
   },
 
   // 10. الفيديو التعريفي المهني (Screen 07 / FR-08, FR-09)
@@ -706,6 +773,109 @@ export const api = {
 
   async deleteAdminJob(jobId: number): Promise<void> {
     await request(`/admin-panel/jobs/${jobId}/`, {
+      method: 'DELETE',
+    })
+  },
+
+  // 32. تغيير كلمة المرور للمستخدم الحالي (6.9.3 / إعدادات الحساب)
+  async changePassword(payload: { current_password: string; new_password: string; confirm_password?: string }): Promise<{ message: string; token?: string }> {
+    const res = await request<{ message: string; token?: string }>('/auth/change-password/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    if (res.token) {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('manarah_token')) {
+        localStorage.setItem('manarah_token', res.token)
+      } else if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('manarah_token')) {
+        sessionStorage.setItem('manarah_token', res.token)
+      } else if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('manarah_token', res.token)
+      }
+    }
+    return res
+  },
+
+  // 33. إدارة قاموس المهارات والمترادفات والتخصصات لمدير النظام (الشكل 3-1 / الشكل 3-8)
+  async getAdminSkills(params?: { search?: string; category?: string }): Promise<AdminSkillItem[]> {
+    const query = new URLSearchParams()
+    if (params?.search) query.append('search', params.search)
+    if (params?.category && params.category !== 'ALL') query.append('category', params.category)
+    const qs = query.toString()
+    return request<AdminSkillItem[]>(`/admin-panel/skills/${qs ? `?${qs}` : ''}`)
+  },
+
+  async createAdminSkill(payload: { name: string; category: 'TECHNICAL' | 'SOFT' }): Promise<AdminSkillItem> {
+    return request<AdminSkillItem>('/admin-panel/skills/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async updateAdminSkill(id: number, payload: { name?: string; category?: 'TECHNICAL' | 'SOFT' }): Promise<AdminSkillItem> {
+    return request<AdminSkillItem>(`/admin-panel/skills/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteAdminSkill(id: number): Promise<void> {
+    await request(`/admin-panel/skills/${id}/`, {
+      method: 'DELETE',
+    })
+  },
+
+  async getAdminSkillAliases(params?: { search?: string; skill_id?: number }): Promise<AdminSkillAliasItem[]> {
+    const query = new URLSearchParams()
+    if (params?.search) query.append('search', params.search)
+    if (params?.skill_id) query.append('skill_id', String(params.skill_id))
+    const qs = query.toString()
+    return request<AdminSkillAliasItem[]>(`/admin-panel/skill-aliases/${qs ? `?${qs}` : ''}`)
+  },
+
+  async createAdminSkillAlias(payload: { skill: number; alias_name: string }): Promise<AdminSkillAliasItem> {
+    return request<AdminSkillAliasItem>('/admin-panel/skill-aliases/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async updateAdminSkillAlias(id: number, payload: { skill?: number; alias_name?: string }): Promise<AdminSkillAliasItem> {
+    return request<AdminSkillAliasItem>(`/admin-panel/skill-aliases/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteAdminSkillAlias(id: number): Promise<void> {
+    await request(`/admin-panel/skill-aliases/${id}/`, {
+      method: 'DELETE',
+    })
+  },
+
+  async getAdminMajors(params?: { search?: string; major_family?: string }): Promise<MajorItem[]> {
+    const query = new URLSearchParams()
+    if (params?.search) query.append('search', params.search)
+    if (params?.major_family && params.major_family !== 'ALL') query.append('major_family', params.major_family)
+    const qs = query.toString()
+    return request<MajorItem[]>(`/admin-panel/majors/${qs ? `?${qs}` : ''}`)
+  },
+
+  async createAdminMajor(payload: Partial<MajorItem>): Promise<MajorItem> {
+    return request<MajorItem>('/admin-panel/majors/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async updateAdminMajor(id: number, payload: Partial<MajorItem>): Promise<MajorItem> {
+    return request<MajorItem>(`/admin-panel/majors/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteAdminMajor(id: number): Promise<void> {
+    await request(`/admin-panel/majors/${id}/`, {
       method: 'DELETE',
     })
   },

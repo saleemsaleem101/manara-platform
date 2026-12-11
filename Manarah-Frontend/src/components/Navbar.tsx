@@ -156,6 +156,17 @@ export const Navbar: React.FC = () => {
                 </Link>
 
                 <Link
+                  to="/company/graduates"
+                  className={`px-3.5 py-1.5 rounded-xl transition ${
+                    isActive('/company/graduates')
+                      ? 'bg-white dark:bg-slate-900 text-[#0284C7] dark:text-[#38BDF8] font-black shadow-xs border border-[#BAE6FD] dark:border-[#0284C7]/50'
+                      : 'text-[#475569] dark:text-slate-300 hover:text-[#0284C7] dark:hover:text-[#38BDF8] hover:bg-white/70 dark:hover:bg-slate-700/60'
+                  }`}
+                >
+                  الخريجون
+                </Link>
+
+                <Link
                   to="/company/jobs/new"
                   className={`px-3.5 py-1.5 rounded-xl transition font-black ${
                     isActive('/company/jobs/new')
@@ -207,6 +218,17 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   الوظائف
+                </Link>
+
+                <Link
+                  to="/admin/skills"
+                  className={`px-3.5 py-1.5 rounded-xl transition ${
+                    isActive('/admin/skills')
+                      ? 'bg-white dark:bg-slate-900 text-[#0284C7] dark:text-[#38BDF8] font-black shadow-xs border border-[#BAE6FD] dark:border-[#0284C7]/50'
+                      : 'text-[#475569] dark:text-slate-300 hover:text-[#0284C7] dark:hover:text-[#38BDF8] hover:bg-white/70 dark:hover:bg-slate-700/60'
+                  }`}
+                >
+                  القاموس
                 </Link>
 
                 <Link
@@ -306,6 +328,7 @@ export const Navbar: React.FC = () => {
               <Link to="/company/status" className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">لوحة الشركة</Link>
               <Link to="/company/profile" className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">ملف المنشأة</Link>
               <Link to="/company/jobs" className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">وظائفي</Link>
+              <Link to="/company/graduates" className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">استعراض الخريجين</Link>
               <Link to="/company/jobs/new" className="block py-2 px-3 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] text-white font-black shadow-xs">+ نشر وظيفة</Link>
             </>
           )}
@@ -324,6 +347,7 @@ export const Navbar: React.FC = () => {
               </Link>
               <Link to="/admin/users" onClick={() => setMobileMenuOpen(false)} className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">المستخدمون</Link>
               <Link to="/admin/jobs" onClick={() => setMobileMenuOpen(false)} className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">الوظائف</Link>
+              <Link to="/admin/skills" onClick={() => setMobileMenuOpen(false)} className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">قاموس المهارات والمترادفات</Link>
               <Link
                 to="/admin#reports"
                 onClick={() => {
@@ -336,6 +360,9 @@ export const Navbar: React.FC = () => {
               </Link>
             </>
           )}
+          <Link to="/settings" onClick={() => setMobileMenuOpen(false)} className="block py-2 px-3 rounded-xl border-t border-[#E8DEC8]/70 dark:border-slate-800 text-[#0284C7] dark:text-[#38BDF8]">
+            ⚙️ إعدادات الحساب وكلمة المرور
+          </Link>
         </div>
       )}
     </header>

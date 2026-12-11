@@ -4,9 +4,11 @@ import { BrandLogo } from '../components/BrandLogo'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { api } from '../services/api'
 import { validatePassword } from '../utils/validators'
+import { useMajors } from '../hooks/useMajors'
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate()
+  const { majorNames } = useMajors()
 
   const [formData, setFormData] = useState({
     name: '',
@@ -202,13 +204,11 @@ export const RegisterPage: React.FC = () => {
                       className="w-full h-[46px] px-3 rounded-[12px] border border-[#CBD5E1] bg-[#FBF9F5] text-[12px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white transition text-start"
                     >
                       <option value="">اختر التخصص...</option>
-                      <option value="هندسة البرمجيات">هندسة البرمجيات (Software Eng)</option>
-                      <option value="علوم الحاسوب">علوم الحاسوب (Computer Science)</option>
-                      <option value="تقنية المعلومات">تقنية المعلومات (IT)</option>
-                      <option value="الأمن السيبراني">الأمن السيبراني (Cybersecurity)</option>
-                      <option value="نظم المعلومات الحاسوبية">نظم المعلومات الحاسوبية (CIS)</option>
-                      <option value="هندسة الشبكات والاتصالات">هندسة الشبكات والاتصالات (Networks)</option>
-                      <option value="ذكاء الأعمال وتحليل البيانات">ذكاء الأعمال وتحليل البيانات (Data Analytics)</option>
+                      {majorNames.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
                       <option value="أخرى">تخصص آخر</option>
                     </select>
                   </div>

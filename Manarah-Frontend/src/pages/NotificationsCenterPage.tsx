@@ -314,7 +314,11 @@ export const NotificationsCenterPage: React.FC = () => {
 
           {/* Footer Note */}
           <div className="p-4 rounded-2xl glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border border-[#E8DEC8] dark:border-slate-800 text-center text-xs text-[#6C4F3D] dark:text-slate-400 font-medium shadow-sm">
-            تفضيلات الإشعارات: يمكنك التحكم بإشعارات البريد الإلكتروني والتنبيهات اللحظية من إعدادات حسابك.
+            تفضيلات الإشعارات: يمكنك إدارة كلمة المرور وتفاصيل الحساب من{' '}
+            <Link to="/settings" className="text-[#0284C7] dark:text-[#38BDF8] font-black hover:underline">
+              إعدادات حسابك
+            </Link>
+            .
           </div>
         </main>
       </div>

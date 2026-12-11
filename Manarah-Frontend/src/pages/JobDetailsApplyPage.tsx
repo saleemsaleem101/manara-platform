@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { ApplyConfirmationModal } from '../components/ApplyConfirmationModal'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { StatusBadge } from '../components/StatusBadge'
 import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
@@ -24,7 +25,9 @@ export const JobDetailsApplyPage: React.FC = () => {
 
   // Confirmation modal
   const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false)
   const [isApplying, setIsApplying] = useState(false)
+  const [isWithdrawing, setIsWithdrawing] = useState(false)
   const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
   const loadData = useCallback(async () => {
@@ -67,6 +70,30 @@ export const JobDetailsApplyPage: React.FC = () => {
   const existingApplication = myApplications.find(
     (app) => app.job === jobId || (typeof app.job === 'object' && (app.job as { id: number }).id === jobId)
   )
+
+  const canWithdraw = Boolean(
+    existingApplication &&
+      (existingApplication.status === 'SUBMITTED' ||
+        existingApplication.status === 'UNDER_REVIEW' ||
+        existingApplication.status === 'SHORTLISTED')
+  )
+
+  const handleConfirmWithdraw = async () => {
+    if (!existingApplication) return
+    try {
+      setIsWithdrawing(true)
+      await api.withdrawApplication(existingApplication.id)
+      setShowWithdrawModal(false)
+      setFeedback({ text: 'تم سحب طلب التوظيف بنجاح ✓', type: 'success' })
+      loadData()
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message
+      setFeedback({ text: msg || 'فشل سحب طلب التوظيف', type: 'error' })
+      setShowWithdrawModal(false)
+    } finally {
+      setIsWithdrawing(false)
+    }
+  }
 
   const handleConfirmApply = async () => {
     if (!job) return
@@ -315,7 +342,7 @@ export const JobDetailsApplyPage: React.FC = () => {
                   <div className="text-[11px] text-[#64748B] dark:text-slate-400 font-medium pt-2 border-t border-[#E8DEC8]/60 dark:border-slate-700">
                     تاريخ التقديم: {new Date(existingApplication.applied_at).toLocaleDateString('ar-EG')}
                   </div>
-                  <div className="pt-2">
+                  <div className="pt-2 space-y-2">
                     <Link
                       to="/applications"
                       className="w-full py-2.5 rounded-xl bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E5D7C3]/50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white border border-[#E8DEC8] dark:border-slate-700 text-[12px] font-bold flex items-center justify-center gap-1.5 transition"
@@ -323,6 +350,15 @@ export const JobDetailsApplyPage: React.FC = () => {
                       <span>عرض الطلب في سجل «طلباتي»</span>
                       <span>←</span>
                     </Link>
+                    {canWithdraw && (
+                      <button
+                        type="button"
+                        onClick={() => setShowWithdrawModal(true)}
+                        className="w-full py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[12px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      >
+                        <span>سحب الطلب المقدم</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -394,6 +430,17 @@ export const JobDetailsApplyPage: React.FC = () => {
         companyName={job.company_name}
         matchScore={job.match_score}
         isApplying={isApplying}
+      />
+
+      <ConfirmDialog
+        isOpen={showWithdrawModal}
+        title="تأكيد سحب طلب التوظيف"
+        message={`هل تريد سحب طلبك المقدم لوظيفة "${job.title}" لدى ${job.company_name}؟`}
+        confirmLabel="نعم، سحب الطلب"
+        variant="danger"
+        isLoading={isWithdrawing}
+        onConfirm={handleConfirmWithdraw}
+        onCancel={() => !isWithdrawing && setShowWithdrawModal(false)}
       />
     </div>
   )

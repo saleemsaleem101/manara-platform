@@ -38,14 +38,17 @@ const CompanyJobsPage = lazy(() => import('./pages/CompanyJobsPage').then(m => (
 const JobPostPage = lazy(() => import('./pages/JobPostPage').then(m => ({ default: m.JobPostPage })))
 const CompanyApplicantsMatchingPage = lazy(() => import('./pages/CompanyApplicantsMatchingPage').then(m => ({ default: m.CompanyApplicantsMatchingPage })))
 const CompanyCandidateProfilePage = lazy(() => import('./pages/CompanyCandidateProfilePage').then(m => ({ default: m.CompanyCandidateProfilePage })))
+const CompanyGraduatesBrowsePage = lazy(() => import('./pages/CompanyGraduatesBrowsePage').then(m => ({ default: m.CompanyGraduatesBrowsePage })))
 
 // Admin Suite
 const AdminDashboardReportsPage = lazy(() => import('./pages/AdminDashboardReportsPage').then(m => ({ default: m.AdminDashboardReportsPage })))
 const AdminUsersManagementPage = lazy(() => import('./pages/AdminUsersManagementPage').then(m => ({ default: m.AdminUsersManagementPage })))
 const AdminJobsManagementPage = lazy(() => import('./pages/AdminJobsManagementPage').then(m => ({ default: m.AdminJobsManagementPage })))
+const AdminTaxonomyManagementPage = lazy(() => import('./pages/AdminTaxonomyManagementPage').then(m => ({ default: m.AdminTaxonomyManagementPage })))
 
 // Shared
 const NotificationsCenterPage = lazy(() => import('./pages/NotificationsCenterPage').then(m => ({ default: m.NotificationsCenterPage })))
+const AccountSettingsPage = lazy(() => import('./pages/AccountSettingsPage').then(m => ({ default: m.AccountSettingsPage })))
 
 interface RoleRouteProps {
   children: React.ReactNode
@@ -313,6 +316,14 @@ export function App() {
               </RoleRoute>
             }
           />
+          <Route
+            path="/company/graduates"
+            element={
+              <RoleRoute allowedRoles={['COMPANY']}>
+                <CompanyGraduatesBrowsePage />
+              </RoleRoute>
+            }
+          />
 
           {/* منظومة الأدمن (22 - 24) - للأدمن فقط */}
           <Route
@@ -339,13 +350,29 @@ export function App() {
               </RoleRoute>
             }
           />
+          <Route
+            path="/admin/skills"
+            element={
+              <RoleRoute allowedRoles={['ADMIN']}>
+                <AdminTaxonomyManagementPage />
+              </RoleRoute>
+            }
+          />
 
-          {/* مركز الإشعارات (14) - لجميع الأدوار */}
+          {/* مركز الإشعارات وإعدادات الحساب (14 / 6.9.3) - لجميع الأدوار */}
           <Route
             path="/notifications"
             element={
               <RoleRoute allowedRoles={['GRADUATE', 'COMPANY', 'ADMIN']}>
                 <NotificationsCenterPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <RoleRoute allowedRoles={['GRADUATE', 'COMPANY', 'ADMIN']}>
+                <AccountSettingsPage />
               </RoleRoute>
             }
           />

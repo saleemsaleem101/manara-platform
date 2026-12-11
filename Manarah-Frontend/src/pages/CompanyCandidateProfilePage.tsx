@@ -348,6 +348,16 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                         </div>
                         <p className="text-xs text-[#6C4F3D] dark:text-slate-400 mt-0.5">{exp.company_name}</p>
                         {exp.description && <p className="text-[11px] text-[#475569] dark:text-slate-300 mt-1">{exp.description}</p>}
+                        {exp.certificate_url && (
+                          <a
+                            href={exp.certificate_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-black text-[#0284C7] dark:text-[#38BDF8] hover:underline"
+                          >
+                            <span>📄 عرض شهادة التدريب / الخبرة الموثقة ↗</span>
+                          </a>
+                        )}
                       </div>
                       <span className="text-xs font-mono font-black text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 px-3 py-1 rounded-xl border border-[#E8DEC8] dark:border-slate-700 shrink-0">
                         <bdi dir="ltr">{exp.months_count ?? exp.duration_months ?? 0} شهر</bdi>
@@ -361,6 +371,50 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                 </p>
               )}
             </div>
+
+            {/* 1.7 Academic Qualifications & CV Document */}
+            {((candidate.qualifications && candidate.qualifications.length > 0) || candidate.cv_url) && (
+              <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-lg font-black text-[#0F172A] dark:text-white">المؤهلات العلمية والسيرة الذاتية</h2>
+                  {candidate.cv_url && (
+                    <a
+                      href={candidate.cv_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-black flex items-center gap-1.5 shadow-xs transition"
+                    >
+                      <span>📄 فتح السيرة الذاتية (CV) ↗</span>
+                    </a>
+                  )}
+                </div>
+                {candidate.qualifications && candidate.qualifications.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {candidate.qualifications.map((q) => (
+                      <div
+                        key={q.id}
+                        className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700/80 flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <div className="text-xs font-black text-[#0F172A] dark:text-white">
+                            {q.degree === 'DIPLOMA' ? 'دبلوم' : q.degree === 'MASTER' ? 'ماجستير' : q.degree === 'DOCTORATE' ? 'دكتوراه' : 'بكالوريوس'}{' '}
+                            {q.major_name || ''}
+                          </div>
+                          <div className="text-[11px] text-[#6C4F3D] dark:text-slate-400">
+                            {q.university} • <bdi dir="ltr">{q.graduation_year}</bdi>
+                          </div>
+                        </div>
+                        {q.gpa && (
+                          <span className="text-xs font-mono font-black text-[#0284C7] dark:text-sky-300" dir="ltr">
+                            {q.gpa}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 2. Skills Portfolio */}
             <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-6 sm:p-8 shadow-sm">
@@ -390,7 +444,19 @@ export const CompanyCandidateProfilePage: React.FC = () => {
               {candidate.projects && candidate.projects.length > 0 ? (
                 <div className="space-y-4">
                   {candidate.projects.map((proj, idx) => (
-                    <div key={idx} className="p-5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700/80">
+                    <div key={idx} className="p-5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700/80 flex flex-col sm:flex-row gap-4">
+                      {proj.image_url && (
+                        <a
+                          href={proj.image_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 block w-full sm:w-32 h-32 rounded-xl overflow-hidden border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900"
+                          title="معاينة صورة المشروع"
+                        >
+                          <img src={proj.image_url} alt={proj.title} className="w-full h-full object-cover" />
+                        </a>
+                      )}
+                      <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-3 mb-2">
                         <div className="flex items-center gap-2">
                           <h3 className="text-sm font-black text-[#0F172A] dark:text-white">{proj.title}</h3>
@@ -428,6 +494,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                             معاينة حية للمشروع ↗
                           </a>
                         )}
+                      </div>
                       </div>
                     </div>
                   ))}

@@ -3,13 +3,24 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { LoadingState } from '../components/LoadingState'
 import { api } from '../services/api'
+import { useMajors } from '../hooks/useMajors'
 import type { CreateJobPayload, Skill, CompanyProfile } from '../types'
 import { TAXONOMY_TRACKS } from '../constants/skillsTaxonomy'
+
+type SkillProficiencyLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'EXPERT'
+
+interface SelectedJobSkill {
+  skill: number
+  is_required: boolean
+  required_level: SkillProficiencyLevel
+  weight: number
+}
 
 export const JobPostPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const isEditMode = Boolean(id)
   const navigate = useNavigate()
+  const { majorNames } = useMajors()
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -38,9 +49,10 @@ export const JobPostPage: React.FC = () => {
   const [description, setDescription] = useState('')
   const [deadline, setDeadline] = useState('')
 
-  // Skills from catalog (Structured by Academic Taxonomy)
+  // Skills from catalog (Structured by Academic Taxonomy + Per-Skill Requirements)
   const [catalogSkills, setCatalogSkills] = useState<Skill[]>([])
-  const [selectedSkillIds, setSelectedSkillIds] = useState<number[]>([])
+  const [selectedSkills, setSelectedSkills] = useState<SelectedJobSkill[]>([])
+  const selectedSkillIds = selectedSkills.map((s) => s.skill)
   const [skillSearch, setSkillSearch] = useState('')
   const [selectedTrackTab, setSelectedTrackTab] = useState<string>('ALL')
 
@@ -111,7 +123,14 @@ export const JobPostPage: React.FC = () => {
           if (job.minimum_match_score !== undefined) setMinMatchScore(job.minimum_match_score)
 
           if (job.required_skills && job.required_skills.length > 0) {
-            setSelectedSkillIds(job.required_skills.map((s) => s.skill))
+            setSelectedSkills(
+              job.required_skills.map((s) => ({
+                skill: s.skill,
+                is_required: s.is_required ?? true,
+                required_level: (s.required_level as SkillProficiencyLevel) || 'INTERMEDIATE',
+                weight: typeof s.weight === 'number' && s.weight >= 0.01 ? s.weight : 1.0,
+              }))
+            )
           }
         }
       } catch (err: unknown) {
@@ -126,23 +145,34 @@ export const JobPostPage: React.FC = () => {
   }, [id, isEditMode])
 
   const toggleSkill = (skillId: number) => {
-    if (selectedSkillIds.includes(skillId)) {
-      setSelectedSkillIds(selectedSkillIds.filter((sid) => sid !== skillId))
+    if (selectedSkills.some((item) => item.skill === skillId)) {
+      setSelectedSkills((prev) => prev.filter((item) => item.skill !== skillId))
     } else {
-      setSelectedSkillIds([...selectedSkillIds, skillId])
+      setSelectedSkills((prev) => [
+        ...prev,
+        { skill: skillId, is_required: true, required_level: 'INTERMEDIATE', weight: 1.0 },
+      ])
     }
+  }
+
+  const updateSelectedSkill = (skillId: number, patch: Partial<SelectedJobSkill>) => {
+    setSelectedSkills((prev) =>
+      prev.map((item) => (item.skill === skillId ? { ...item, ...patch } : item))
+    )
   }
 
   const toggleTrackSkills = (trackSkills: string[]) => {
     const trackSkillIds = catalogSkills
       .filter((cs) => trackSkills.some((ts) => ts.toLowerCase() === cs.name.toLowerCase()))
       .map((cs) => cs.id)
-    const allSelected = trackSkillIds.every((id) => selectedSkillIds.includes(id))
+    const allSelected = trackSkillIds.every((tid) => selectedSkills.some((s) => s.skill === tid))
     if (allSelected) {
-      setSelectedSkillIds(selectedSkillIds.filter((id) => !trackSkillIds.includes(id)))
+      setSelectedSkills((prev) => prev.filter((item) => !trackSkillIds.includes(item.skill)))
     } else {
-      const missing = trackSkillIds.filter((id) => !selectedSkillIds.includes(id))
-      setSelectedSkillIds([...selectedSkillIds, ...missing])
+      const missing: SelectedJobSkill[] = trackSkillIds
+        .filter((tid) => !selectedSkills.some((s) => s.skill === tid))
+        .map((tid) => ({ skill: tid, is_required: true, required_level: 'INTERMEDIATE', weight: 1.0 }))
+      setSelectedSkills((prev) => [...prev, ...missing])
     }
   }
 
@@ -191,14 +221,14 @@ export const JobPostPage: React.FC = () => {
         experience_weight: expWeight,
         qualification_weight: qualWeight,
         minimum_match_score: minMatchScore,
-        skills: selectedSkillIds.map((skillId) => {
-          const matched = catalogSkills.find((s) => s.id === skillId)
+        skills: selectedSkills.map((item) => {
+          const matched = catalogSkills.find((s) => s.id === item.skill)
           return {
-            skill: skillId,
+            skill: item.skill,
             name: matched?.name || '',
-            is_required: true,
-            required_level: 'INTERMEDIATE',
-            weight: 1.0,
+            is_required: item.is_required,
+            required_level: item.required_level,
+            weight: Math.min(10.0, Math.max(0.01, Number(item.weight) || 1.0)),
           }
         }),
       }
@@ -383,25 +413,14 @@ export const JobPostPage: React.FC = () => {
                       className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
                     >
                       <option value="">اختر التخصص الأكاديمي المطلوب</option>
-                      <option value="علوم الحاسوب">علوم الحاسوب</option>
-                      <option value="هندسة البرمجيات">هندسة البرمجيات</option>
-                      <option value="تقنية المعلومات">تقنية المعلومات</option>
-                      <option value="نظم المعلومات الحاسوبية">نظم المعلومات الحاسوبية</option>
-                      <option value="علوم البيانات">علوم البيانات والتحليل الرقمي</option>
-                      <option value="الأمن السيبراني">الأمن السيبراني</option>
-                      <option value="هندسة الحاسوب">هندسة الحاسوب والشبكات</option>
-                      {requiredMajor &&
-                        ![
-                          'علوم الحاسوب',
-                          'هندسة البرمجيات',
-                          'تقنية المعلومات',
-                          'نظم المعلومات الحاسوبية',
-                          'علوم البيانات',
-                          'الأمن السيبراني',
-                          'هندسة الحاسوب',
-                        ].includes(requiredMajor) && (
-                          <option value={requiredMajor}>{requiredMajor}</option>
-                        )}
+                      {majorNames.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                      {requiredMajor && !majorNames.includes(requiredMajor) && (
+                        <option value={requiredMajor}>{requiredMajor}</option>
+                      )}
                     </select>
                     <label htmlFor={allowRelatedId} className="flex items-start gap-2 mt-2 text-[11px] font-bold text-[#0F172A] dark:text-slate-300 cursor-pointer">
                       <input
@@ -553,42 +572,101 @@ export const JobPostPage: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* 1. Selected Skills Tray (سلة المهارات المحددة للوظيفة) */}
-                  {selectedSkillIds.length > 0 ? (
+                  {/* 1. Selected Skills Tray (سلة المهارات المحددة للوظيفة مع تخصيص الإلزامية والمستوى والوزن) */}
+                  {selectedSkills.length > 0 ? (
                     <div className="p-3.5 rounded-2xl bg-gradient-to-r from-sky-50 via-blue-50/50 to-indigo-50/40 dark:from-sky-950/40 dark:via-slate-900 dark:to-slate-900/50 border border-sky-200/90 dark:border-sky-800 shadow-2xs mb-3.5">
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-[12px] font-black text-[#0284C7] dark:text-sky-300 flex items-center gap-1.5">
                           <span>✨</span>
-                          <span>المهارات المطلوبة للوظيفة ({selectedSkillIds.length}):</span>
+                          <span>المهارات المطلوبة للوظيفة وتفاصيل كل مهارة ({selectedSkills.length}):</span>
                         </span>
                         <button
                           type="button"
-                          onClick={() => setSelectedSkillIds([])}
+                          onClick={() => setSelectedSkills([])}
                           className="text-[11px] font-bold text-rose-500 hover:text-rose-700 hover:underline cursor-pointer"
                         >
                           مسح الكل ↺
                         </button>
                       </div>
 
-                      <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-1">
-                        {selectedSkillIds.map((sid) => {
-                          const skObj = catalogSkills.find((s) => s.id === sid)
+                      <div className="space-y-2 max-h-72 overflow-y-auto p-1">
+                        {selectedSkills.map((item) => {
+                          const skObj = catalogSkills.find((s) => s.id === item.skill)
                           if (!skObj) return null
                           return (
-                            <span
-                              key={sid}
-                              className="px-3 py-1 rounded-xl bg-white dark:bg-slate-800 border border-sky-300 dark:border-slate-700 text-[11.5px] font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 shadow-2xs group"
+                            <div
+                              key={item.skill}
+                              className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 shadow-2xs"
                             >
-                              <span>{skObj.name}</span>
-                              <button
-                                type="button"
-                                onClick={() => toggleSkill(sid)}
-                                className="w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-700 hover:bg-rose-100 dark:hover:bg-rose-900/50 hover:text-rose-600 text-slate-400 text-[10px] flex items-center justify-center cursor-pointer transition"
-                                title="إزالة"
-                              >
-                                ✕
-                              </button>
-                            </span>
+                              <div className="flex items-center gap-2 min-w-[140px]">
+                                <span className="text-[12px] font-black text-slate-800 dark:text-slate-100">{skObj.name}</span>
+                                <span
+                                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                                    item.is_required
+                                      ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                                      : 'bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-sky-200 dark:border-sky-800'
+                                  }`}
+                                >
+                                  {item.is_required ? 'إلزامية' : 'تفضيلية'}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={item.is_required}
+                                    onChange={(e) =>
+                                      updateSelectedSkill(item.skill, { is_required: e.target.checked })
+                                    }
+                                    className="rounded accent-[#0284C7] cursor-pointer"
+                                  />
+                                  <span>إلزامية</span>
+                                </label>
+
+                                <select
+                                  aria-label={`المستوى المطلوب لمهارة ${skObj.name}`}
+                                  value={item.required_level}
+                                  onChange={(e) =>
+                                    updateSelectedSkill(item.skill, {
+                                      required_level: e.target.value as SkillProficiencyLevel,
+                                    })
+                                  }
+                                  className="px-2 py-1 rounded-lg border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-900 text-[11px] font-bold text-[#0F172A] dark:text-white"
+                                >
+                                  <option value="BEGINNER">مبتدئ</option>
+                                  <option value="INTERMEDIATE">متوسط</option>
+                                  <option value="ADVANCED">متقدم</option>
+                                  <option value="EXPERT">خبير</option>
+                                </select>
+
+                                <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                  <span>الوزن:</span>
+                                  <input
+                                    type="number"
+                                    min={0.1}
+                                    max={10}
+                                    step={0.1}
+                                    value={item.weight}
+                                    onChange={(e) =>
+                                      updateSelectedSkill(item.skill, {
+                                        weight: Math.min(10, Math.max(0.1, Number(e.target.value) || 1.0)),
+                                      })
+                                    }
+                                    className="w-16 px-2 py-1 rounded-lg border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-900 text-[11px] font-mono font-bold text-center text-[#0F172A] dark:text-white"
+                                  />
+                                </label>
+
+                                <button
+                                  type="button"
+                                  onClick={() => toggleSkill(item.skill)}
+                                  className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 hover:bg-rose-100 dark:hover:bg-rose-900/50 hover:text-rose-600 text-slate-500 text-xs flex items-center justify-center cursor-pointer transition"
+                                  title="إزالة المهارة"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            </div>
                           )
                         })}
                       </div>

@@ -140,6 +140,15 @@ export const UserMenu: React.FC = () => {
                 <span>📑</span>
                 <span>إدارة الشواغر (وظائفي)</span>
               </Link>
+
+              <Link
+                to="/company/graduates"
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[#0F172A] dark:text-slate-200 hover:bg-[#FAF7F2] dark:hover:bg-slate-800 transition"
+              >
+                <span>🎓</span>
+                <span>استعراض الخريجين</span>
+              </Link>
             </div>
           )}
 
@@ -172,11 +181,28 @@ export const UserMenu: React.FC = () => {
                 <span>📋</span>
                 <span>إدارة الوظائف</span>
               </Link>
+
+              <Link
+                to="/admin/skills"
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[#0F172A] dark:text-slate-200 hover:bg-[#FAF7F2] dark:hover:bg-slate-800 transition"
+              >
+                <span>📚</span>
+                <span>قاموس المهارات والمترادفات</span>
+              </Link>
             </div>
           )}
 
-          {/* Logout Action */}
-          <div className="pt-2 border-t border-[#FAF7F2] dark:border-slate-800">
+          {/* Account Settings & Logout Action (6.9.3) */}
+          <div className="pt-2 border-t border-[#FAF7F2] dark:border-slate-800 space-y-1 text-xs font-bold">
+            <Link
+              to="/settings"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[#0F172A] dark:text-slate-200 hover:bg-[#FAF7F2] dark:hover:bg-slate-800 transition"
+            >
+              <span>⚙️</span>
+              <span>إعدادات الحساب وكلمة المرور</span>
+            </Link>
             <button
               type="button"
               onClick={handleLogout}

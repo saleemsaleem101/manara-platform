@@ -136,6 +136,28 @@ export interface GraduateProfile {
   totalExperienceMonths?: number
   bio: string
   isVerified: boolean
+  profileImage?: string | null
+  cvUrl?: string | null
+}
+
+export interface QualificationItem {
+  id?: number
+  degree: 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
+  major?: number | null
+  major_name?: string | null
+  university: string
+  graduation_year: number
+  gpa?: string | null
+}
+
+export interface MajorItem {
+  id: number
+  major_name: string
+  college?: string
+  major_family?: 'COMPUTING' | 'OTHER'
+  parent_major?: number | null
+  parent_major_name?: string | null
+  is_computing_major?: boolean
 }
 
 export interface BackendProfile {
@@ -158,7 +180,14 @@ export interface BackendProfile {
   internship_months?: number
   total_experience_months?: number
   experiences?: ExperienceItem[]
+  qualifications?: QualificationItem[]
+  skills?: GraduateSkill[]
+  projects?: ProjectItem[]
   bio?: string
+  cv_file?: string | null
+  cv_file_url?: string | null
+  cv_url?: string | null
+  profile_image?: string | null
   email_verified?: boolean
   video_cv_url?: string
   video_duration_seconds?: number
@@ -559,12 +588,59 @@ export interface CandidateProfile {
   weights?: MatchWeightsSummary
   github_url?: string | null
   linkedin_url?: string | null
+  cv_url?: string | null
+  qualifications?: QualificationItem[]
   contact_unlocked?: boolean
   messaging_unlocked?: boolean
   unread_messages_count?: number
   status: ApplicationStatus
   status_history?: ApplicationStatusHistoryItem[]
   applied_at: string
+}
+
+export interface AdminSkillItem {
+  id: number
+  name: string
+  category: 'TECHNICAL' | 'SOFT'
+  aliases_count?: number
+  graduates_count?: number
+  jobs_count?: number
+  aliases_preview?: string[]
+}
+
+export interface AdminSkillAliasItem {
+  id: number
+  skill: number
+  skill_name: string
+  alias_name: string
+  normalized_alias?: string
+  created_at?: string
+}
+
+export interface GraduateDirectoryItem {
+  id: number
+  name: string
+  full_name?: string
+  email?: string
+  university?: string
+  specialization?: string
+  major?: string
+  qualification_level?: string
+  graduation_year?: number
+  city?: string
+  gpa?: string
+  work_experience_months?: number
+  internship_months?: number
+  total_experience_months?: number
+  bio?: string
+  profile_image?: string | null
+  cv_url?: string | null
+  video_cv_url?: string | null
+  video_visibility?: 'PUBLIC' | 'COMPANIES_ONLY' | 'PRIVATE'
+  skills?: GraduateSkill[]
+  projects?: ProjectItem[]
+  experiences?: ExperienceItem[]
+  qualifications?: QualificationItem[]
 }
 
 export interface AdminUser {

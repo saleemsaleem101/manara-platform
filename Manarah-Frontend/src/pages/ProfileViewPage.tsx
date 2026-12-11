@@ -1,14 +1,23 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { useProfile } from '../context/ProfileContext'
+import { api } from '../services/api'
+import type { BackendProfile } from '../types'
 
 export const ProfileViewPage: React.FC = () => {
   const { profile, isLoading, refreshProfile } = useProfile()
+  const [backendProfile, setBackendProfile] = useState<BackendProfile | null>(null)
 
   useEffect(() => {
     refreshProfile()
+    api.getGraduateProfile()
+      .then((res) => setBackendProfile(res))
+      .catch(() => {})
   }, [refreshProfile])
+
+  const avatarUrl = backendProfile?.profile_image || profile.profileImage
+  const cvLink = backendProfile?.cv_url || backendProfile?.cv_file_url || backendProfile?.cv_file || profile.cvUrl
 
   const initials = profile.name
     ? profile.name
@@ -41,8 +50,12 @@ export const ProfileViewPage: React.FC = () => {
             {/* Right in RTL: Avatar & Identity Block */}
             <div className="flex flex-col sm:flex-row items-center sm:items-center gap-5">
               <div className="relative shrink-0">
-                <div className="w-[85px] h-[85px] rounded-2xl bg-gradient-to-br from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] text-white text-[28px] font-black flex items-center justify-center shadow-md shadow-sky-500/20">
-                  {initials}
+                <div className="w-[85px] h-[85px] rounded-2xl overflow-hidden bg-gradient-to-br from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] text-white text-[28px] font-black flex items-center justify-center shadow-md shadow-sky-500/20 border border-[#BAE6FD]">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt={profile.name || 'صورة الخريج'} className="w-full h-full object-cover" />
+                  ) : (
+                    initials
+                  )}
                 </div>
               </div>
 
@@ -165,6 +178,83 @@ export const ProfileViewPage: React.FC = () => {
                   </span>
                 </div>
               </div>
+
+              {backendProfile?.qualifications && backendProfile.qualifications.length > 0 && (
+                <div className="pt-3 border-t border-[#E8DEC8]/60 dark:border-slate-800 space-y-2">
+                  <div className="text-xs font-black text-[#0F172A] dark:text-white">المؤهلات العلمية المسجلة:</div>
+                  <div className="space-y-2">
+                    {backendProfile.qualifications.map((q) => (
+                      <div
+                        key={q.id}
+                        className="p-2.5 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700 text-xs flex items-center justify-between"
+                      >
+                        <div>
+                          <span className="font-bold text-[#0F172A] dark:text-white">
+                            {q.degree === 'DIPLOMA' ? 'دبلوم' : q.degree === 'MASTER' ? 'ماجستير' : q.degree === 'DOCTORATE' ? 'دكتوراه' : 'بكالوريوس'}{' '}
+                            {q.major_name || ''}
+                          </span>
+                          <span className="text-[#64748B] dark:text-slate-400 ms-2">
+                            ({q.university} • <bdi dir="ltr">{q.graduation_year}</bdi>)
+                          </span>
+                        </div>
+                        {q.gpa && (
+                          <span className="font-mono font-black text-[#0284C7] dark:text-sky-300" dir="ltr">
+                            {q.gpa}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Card 2B: Experiences & Internships (FR-05) */}
+            <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl border border-[#E8DEC8] dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4 transition-all">
+              <div className="flex items-center justify-between border-b border-[#E8DEC8]/60 dark:border-slate-800 pb-3.5">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  <h2 className="text-[15px] font-black text-[#0F172A] dark:text-white">الخبرات العملية والتدريب الميداني</h2>
+                </div>
+                <Link to="/profile/edit" className="text-[11px] font-bold text-[#0284C7] dark:text-sky-400 hover:underline">
+                  + تعديل / إضافة
+                </Link>
+              </div>
+              {backendProfile?.experiences && backendProfile.experiences.length > 0 ? (
+                <div className="space-y-3">
+                  {backendProfile.experiences.map((exp) => (
+                    <div
+                      key={exp.id}
+                      className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-black text-[#0F172A] dark:text-white">{exp.job_title}</span>
+                        <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-[#BAE6FD] font-bold">
+                          {exp.experience_type === 'INTERNSHIP' ? 'تدريب ميداني' : 'خبرة عمل'} • <bdi dir="ltr">{exp.months_count ?? exp.duration_months ?? 0}</bdi> شهر
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#64748B] dark:text-slate-400 font-semibold">{exp.company_name}</div>
+                      {exp.description && (
+                        <p className="text-[11px] text-[#475569] dark:text-slate-300 leading-relaxed">{exp.description}</p>
+                      )}
+                      {exp.certificate_url && (
+                        <a
+                          href={exp.certificate_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-black text-[#0284C7] dark:text-sky-400 hover:underline pt-1"
+                        >
+                          <span>عرض شهادة التدريب الموثقة ↗</span>
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#64748B] dark:text-slate-400">
+                  لم تتم إضافة خبرات عملية أو تدريبات ميدانية بعد.
+                </p>
+              )}
             </div>
           </div>
 
@@ -236,7 +326,7 @@ export const ProfileViewPage: React.FC = () => {
               <p className="text-[12px] text-[#475569] dark:text-slate-300 leading-relaxed">
                 استكمل مهاراتك التقنية ومشاريعك البرمجية الموثقة لاحتساب نقاط المطابقة مع الشواغر، مع إمكانية إرفاق فيديو تعريفي اختياري للعرض والتواصل (لا يؤثر غيابه أو وجوده في الدرجة الرقمية).
               </p>
-              <div className="pt-2">
+              <div className="flex flex-wrap items-center gap-2 pt-2">
                 <Link
                   to="/portfolio"
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-[12px] font-black transition shadow-xs"
@@ -244,7 +334,84 @@ export const ProfileViewPage: React.FC = () => {
                   <span>إدارة المهارات والمشاريع</span>
                   <span>←</span>
                 </Link>
+                {cvLink ? (
+                  <a
+                    href={cvLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#E8DEC8] dark:border-slate-700 text-[#0284C7] dark:text-sky-300 text-[12px] font-black hover:underline"
+                  >
+                    <span>📄 السيرة الذاتية CV ↗</span>
+                  </a>
+                ) : (
+                  <Link
+                    to="/profile/edit"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#E8DEC8] dark:border-slate-700 text-[#64748B] dark:text-slate-300 text-[12px] font-bold hover:text-[#0284C7]"
+                  >
+                    <span>📄 إرفاق السيرة الذاتية</span>
+                  </Link>
+                )}
               </div>
+            </div>
+
+            {/* Skills & Projects Snapshot */}
+            <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl border border-[#E8DEC8] dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4 transition-all">
+              <div className="flex items-center justify-between border-b border-[#E8DEC8]/60 dark:border-slate-800 pb-3">
+                <h3 className="text-[14px] font-black text-[#0F172A] dark:text-white">المهارات والمشاريع البرمجية</h3>
+                <Link to="/portfolio" className="text-[11px] font-bold text-[#0284C7] dark:text-sky-400 hover:underline">
+                  فتح الحقيبة الكاملة ←
+                </Link>
+              </div>
+
+              {backendProfile?.skills && backendProfile.skills.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {backendProfile.skills.map((sk) => (
+                    <span
+                      key={sk.id}
+                      className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700 text-[11px] font-bold text-[#0F172A] dark:text-slate-200"
+                    >
+                      {sk.skill_name}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#64748B] dark:text-slate-400">لم تُضف مهارات بعد.</p>
+              )}
+
+              {backendProfile?.projects && backendProfile.projects.length > 0 && (
+                <div className="space-y-2.5 pt-2 border-t border-[#E8DEC8]/60 dark:border-slate-800">
+                  {backendProfile.projects.map((proj) => (
+                    <div
+                      key={proj.id}
+                      className="p-3 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700 flex items-start gap-3"
+                    >
+                      {proj.image_url && (
+                        <img
+                          src={proj.image_url}
+                          alt={proj.title}
+                          className="w-16 h-16 rounded-xl object-cover shrink-0 border border-[#E8DEC8] dark:border-slate-700"
+                        />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-black text-[#0F172A] dark:text-white">{proj.title}</div>
+                        <p className="text-[11px] text-[#475569] dark:text-slate-300 line-clamp-2 mt-0.5">{proj.description}</p>
+                        <div className="flex flex-wrap gap-2 mt-1.5">
+                          {proj.github_url && (
+                            <a href={proj.github_url} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-[#0284C7] hover:underline">
+                              GitHub ↗
+                            </a>
+                          )}
+                          {proj.project_url && (
+                            <a href={proj.project_url} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-emerald-600 hover:underline">
+                              معاينة ↗
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

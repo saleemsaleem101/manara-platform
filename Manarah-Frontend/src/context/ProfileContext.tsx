@@ -114,6 +114,8 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
             internshipMonths: be.internship_months ?? prev.internshipMonths ?? 0,
             totalExperienceMonths: be.total_experience_months ?? prev.totalExperienceMonths ?? 0,
             bio: be.bio || prev.bio,
+            profileImage: be.profile_image ?? prev.profileImage ?? null,
+            cvUrl: be.cv_url || be.cv_file_url || be.cv_file || prev.cvUrl || null,
             isVerified: Boolean(be.email_verified),
           }
           return updated
@@ -149,7 +151,10 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const nextProfile = { ...profile, ...updated }
     setProfile(nextProfile)
 
-    if (localStorage.getItem('manarah_token')) {
+    const token =
+      localStorage.getItem('manarah_token') ||
+      (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('manarah_token') : null)
+    if (token) {
       const res = await api.updateGraduateProfile({
         full_name: updated.name !== undefined ? updated.name : profile.name,
         phone: updated.phone !== undefined ? updated.phone : profile.phone,
@@ -179,6 +184,8 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
             internshipMonths: res.internship_months ?? prev.internshipMonths ?? 0,
             totalExperienceMonths: res.total_experience_months ?? prev.totalExperienceMonths ?? 0,
             bio: res.bio || prev.bio,
+            profileImage: res.profile_image ?? prev.profileImage ?? null,
+            cvUrl: res.cv_url || res.cv_file_url || res.cv_file || prev.cvUrl || null,
           }
           return fresh
         })
