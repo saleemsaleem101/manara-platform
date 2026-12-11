@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
 from rest_framework import generics, permissions, status
-from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError as DRFValidationError
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -40,7 +40,13 @@ from .serializers import (
     GraduateSkillSerializer,
     ProjectSerializer,
 )
-from accounts.permissions import IsGraduate, IsCompany
+from accounts.permissions import (
+    IsCompany,
+    IsGraduate,
+    can_view_graduate_video,
+    get_effective_video_visibility,
+    is_verified_company_user,
+)
 
 
 # ============================================================
@@ -80,7 +86,7 @@ class GraduateProfileDetailView(generics.RetrieveAPIView):
     """
 
     queryset = (
-        GraduateProfile.objects.select_related("user")
+        GraduateProfile.objects.select_related("user", "video_cv_record")
         .prefetch_related(
             "skills__skill",
             "projects",
@@ -96,10 +102,12 @@ class GraduateProfileDetailView(generics.RetrieveAPIView):
     def get_object(self):
         obj = super().get_object()
         user = self.request.user
-        # المالك يرى ملفه دائماً | الشركات والأدمن يرون أي ملف
-        if obj.user_id != user.id and user.role not in ('COMPANY', 'ADMIN'):
-            from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied('لا تملك صلاحية الاطلاع على هذا الملف.')
+        # المالك والأدمن يريان الملف دائماً | الشركات يُشترط اعتماد حسابها أولاً (NFR-02)
+        if obj.user_id != user.id and getattr(user, "role", "") != "ADMIN":
+            if getattr(user, "role", "") != "COMPANY":
+                raise PermissionDenied("لا تملك صلاحية الاطلاع على هذا الملف.")
+            if not is_verified_company_user(user):
+                raise PermissionDenied("لا يمكن استعراض ملفات الخريجين قبل اعتماد حساب الشركة من إدارة المنصة.")
         return obj
 
 
@@ -116,17 +124,13 @@ class GraduateProfileListView(generics.ListAPIView):
     def get_queryset(self):
         user = self.request.user
         if user.role not in ('COMPANY', 'ADMIN'):
-            from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('هذه العملية متاحة لحسابات الشركات المعتمدة ومدير النظام فقط.')
 
-        if user.role == 'COMPANY':
-            company = getattr(user, 'company_profile', None)
-            if not company or company.verification_status != 'APPROVED':
-                from rest_framework.exceptions import PermissionDenied
-                raise PermissionDenied('لا يمكن استعراض ملفات الخريجين قبل اعتماد حساب الشركة من إدارة المنصة.')
+        if user.role == 'COMPANY' and not is_verified_company_user(user):
+            raise PermissionDenied('لا يمكن استعراض ملفات الخريجين قبل اعتماد حساب الشركة من إدارة المنصة.')
 
         qs = (
-            GraduateProfile.objects.select_related("user")
+            GraduateProfile.objects.select_related("user", "video_cv_record")
             .prefetch_related(
                 "skills__skill",
                 "projects",
@@ -647,9 +651,9 @@ class VideoUploadView(APIView):
         if visibility in dict(GraduateProfile.VISIBILITY_CHOICES):
             profile.video_visibility = visibility
             video_cv.privacy_level = visibility
-            video_cv.save(update_fields=["file_url", "privacy_level"])
         else:
-            video_cv.save(update_fields=["file_url"])
+            video_cv.privacy_level = profile.video_visibility or "COMPANIES_ONLY"
+        video_cv.save(update_fields=["file_url", "privacy_level"])
 
         profile.video_url = stream_url
         profile.video_cv_url = stream_url
@@ -683,7 +687,11 @@ class VideoStreamView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, graduate_id):
-        profile = GraduateProfile.objects.filter(pk=graduate_id).first()
+        profile = (
+            GraduateProfile.objects.select_related("user", "video_cv_record")
+            .filter(pk=graduate_id)
+            .first()
+        )
         if not profile:
             return Response(
                 {"error": "الملف المهني غير موجود."}, status=status.HTTP_404_NOT_FOUND
@@ -696,31 +704,22 @@ class VideoStreamView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # فحص الخصوصية مع دعم مصادقة التوكن الممرر في الرابط للوسائط HTML5 video (FR-09)
-        visibility = video_cv.privacy_level or profile.video_visibility
+        # فحص الخصوصية واعتماد الشركة مع دعم مصادقة التوكن الممرر في الرابط للوسائط HTML5 video (FR-09)
+        visibility = get_effective_video_visibility(profile)
         user = request.user
         if not user.is_authenticated:
             token_key = request.query_params.get('token')
             if token_key:
                 from rest_framework.authtoken.models import Token
-                token_obj = Token.objects.filter(key=token_key).select_related('user').first()
+                token_obj = (
+                    Token.objects.filter(key=token_key)
+                    .select_related('user', 'user__company_profile')
+                    .first()
+                )
                 if token_obj and token_obj.user.is_active:
                     user = token_obj.user
 
-        can_view = False
-        if user.is_authenticated:
-            user_role = getattr(user, "role", "")
-            if (
-                user.id == profile.user_id
-                or user_role == "ADMIN"
-                or visibility == "PUBLIC"
-                or (visibility == "COMPANIES_ONLY" and user_role == "COMPANY")
-            ):
-                can_view = True
-        elif visibility == "PUBLIC":
-            can_view = True
-
-        if not can_view:
+        if not can_view_graduate_video(user, profile, visibility=visibility):
             return Response(
                 {"error": "غير مصرح لك بمشاهدة هذا الفيديو وفق إعدادات الخصوصية."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -897,12 +896,13 @@ class CVUploadView(APIView):
 # ============================================================
 class ImageUploadView(APIView):
     """
-    رفع صور الملف الشخصي، شعار الشركة، أو صور المشاريع مع التحقق الصارم من النوع والحجم (FR-27).
+    رفع صور الملف الشخصي، شعار الشركة، أو صور المشاريع مع التحقق الصارم من النوع والحجم (FR-27)،
+    أو توثيق رابط صورة دائم مرفوع سحابياً عبر JSON (Supabase Storage).
     الحد الأقصى للحجم: 5 MB.
     الصيغ المدعومة: PNG, JPG, JPEG, WEBP.
     """
     permission_classes = [permissions.IsAuthenticated]
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     MAX_SIZE_MB = 5
     ALLOWED_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp', '.gif')
@@ -915,12 +915,71 @@ class ImageUploadView(APIView):
     }
 
     def post(self, request):
+        upload_type = request.data.get('type', 'general')
+        user_role = getattr(request.user, 'role', '')
+
+        # تقييد نوع الرفع بحسب الدور
+        if upload_type == 'logo' and user_role != 'COMPANY':
+            return Response(
+                {"error": "رفع شعار المنشأة متاح لحسابات الشركات فقط."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if upload_type == 'profile' and user_role not in ('GRADUATE', 'ADMIN'):
+            return Response(
+                {"error": "رفع الصورة الشخصية متاح لحسابات الخريجين فقط."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         image_file = (
             request.FILES.get('image')
             or request.FILES.get('file')
             or request.FILES.get('logo')
             or request.FILES.get('profile_image')
         )
+        raw_url = str(request.data.get('image_url') or '').strip()
+
+        if not image_file and raw_url:
+            if len(raw_url) > 255:
+                return Response(
+                    {"error": "طول رابط الصورة يتجاوز الحد المسموح به (255 حرفاً)."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if raw_url.lower().startswith(('javascript:', 'data:', 'vbscript:')):
+                return Response(
+                    {"error": "البروتوكولات غير الآمنة مرفوضة تماماً."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if raw_url.startswith(('http://', 'https://')):
+                try:
+                    URLValidator(schemes=['http', 'https'])(raw_url)
+                except ValidationError:
+                    return Response(
+                        {"error": "رابط الصورة غير صالح."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            elif not raw_url.startswith(('/', 'media/')):
+                return Response(
+                    {"error": "يجب استخدام رابط صورة صالح (http/https) أو مسار وسائط معتمد."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if upload_type == 'logo' and hasattr(request.user, 'company_profile'):
+                request.user.company_profile.logo_url = raw_url
+                request.user.company_profile.save(update_fields=['logo_url'])
+            elif upload_type == 'profile':
+                profile, _ = GraduateProfile.objects.get_or_create(user=request.user)
+                profile.profile_image = raw_url
+                profile.save(update_fields=['profile_image'])
+
+            return Response(
+                {
+                    "message": "تم حفظ رابط الصورة بنجاح.",
+                    "image_url": raw_url,
+                    "file_size": 0,
+                },
+                status=status.HTTP_201_CREATED,
+            )
+
         if not image_file:
             return Response(
                 {"error": 'لم يتم إرسال ملف الصورة. يرجى إرسال الملف باسم "image".'},
@@ -960,21 +1019,6 @@ class ImageUploadView(APIView):
             return Response(
                 {"error": "محتوى وتوقيع الملف لا يطابق صورة صالحة (PNG, JPG, WEBP, GIF)."},
                 status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        upload_type = request.data.get('type', 'general')
-        user_role = getattr(request.user, 'role', '')
-
-        # تقييد نوع الرفع بحسب الدور
-        if upload_type == 'logo' and user_role != 'COMPANY':
-            return Response(
-                {"error": "رفع شعار المنشأة متاح لحسابات الشركات فقط."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        if upload_type == 'profile' and user_role not in ('GRADUATE', 'ADMIN'):
-            return Response(
-                {"error": "رفع الصورة الشخصية متاح لحسابات الخريجين فقط."},
-                status=status.HTTP_403_FORBIDDEN,
             )
 
         from django.core.files.storage import default_storage
@@ -1132,7 +1176,7 @@ class GraduateVideoSettingsView(APIView):
         return Response({
             "video_cv_url": video_url,
             "video_duration_seconds": profile.video_duration_seconds or 90,
-            "video_visibility": profile.video_visibility or "COMPANIES_ONLY",
+            "video_visibility": get_effective_video_visibility(profile),
             "video_verified": profile.video_verified,
         }, status=status.HTTP_200_OK)
 
@@ -1197,6 +1241,22 @@ class GraduateVideoSettingsView(APIView):
 
         if update_fields:
             profile.save(update_fields=list(set(update_fields)))
+
+        # مزامنة إعدادات الفيديو مع سجل VideoCV حتى لا يقرأ VideoStreamView قيمة قديمة
+        video_cv = getattr(profile, 'video_cv_record', None)
+        if video_cv:
+            vc_fields = []
+            if video_visibility is not None and video_cv.privacy_level != profile.video_visibility:
+                video_cv.privacy_level = profile.video_visibility
+                vc_fields.append('privacy_level')
+            if video_cv_url and video_cv.file_url != profile.video_cv_url:
+                video_cv.file_url = profile.video_cv_url
+                vc_fields.append('file_url')
+            if video_duration_seconds is not None and video_cv.duration_seconds != profile.video_duration_seconds:
+                video_cv.duration_seconds = profile.video_duration_seconds
+                vc_fields.append('duration_seconds')
+            if vc_fields:
+                video_cv.save(update_fields=vc_fields)
 
         return Response({
             'message': 'تم تحديث إعدادات الفيديو التعريفي بنجاح.',

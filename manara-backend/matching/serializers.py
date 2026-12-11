@@ -1,4 +1,9 @@
 from rest_framework import serializers
+from accounts.permissions import (
+    can_view_graduate_contact,
+    can_view_graduate_video,
+    get_effective_video_visibility,
+)
 from .models import MatchingResult
 
 class MatchingResultSerializer(serializers.ModelSerializer):
@@ -68,12 +73,20 @@ class MatchingResultSerializer(serializers.ModelSerializer):
 
     def get_applicant_email(self, obj):
         profile = self._get_profile(obj)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not can_view_graduate_contact(user, profile, application=obj.application):
+            return ''
         if profile and getattr(profile, 'user', None):
             return profile.user.email
-        return None
+        return ''
 
     def get_applicant_phone(self, obj):
         profile = self._get_profile(obj)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not can_view_graduate_contact(user, profile, application=obj.application):
+            return ''
         if profile:
             return profile.phone or (profile.user.phone if getattr(profile, 'user', None) else '')
         return ''
@@ -112,11 +125,17 @@ class MatchingResultSerializer(serializers.ModelSerializer):
 
     def get_video_cv_url(self, obj):
         profile = self._get_profile(obj)
-        return profile.video_cv_url if profile else None
+        if not profile:
+            return None
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not can_view_graduate_video(user, profile):
+            return None
+        return profile.video_cv_url
 
     def get_video_visibility(self, obj):
         profile = self._get_profile(obj)
-        return profile.video_visibility if profile else 'COMPANIES_ONLY'
+        return get_effective_video_visibility(profile) if profile else 'COMPANIES_ONLY'
 
     def get_status(self, obj):
         if obj.application:
@@ -202,7 +221,9 @@ class MatchingResultSerializer(serializers.ModelSerializer):
 
     def get_minimum_match_score(self, obj):
         job = self._get_job(obj)
-        return job.minimum_match_score if job else 0.60
+        if job and job.minimum_match_score is not None:
+            return job.minimum_match_score
+        return 0.60
 
     def get_is_eligible(self, obj):
         return obj.is_eligible()

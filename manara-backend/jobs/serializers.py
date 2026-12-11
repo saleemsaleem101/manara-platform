@@ -877,9 +877,12 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
         )
 
     def to_representation(self, obj):
+        from accounts.permissions import can_view_graduate_video, get_effective_video_visibility
+
         data = super().to_representation(obj)
         request = self.context.get("request")
         user = getattr(request, "user", None)
+        profile = getattr(obj, "profile", None)
         is_admin = getattr(user, "role", "") == "ADMIN"
         is_owner_grad = (
             hasattr(user, "graduate_profile")
@@ -891,6 +894,11 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
             data["contact_unlocked"] = False
         else:
             data["contact_unlocked"] = True
+
+        visibility = get_effective_video_visibility(profile)
+        data["video_visibility"] = visibility
+        if not can_view_graduate_video(user, profile, visibility=visibility):
+            data["video_cv_url"] = None
         return data
 
     def get_full_name(self, obj):

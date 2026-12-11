@@ -539,8 +539,13 @@ class CandidateApplicationProfileView(generics.RetrieveAPIView):
     serializer_class = CandidateApplicationProfileSerializer
     permission_classes = [permissions.IsAuthenticated]
     queryset = (
-        Application.objects.select_related('profile', 'profile__user', 'job', 'job__company', 'matching_result')
-        .prefetch_related('profile__skills__skill', 'profile__projects', 'profile__experiences', 'profile__qualifications__major', 'messages')
+        Application.objects.select_related(
+            'profile', 'profile__user', 'profile__video_cv_record', 'job', 'job__company', 'matching_result'
+        )
+        .prefetch_related(
+            'profile__skills__skill', 'profile__projects', 'profile__experiences', 'profile__qualifications__major',
+            'messages'
+        )
         .all()
     )
 

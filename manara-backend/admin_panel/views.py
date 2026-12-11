@@ -9,8 +9,8 @@ from rest_framework.response import Response
 
 from accounts.models import User
 from accounts.permissions import IsAdminRole
-from profiles.models import Company, GraduateSkill, Major, Skill, SkillAlias
-from jobs.models import Job, Application, ApplicationStatusHistory
+from profiles.models import Company, GraduateProfile, GraduateSkill, Major, Skill, SkillAlias
+from jobs.models import Job, JobSkill, Application, ApplicationStatusHistory
 from matching.models import MatchingResult
 from notifications.services import create_notification
 from .serializers import (
@@ -332,7 +332,7 @@ class XLSXRenderer(BaseRenderer):
 class ReportsView(APIView):
     """
     تقارير تفصيلية عن عمليات النظام (FR-21).
-    المعامل: ?type=jobs | skills | match_scores | companies | hiring_funnel
+    المعامل: ?type=jobs | skills | match_scores | specializations | companies | hiring_funnel
     التصدير: &format=pdf أو &format=excel أو &format=csv
     """
 
@@ -358,11 +358,43 @@ class ReportsView(APIView):
             )
 
         elif report_type == "skills":
-            data = list(
-                GraduateSkill.objects.values("skill__name", "skill__category")
+            total_graduates = GraduateProfile.objects.count()
+            total_jobs = Job.objects.filter(status="OPEN").count() or Job.objects.count()
+            job_demand_map = {
+                row["skill_id"]: row["job_count"]
+                for row in JobSkill.objects.values("skill_id").annotate(
+                    job_count=Count("job_id", distinct=True)
+                )
+            }
+            raw_skills = list(
+                GraduateSkill.objects.values("skill_id", "skill__name", "skill__category")
                 .annotate(count=Count("id"))
                 .order_by("-count")[:20]
             )
+            data = []
+            for row in raw_skills:
+                demand_count = job_demand_map.get(row["skill_id"], 0)
+                coverage_pct = (
+                    round((row["count"] / total_graduates) * 100, 1)
+                    if total_graduates > 0
+                    else 0.0
+                )
+                demand_pct = (
+                    round((demand_count / total_jobs) * 100, 1)
+                    if total_jobs > 0
+                    else 0.0
+                )
+                data.append({
+                    "skill__name": row["skill__name"],
+                    "skill__category": row["skill__category"],
+                    "count": row["count"],
+                    "job_demand_count": demand_count,
+                    "coverage_percent": coverage_pct,
+                    "demand_share_percent": demand_pct,
+                    "market_demand_percent": (
+                        demand_pct if total_jobs > 0 and demand_count > 0 else coverage_pct
+                    ),
+                })
 
         elif report_type == "match_scores":
             scores = list(MatchingResult.objects.values_list("final_score", flat=True))
@@ -374,6 +406,79 @@ class ReportsView(APIView):
                 "average": sum(1 for s in scores if 0.4 <= s < 0.6),
                 "poor": sum(1 for s in scores if s < 0.4),
                 "avg_score": round(sum(scores) / total, 4) if total else 0,
+            }
+
+        elif report_type == "specializations":
+            spec_map = {}
+            for item in (
+                GraduateProfile.objects.exclude(specialization="")
+                .values("specialization")
+                .annotate(graduates_count=Count("id"))
+            ):
+                name = (item["specialization"] or "").strip()
+                if not name:
+                    continue
+                entry = spec_map.setdefault(
+                    name, {"specialization": name, "graduates_count": 0, "jobs_count": 0}
+                )
+                entry["graduates_count"] += item["graduates_count"]
+
+            for item in (
+                Job.objects.exclude(required_major="")
+                .values("required_major")
+                .annotate(jobs_count=Count("id"))
+            ):
+                name = (item["required_major"] or "").strip()
+                if not name:
+                    continue
+                entry = spec_map.setdefault(
+                    name, {"specialization": name, "graduates_count": 0, "jobs_count": 0}
+                )
+                entry["jobs_count"] += item["jobs_count"]
+
+            total_jobs_with_major = sum(v["jobs_count"] for v in spec_map.values())
+            specializations_list = [
+                {
+                    **v,
+                    "demand_share_percent": (
+                        round((v["jobs_count"] / total_jobs_with_major) * 100, 1)
+                        if total_jobs_with_major > 0
+                        else 0.0
+                    ),
+                }
+                for v in sorted(
+                    spec_map.values(),
+                    key=lambda x: (x["jobs_count"], x["graduates_count"]),
+                    reverse=True,
+                )[:15]
+            ]
+
+            uni_rows = list(
+                GraduateProfile.objects.exclude(university="")
+                .values("university")
+                .annotate(graduates_count=Count("id"))
+                .order_by("-graduates_count")[:15]
+            )
+            total_uni_grads = sum(u["graduates_count"] for u in uni_rows)
+            universities_list = [
+                {
+                    "university": u["university"],
+                    "graduates_count": u["graduates_count"],
+                    "share_percent": (
+                        round((u["graduates_count"] / total_uni_grads) * 100, 1)
+                        if total_uni_grads > 0
+                        else 0.0
+                    ),
+                }
+                for u in uni_rows
+            ]
+
+            data = {
+                "total": len(specializations_list) + len(universities_list),
+                "total_specializations": len(spec_map),
+                "total_universities": len(uni_rows),
+                "specializations": specializations_list,
+                "universities": universities_list,
             }
 
         elif report_type == "companies":
@@ -396,7 +501,10 @@ class ReportsView(APIView):
         else:
             return Response(
                 {
-                    "error": "نوع التقرير غير صالح. القيم المسموحة: jobs, skills, match_scores, companies, hiring_funnel"
+                    "error": (
+                        "نوع التقرير غير صالح. القيم المسموحة: "
+                        "jobs, skills, match_scores, specializations, companies, hiring_funnel"
+                    )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )

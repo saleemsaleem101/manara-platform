@@ -210,24 +210,15 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
         return super().update(instance, validated_data)
 
     def to_representation(self, instance):
+        from accounts.permissions import can_view_graduate_video, get_effective_video_visibility
+
         data = super().to_representation(instance)
         request = self.context.get('request')
-        visibility = instance.video_visibility
+        user = getattr(request, 'user', None)
+        visibility = get_effective_video_visibility(instance)
+        data['video_visibility'] = visibility
 
-        can_view = False
-        if request and hasattr(request, 'user') and request.user.is_authenticated:
-            role = getattr(request.user, 'role', '')
-            if (
-                instance.user_id == request.user.id
-                or role == 'ADMIN'
-                or visibility == 'PUBLIC'
-                or (visibility == 'COMPANIES_ONLY' and role == 'COMPANY')
-            ):
-                can_view = True
-        elif visibility == 'PUBLIC':
-            can_view = True
-
-        if not can_view:
+        if not can_view_graduate_video(user, instance, visibility=visibility):
             data['video_url'] = None
             data['video_cv_url'] = None
 

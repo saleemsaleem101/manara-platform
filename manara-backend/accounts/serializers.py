@@ -2,6 +2,7 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 from django.contrib.auth.password_validation import validate_password as django_validate_password
 from django.db import transaction
+from django.utils import timezone
 from .models import User
 from profiles.models import GraduateProfile, Company
 
@@ -33,6 +34,8 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     location = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
     description = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
     cr_document_url = serializers.URLField(required=False, allow_null=True, allow_blank=True, default=None, write_only=True)
+    privacy_accepted = serializers.BooleanField(required=False, write_only=True)
+    terms_accepted = serializers.BooleanField(required=False, write_only=True)
 
     class Meta:
         model = User
@@ -40,7 +43,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             'id', 'name', 'email', 'phone', 'role', 'password',
             'university', 'major', 'specialization',
             'company_name', 'commercial_reg', 'industry', 'location',
-            'description', 'cr_document_url'
+            'description', 'cr_document_url', 'privacy_accepted', 'terms_accepted',
         )
 
     def validate_role(self, value):
@@ -59,6 +62,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             parts = [p for p in name.split() if p]
             if len(parts) < 4:
                 raise serializers.ValidationError({'name': 'يجب إدخال الاسم الرباعي كاملاً.'})
+        if (
+            ('privacy_accepted' in self.initial_data and not attrs.get('privacy_accepted'))
+            or ('terms_accepted' in self.initial_data and not attrs.get('terms_accepted'))
+        ):
+            raise serializers.ValidationError({
+                'privacy_accepted': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإتمام التسجيل.'
+            })
         return attrs
 
     @transaction.atomic
@@ -72,6 +82,8 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         location = validated_data.pop('location', '').strip()
         description = validated_data.pop('description', '').strip()
         cr_document_url = validated_data.pop('cr_document_url', None)
+        validated_data.pop('privacy_accepted', None)
+        validated_data.pop('terms_accepted', None)
 
         role = validated_data.get('role', 'GRADUATE')
         user = User.objects.create_user(
@@ -79,7 +91,9 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             name=validated_data['name'],
             role=role,
             password=validated_data['password'],
-            phone=validated_data.get('phone', '')
+            phone=validated_data.get('phone', ''),
+            privacy_accepted=True,
+            privacy_accepted_at=timezone.now(),
         )
 
         if role == 'GRADUATE':

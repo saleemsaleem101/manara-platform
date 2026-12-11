@@ -73,6 +73,23 @@ def ar(text: Any) -> str:
         return text_str
 
 
+def _resolve_real_skill_metric(item: dict[str, Any], total_grad_skills: int) -> tuple[int, str]:
+    """استخلاص مؤشر الطلب الفعلي أو التغطية الحقيقية للمهارة من قاعدة البيانات."""
+    demand_count = int(item.get("job_demand_count") or 0)
+    if item.get("market_demand_percent") is not None:
+        pct = float(item["market_demand_percent"])
+    elif item.get("demand_share_percent") is not None and demand_count > 0:
+        pct = float(item["demand_share_percent"])
+    elif item.get("coverage_percent") is not None:
+        pct = float(item["coverage_percent"])
+    elif total_grad_skills > 0:
+        pct = round((float(item.get("count") or 0) / total_grad_skills) * 100, 1)
+    else:
+        pct = 0.0
+    label = f"{pct:.1f}%" if demand_count == 0 else f"{pct:.1f}% ({demand_count} شاغر)"
+    return demand_count, label
+
+
 # ==============================================================================
 # 1. مولد تقارير PDF
 # ==============================================================================
@@ -95,8 +112,9 @@ def generate_pdf_report(report_type: str, data: Any) -> bytes:
     # 1. ترويسة التقرير (Header Banner)
     title_map = {
         "jobs": ("تقرير توظيف الخريجين ومعدلات القبول", "إحصائيات كاملة لطلبات التوظيف والفرص الوظيفية ونسب القبول"),
-        "skills": ("تقرير كفاءة خوارزمية المطابقة الموزونة", "تحليل أداء عوامل الأوزان ومتوسط درجات التوافق المحققة"),
-        "match_scores": ("تقرير الجامعات والتخصصات الأكثر طلباً", "مؤشرات احتياج سوق العمل اليمني والمهارات الشاغرة"),
+        "skills": ("تقرير المهارات المطلوبة وتغطية السوق", "إحصائيات انتشار المهارات لدى الخريجين ومؤشرات احتياج الوظائف الفعلية"),
+        "match_scores": ("تقرير كفاءة خوارزمية المطابقة الموزونة", "تحليل أداء الخوارزمية وتوزيع درجات التوافق المحققة"),
+        "specializations": ("تقرير الجامعات والتخصصات الأكثر طلباً", "مؤشرات احتياج سوق العمل حسب التخصص الأكاديمي والجامعات"),
         "companies": ("تقرير المنشآت والشركات وسجلات الاعتماد", "حالة السجلات التجارية للشركات والشواغر المعتمدة"),
         "hiring_funnel": ("تقرير مسار الاختيار الأولي والتوظيف (Hiring Funnel)", "أعداد المتقدمين والمختارين مبدئياً ونسب التعيين الكلية"),
     }
@@ -179,27 +197,28 @@ def generate_pdf_report(report_type: str, data: Any) -> bytes:
 
     elif report_type == "skills":
         table_rows = [
-            [ar("مؤشر الطلب والتوافق"), ar("الخريجون المتقنون"), ar("تصنيف المهارة"), ar("اسم المهارة"), ar("#")]
+            [ar("نسبة الطلب / التغطية الفعلية"), ar("الخريجون المتقنون"), ar("تصنيف المهارة"), ar("اسم المهارة"), ar("#")]
         ]
         items = data if isinstance(data, list) else []
         if not items:
             table_rows.append([ar("-"), ar("0"), ar("-"), ar("لا توجد مهارات مسجلة"), ar("1")])
         else:
+            total_skill_count = sum(int(item.get("count") or 0) for item in items)
             for idx, r in enumerate(items, 1):
                 name = r.get("skill__name") or r.get("name", "")
                 cat_raw = r.get("skill__category") or r.get("category", "TECHNICAL")
                 cat_ar = "تقنية برمجية" if cat_raw == "TECHNICAL" else "مهارات ناعمة" if cat_raw == "SOFT" else "لغات"
                 count = str(r.get("count", 0))
-                compatibility = f"{min(98, 70 + (idx * 2))}%"
+                _, metric_label = _resolve_real_skill_metric(r, total_skill_count)
                 table_rows.append([
-                    ar(compatibility),
+                    ar(metric_label),
                     ar(count),
                     ar(cat_ar),
                     ar(name),
                     ar(str(idx)),
                 ])
 
-        col_widths = [110, 95, 110, 200, 30]
+        col_widths = [125, 85, 105, 200, 30]
         data_table = Table(table_rows, colWidths=col_widths)
         data_table.setStyle(
             TableStyle([
@@ -248,6 +267,75 @@ def generate_pdf_report(report_type: str, data: Any) -> bytes:
             ])
         )
         elements.append(data_table)
+
+    elif report_type == "specializations":
+        dict_data = data if isinstance(data, dict) else {}
+        specs = dict_data.get("specializations") or []
+        unis = dict_data.get("universities") or []
+
+        spec_rows = [
+            [ar("حصة الطلب (%)"), ar("عدد الوظائف"), ar("عدد الخريجين"), ar("التخصص الأكاديمي"), ar("#")]
+        ]
+        if not specs:
+            spec_rows.append([ar("0%"), ar("0"), ar("0"), ar("لا توجد تخصصات مسجلة"), ar("1")])
+        else:
+            for idx, item in enumerate(specs, 1):
+                spec_rows.append([
+                    ar(f"{float(item.get('demand_share_percent') or 0):.1f}%"),
+                    ar(str(item.get("jobs_count", 0))),
+                    ar(str(item.get("graduates_count", 0))),
+                    ar(str(item.get("specialization", ""))),
+                    ar(str(idx)),
+                ])
+
+        spec_table = Table(spec_rows, colWidths=[90, 80, 85, 260, 30])
+        spec_table.setStyle(
+            TableStyle([
+                ("FONTNAME", (0, 0), (-1, -1), FONT_NAME),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E293B")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("ALIGN", (3, 1), (3, -1), "RIGHT"),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+        elements.append(spec_table)
+        elements.append(Spacer(1, 14))
+
+        uni_rows = [
+            [ar("النسبة (%)"), ar("عدد الخريجين"), ar("الجامعة / المؤسسة الأكاديمية"), ar("#")]
+        ]
+        if not unis:
+            uni_rows.append([ar("0%"), ar("0"), ar("لا توجد جامعات مسجلة"), ar("1")])
+        else:
+            for idx, u in enumerate(unis, 1):
+                uni_rows.append([
+                    ar(f"{float(u.get('share_percent') or 0):.1f}%"),
+                    ar(str(u.get("graduates_count", 0))),
+                    ar(str(u.get("university", ""))),
+                    ar(str(idx)),
+                ])
+
+        uni_table = Table(uni_rows, colWidths=[105, 105, 305, 30])
+        uni_table.setStyle(
+            TableStyle([
+                ("FONTNAME", (0, 0), (-1, -1), FONT_NAME),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F1E36")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("ALIGN", (2, 1), (2, -1), "RIGHT"),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ])
+        )
+        elements.append(uni_table)
 
     elif report_type == "companies":
         table_rows = [
@@ -341,8 +429,9 @@ def generate_excel_report(report_type: str, data: Any) -> bytes:
     # عناوين ونصوص التقرير
     title_map = {
         "jobs": "تقرير توظيف الخريجين والفرص المتاحة",
-        "skills": "تقرير كفاءة خوارزمية المطابقة والمهارات",
-        "match_scores": "تقرير مؤشرات وأوزان المطابقة التوافقية",
+        "skills": "تقرير المهارات المطلوبة وتغطية السوق",
+        "match_scores": "تقرير كفاءة خوارزمية المطابقة الموزونة",
+        "specializations": "تقرير الجامعات والتخصصات الأكثر طلباً",
         "companies": "تقرير الشركات والاعتمادات التجارية",
         "hiring_funnel": "تقرير مسار الاختيار والتوظيف",
     }
@@ -418,7 +507,14 @@ def generate_excel_report(report_type: str, data: Any) -> bytes:
             ws.row_dimensions[row_idx].height = 22
 
     elif report_type == "skills":
-        headers = ["#", "اسم المهارة", "تصنيف المهارة", "عدد الخريجين المتقنين", "مؤشر التوافق مع السوق"]
+        headers = [
+            "#",
+            "اسم المهارة",
+            "تصنيف المهارة",
+            "عدد الخريجين المتقنين",
+            "الوظائف الطالبة للمهارة",
+            "مؤشر الطلب/التغطية الفعلي",
+        ]
         for col_idx, h in enumerate(headers, 1):
             c = ws.cell(row=start_row, column=col_idx, value=h)
             c.font = font_header
@@ -428,20 +524,21 @@ def generate_excel_report(report_type: str, data: Any) -> bytes:
         ws.row_dimensions[start_row].height = 26
 
         items = data if isinstance(data, list) else []
+        total_skill_count = sum(int(item.get("count") or 0) for item in items)
         for idx, r in enumerate(items, 1):
             row_idx = start_row + idx
             name = r.get("skill__name") or r.get("name", "")
             cat_raw = r.get("skill__category") or r.get("category", "TECHNICAL")
             cat_ar = "تقنية برمجية" if cat_raw == "TECHNICAL" else "مهارات ناعمة" if cat_raw == "SOFT" else "لغات"
             count = r.get("count", 0)
-            compat = f"{min(98, 70 + (idx * 2))}%"
+            demand_count, metric_label = _resolve_real_skill_metric(r, total_skill_count)
 
-            row_data = [idx, name, cat_ar, count, compat]
+            row_data = [idx, name, cat_ar, count, demand_count, metric_label]
             for col_idx, val in enumerate(row_data, 1):
                 cell = ws.cell(row=row_idx, column=col_idx, value=val)
                 cell.font = font_data
                 cell.border = border_thin
-                cell.alignment = align_center if col_idx in [1, 3, 4, 5] else align_right
+                cell.alignment = align_center if col_idx in [1, 3, 4, 5, 6] else align_right
                 if idx % 2 == 0:
                     cell.fill = fill_alt
             ws.row_dimensions[row_idx].height = 22
@@ -475,6 +572,61 @@ def generate_excel_report(report_type: str, data: Any) -> bytes:
                 if (row_idx - start_row) % 2 == 0:
                     cell.fill = fill_alt
             ws.row_dimensions[row_idx].height = 22
+
+    elif report_type == "specializations":
+        headers = ["#", "التخصص الأكاديمي", "عدد الخريجين", "عدد الوظائف", "حصة الطلب (%)"]
+        for col_idx, h in enumerate(headers, 1):
+            c = ws.cell(row=start_row, column=col_idx, value=h)
+            c.font = font_header
+            c.fill = fill_header
+            c.alignment = align_center
+            c.border = border_thin
+        ws.row_dimensions[start_row].height = 26
+
+        dict_data = data if isinstance(data, dict) else {}
+        specs = dict_data.get("specializations") or []
+        unis = dict_data.get("universities") or []
+        row_cursor = start_row + 1
+        for idx, item in enumerate(specs, 1):
+            row_vals = [
+                idx,
+                item.get("specialization", ""),
+                item.get("graduates_count", 0),
+                item.get("jobs_count", 0),
+                f"{float(item.get('demand_share_percent') or 0):.1f}%",
+            ]
+            for col_idx, val in enumerate(row_vals, 1):
+                cell = ws.cell(row=row_cursor, column=col_idx, value=val)
+                cell.font = font_data
+                cell.border = border_thin
+                cell.alignment = align_center if col_idx in [1, 3, 4, 5] else align_right
+                if idx % 2 == 0:
+                    cell.fill = fill_alt
+            ws.row_dimensions[row_cursor].height = 22
+            row_cursor += 1
+
+        uni_start = row_cursor + 1
+        uni_headers = ["#", "الجامعة", "عدد الخريجين", "النسبة (%)"]
+        for col_idx, h in enumerate(uni_headers, 1):
+            c = ws.cell(row=uni_start, column=col_idx, value=h)
+            c.font = font_header
+            c.fill = fill_header
+            c.alignment = align_center
+            c.border = border_thin
+        ws.row_dimensions[uni_start].height = 26
+        for idx, u in enumerate(unis, 1):
+            r_idx = uni_start + idx
+            for col_idx, val in enumerate(
+                [idx, u.get("university", ""), u.get("graduates_count", 0), f"{float(u.get('share_percent') or 0):.1f}%"],
+                1,
+            ):
+                cell = ws.cell(row=r_idx, column=col_idx, value=val)
+                cell.font = font_data
+                cell.border = border_thin
+                cell.alignment = align_center if col_idx in [1, 3, 4] else align_right
+                if idx % 2 == 0:
+                    cell.fill = fill_alt
+            ws.row_dimensions[r_idx].height = 22
 
     elif report_type == "companies":
         headers = ["#", "اسم المنشأة", "قطاع العمل", "حالة الاعتماد", "عدد الشواغر"]
@@ -569,14 +721,43 @@ def generate_csv_report(report_type: str, data: Any) -> str:
             writer.writerow([r.get("id", idx), title, company, apps, status_ar, created])
 
     elif report_type == "skills":
-        writer.writerow(["المعرف", "اسم المهارة", "تصنيف المهارة", "عدد الخريجين المتقنين"])
+        writer.writerow([
+            "المعرف",
+            "اسم المهارة",
+            "تصنيف المهارة",
+            "عدد الخريجين المتقنين",
+            "الوظائف الطالبة للمهارة",
+            "مؤشر الطلب/التغطية الفعلي",
+        ])
         items = data if isinstance(data, list) else []
+        total_skill_count = sum(int(item.get("count") or 0) for item in items)
         for idx, r in enumerate(items, 1):
             name = r.get("skill__name") or r.get("name", "")
             cat_raw = r.get("skill__category") or r.get("category", "TECHNICAL")
             cat_ar = "تقنية برمجية" if cat_raw == "TECHNICAL" else "مهارات ناعمة" if cat_raw == "SOFT" else "لغات"
             count = r.get("count", 0)
-            writer.writerow([idx, name, cat_ar, count])
+            demand_count, metric_label = _resolve_real_skill_metric(r, total_skill_count)
+            writer.writerow([idx, name, cat_ar, count, demand_count, metric_label])
+
+    elif report_type == "specializations":
+        writer.writerow(["الفئة", "الاسم (التخصص / الجامعة)", "عدد الخريجين", "عدد الوظائف", "النسبة (%)"])
+        dict_data = data if isinstance(data, dict) else {}
+        for item in dict_data.get("specializations") or []:
+            writer.writerow([
+                "تخصص",
+                item.get("specialization", ""),
+                item.get("graduates_count", 0),
+                item.get("jobs_count", 0),
+                f"{float(item.get('demand_share_percent') or 0):.1f}%",
+            ])
+        for u in dict_data.get("universities") or []:
+            writer.writerow([
+                "جامعة",
+                u.get("university", ""),
+                u.get("graduates_count", 0),
+                "-",
+                f"{float(u.get('share_percent') or 0):.1f}%",
+            ])
 
     elif report_type == "match_scores":
         writer.writerow(["المؤشر الإحصائي", "القيمة"])

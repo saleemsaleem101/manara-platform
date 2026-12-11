@@ -91,7 +91,7 @@ class JobMatchCalculationView(APIView):
             )
 
         match_result = MatchingService.calculate_graduate_job_match(profile, job)
-        serializer = MatchingResultSerializer(match_result)
+        serializer = MatchingResultSerializer(match_result, context={'request': request})
         data = serializer.data
         data["is_eligible"] = match_result.is_eligible()
         data["minimum_match_score"] = job.minimum_match_score
