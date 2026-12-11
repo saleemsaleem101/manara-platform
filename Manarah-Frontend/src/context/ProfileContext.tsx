@@ -30,7 +30,7 @@ interface ProfileContextType {
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   verifyEmail: (userData?: AuthUser) => Promise<void>
-  refreshProfile: () => Promise<void>
+  refreshProfile: (overrideRole?: AuthUser['role'] | null) => Promise<void>
 }
 
 const ProfileContext = createContext<ProfileContextType | undefined>(undefined)
@@ -71,14 +71,18 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     localStorage.setItem('manarah_profile', JSON.stringify(profile))
   }, [profile])
 
-  const refreshProfile = useCallback(async () => {
+  const refreshProfile = useCallback(async (overrideRole?: AuthUser['role'] | null) => {
     const token = localStorage.getItem('manarah_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('manarah_token') : null)
     if (!token) {
       setIsLoading(false)
       return
     }
 
-    const currentRole = role || (localStorage.getItem('manarah_user_role') as AuthUser['role'] | null) || (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('manarah_user_role') as AuthUser['role'] | null) : null)
+    const currentRole =
+      overrideRole ||
+      role ||
+      (localStorage.getItem('manarah_user_role') as AuthUser['role'] | null) ||
+      (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('manarah_user_role') as AuthUser['role'] | null) : null)
 
     try {
       if (currentRole === 'COMPANY') {
@@ -199,34 +203,19 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setRole(userData.role)
       localStorage.setItem('manarah_user_role', userData.role)
     }
-    let syncedUniversity = profile.university
-    let syncedMajor = profile.major
 
-    setProfile((prev) => {
-      const next = {
-        ...prev,
-        isVerified: true,
-        ...(userData ? {
-          name: userData.name || prev.name,
-          email: userData.email || prev.email,
-          phone: userData.phone || prev.phone,
-        } : {}),
-      }
-      syncedUniversity = next.university
-      syncedMajor = next.major
-      return next
-    })
+    setProfile((prev) => ({
+      ...prev,
+      isVerified: true,
+      ...(userData ? {
+        name: userData.name || prev.name,
+        email: userData.email || prev.email,
+        phone: userData.phone || prev.phone,
+      } : {}),
+    }))
 
-    if (syncedUniversity || syncedMajor) {
-      try {
-        await api.updateGraduateProfile({
-          university: syncedUniversity,
-          specialization: syncedMajor,
-        })
-      } catch (err) {
-        console.warn('Could not sync initial university/major to backend:', err)
-      }
-    }
+    // جلب الملف الفعلي المحفوظ في الخادم بدون استبدال اختيارات الخريج أو استدعاء نقطة خاطئة لغير الخريج
+    await refreshProfile(userData?.role ?? null)
   }
 
   const login = async (email: string, password: string) => {

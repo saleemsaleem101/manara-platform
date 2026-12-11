@@ -476,7 +476,31 @@ export const api = {
   },
 
   // 11. تسجيل حساب منشأة وشركة جديدة (Screen 08 / FR-23)
-  async registerCompany(payload: CompanyRegisterPayload): Promise<AuthResponse> {
+  async registerCompany(payload: CompanyRegisterPayload, crDocumentFile?: File | null): Promise<AuthResponse> {
+    if (crDocumentFile) {
+      if (isSupabaseStorageConfigured()) {
+        try {
+          const publicUrl = await uploadAssetToSupabase(crDocumentFile, 'cr_document')
+          return await request<AuthResponse>('/auth/register/', {
+            method: 'POST',
+            body: JSON.stringify({ ...payload, cr_document_url: publicUrl }),
+          })
+        } catch {
+          // Fallback cleanly to multipart registration upload
+        }
+      }
+      const formData = new FormData()
+      for (const [key, value] of Object.entries(payload)) {
+        if (value !== undefined && value !== null && value !== '') {
+          formData.append(key, String(value))
+        }
+      }
+      formData.append('cr_document', crDocumentFile)
+      return request<AuthResponse>('/auth/register/', {
+        method: 'POST',
+        body: formData,
+      })
+    }
     return request<AuthResponse>('/auth/register/', {
       method: 'POST',
       body: JSON.stringify(payload),
