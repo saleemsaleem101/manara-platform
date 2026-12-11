@@ -1,14 +1,13 @@
-import hashlib
 import secrets
 from datetime import timedelta
-from typing import Optional, Any
+from typing import Any
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseUserManager
 from django.db import models
 from django.utils import timezone
 
 
 class UserManager(BaseUserManager):
-    def create_user(self, email: str, name: str, role: str = 'GRADUATE', password: Optional[str] = None, phone: str = '', **extra_fields: Any) -> 'User':
+    def create_user(self, email: str, name: str, role: str = 'GRADUATE', password: str | None = None, phone: str = '', **extra_fields: Any) -> 'User':
         if not email:
             raise ValueError('يجب توفير البريد الإلكتروني')
         email = self.normalize_email(email)
@@ -22,7 +21,7 @@ class UserManager(BaseUserManager):
             Administrator.objects.get_or_create(user=user)
         return user
 
-    def create_superuser(self, email: str, name: str, password: Optional[str] = None, **extra_fields: Any) -> 'User':
+    def create_superuser(self, email: str, name: str, password: str | None = None, **extra_fields: Any) -> 'User':
         extra_fields.setdefault('role', 'ADMIN')
         extra_fields.setdefault('is_staff', True)
         extra_fields.setdefault('is_superuser', True)
@@ -123,7 +122,68 @@ class User(AbstractBaseUser, PermissionsMixin):
         return f"{self.name} ({self.email}) - {self.get_role_display()}"
 
 
-class Administrator(models.Model):
+class AdministratorOperationsMixin:
+    """دوال إدارة المنصة المشتركة لمدير النظام وفق مخطط الأصناف (الشكل 3-8)."""
+
+    def _get_admin_user(self):
+        return getattr(self, 'user', self)
+
+    def manageUsers(self):
+        """استرجاع كافة حسابات المستخدمين في المنصة لإدارتها."""
+        return User.objects.all()
+
+    def approveRejectCompany(self, company, verification_status: str, rejection_reason: str = ''):
+        """اعتماد أو رفض شركة بعد مراجعة وثائقها (الشكل 3-8 / FR-23)."""
+        from profiles.models import Company
+
+        if not isinstance(company, Company):
+            company = Company.objects.get(pk=company)
+        status_clean = str(verification_status or '').strip().upper()
+        if status_clean not in ('APPROVED', 'REJECTED'):
+            raise ValueError('حالة الاعتماد يجب أن تكون APPROVED أو REJECTED.')
+
+        company.verification_status = status_clean
+        company.verified_by = self._get_admin_user()
+        company.verified_at = timezone.now()
+        company.rejection_reason = '' if status_clean == 'APPROVED' else str(rejection_reason or '').strip()
+        company.save(update_fields=['verification_status', 'verified_by', 'verified_at', 'rejection_reason'])
+        return company
+
+    def verifyCompany(self, company, verification_status: str = 'APPROVED', rejection_reason: str = ''):
+        """اسم بديل متوافق لدالة اعتماد أو رفض المنشأة."""
+        return self.approveRejectCompany(company, verification_status, rejection_reason)
+
+    def manageJobs(self):
+        """استرجاع كافة الشواغر الوظيفية المنشورة على المنصة."""
+        from jobs.models import Job
+        return Job.objects.all()
+
+    def manageSkillDictionary(self):
+        """استرجاع عناصر القاموس الموحد للمهارات والمترادفات والتخصصات لإدارتها (الشكل 3-1 و 3-8)."""
+        from profiles.models import Major, Skill, SkillAlias
+
+        skills_qs = Skill.objects.order_by('name')
+        aliases_qs = SkillAlias.objects.select_related('skill').order_by('id')
+        majors_qs = Major.objects.select_related('parent_major').order_by('major_name')
+        return {
+            'skills': skills_qs,
+            'aliases': aliases_qs,
+            'majors': majors_qs,
+            'skills_count': skills_qs.count(),
+            'aliases_count': aliases_qs.count(),
+            'majors_count': majors_qs.count(),
+        }
+
+    def generateReports(self):
+        """توليد ملخص التقارير الإحصائية الأساسية للنظام."""
+        from jobs.models import Job
+        return {
+            'total_users': User.objects.count(),
+            'total_jobs': Job.objects.count(),
+        }
+
+
+class Administrator(AdministratorOperationsMixin, models.Model):
     """
     كيان مدير النظام الرفيق (ADMINISTRATORS في مخطط ERD الشكل 3-9 ومخطط الأصناف 3-8).
     يرتبط بعلاقة 1:1 مع المستخدمين ذوي الدور ADMIN دون كسر هيكل المصادقة القائم.

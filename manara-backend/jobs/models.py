@@ -241,7 +241,7 @@ class Job(models.Model):
             years = Decimal(str(value))
             self.required_exp = int(years)
             if self.required_exp_months is not None:
-                self.required_exp_months = int(round(float(years) * 12.0))
+                self.required_exp_months = round(float(years) * 12.0)
         except (ValueError, TypeError, Exception):
             self.required_exp = 0
 

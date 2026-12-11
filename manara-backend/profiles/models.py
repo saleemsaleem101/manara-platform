@@ -572,19 +572,19 @@ class GraduateProfile(models.Model):
 
             qs = qs.filter(Q(title__icontains=query) | Q(description__icontains=query) | Q(requirements__icontains=query))
 
-        if 'specialization' in filters and filters['specialization']:
+        if filters.get('specialization'):
 
             qs = qs.filter(required_major__icontains=filters['specialization'])
 
-        if 'location' in filters and filters['location']:
+        if filters.get('location'):
 
             qs = qs.filter(location__icontains=filters['location'])
 
-        if 'job_type' in filters and filters['job_type']:
+        if filters.get('job_type'):
 
             qs = qs.filter(job_type=filters['job_type'].upper())
 
-        if 'major_id' in filters and filters['major_id']:
+        if filters.get('major_id'):
 
             qs = qs.filter(major_id=filters['major_id'])
 
@@ -946,17 +946,23 @@ class Project(models.Model):
 
         """تحديث بيانات المشروع (+ updateDetails في مخطط الأصناف)."""
 
-        if title: self.title = title
+        if title:
+            self.title = title
 
-        if description: self.description = description
+        if description:
+            self.description = description
 
-        if technologies: self.technologies = technologies
+        if technologies:
+            self.technologies = technologies
 
-        if project_url: self.project_url = project_url
+        if project_url:
+            self.project_url = project_url
 
-        if github_url: self.github_url = github_url
+        if github_url:
+            self.github_url = github_url
 
-        if image_url: self.image_url = image_url
+        if image_url:
+            self.image_url = image_url
 
         self.save()
 

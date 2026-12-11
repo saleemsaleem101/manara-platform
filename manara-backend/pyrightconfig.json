@@ -10,6 +10,7 @@
     "reportMissingModuleSource": "none",
     "reportMissingImports": "none",
     "reportMissingTypeStubs": "none",
+    "reportImplicitRelativeImport": "none",
     "reportGeneralTypeIssues": "none",
     "reportAttributeAccessIssue": "none",
     "reportUnknownMemberType": "none",

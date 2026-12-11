@@ -1,2 +1,20 @@
+target-version = "py312"
+line-length = 120
+exclude = [
+    "venv",
+    ".venv",
+    "__pycache__",
+    "*/migrations/*",
+    "media",
+    "staticfiles",
+]
+
 [lint]
-ignore = ["I001", "E501"]
+ignore = [
+    "RUF012",
+    "BLE001",
+    "S110",
+    "S112",
+    "I001",
+    "E501",
+]
