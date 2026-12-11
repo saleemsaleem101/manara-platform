@@ -236,5 +236,45 @@ describe('Auth Services & Validation', () => {
       const upCr = await api.uploadCRDocumentWithCloudFallback(crFile, 'comp-tok')
       expect(upCr.cr_document_url).toBe('/media/cr_docs/c.pdf')
     })
+
+    it('submits company registration with cr_document FormData without pre-OTP token', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 201,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          message: 'تم إنشاء حساب الشركة بنجاح',
+          requires_verification: true,
+          user: { id: 22, name: 'شركة الرائد', email: 'co@manara.edu.ye', role: 'COMPANY', email_verified: false },
+        }),
+      } as Response)
+      global.fetch = fetchSpy
+
+      const crFile = new File([new Uint8Array([37, 80, 68, 70])], 'cr.pdf', { type: 'application/pdf' })
+      const res = await api.registerCompany(
+        {
+          name: 'مسؤول الشركة',
+          email: 'co@manara.edu.ye',
+          phone: '777123456',
+          password: 'CompanyPass2026',
+          role: 'COMPANY',
+          company_name: 'شركة الرائد',
+          commercial_reg: 'CR-7788',
+          industry: 'تقنية',
+          location: 'صنعاء',
+          privacy_accepted: true,
+        },
+        crFile
+      )
+
+      expect(res.user?.role).toBe('COMPANY')
+      expect(mockLocalStorage.getItem('manarah_token')).toBeNull()
+      const [url, init] = fetchSpy.mock.calls[0]
+      expect(String(url)).toContain('/auth/register/')
+      expect((init as RequestInit).body instanceof FormData).toBe(true)
+      const formBody = (init as RequestInit).body as FormData
+      expect(formBody.get('privacy_accepted')).toBe('true')
+      expect(formBody.get('cr_document')).toBe(crFile)
+    })
   })
 })

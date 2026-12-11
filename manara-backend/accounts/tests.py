@@ -29,9 +29,12 @@ class AccountsSprint1TestCase(TestCase):
             "phone": "+967 770 000 001",
             "role": "GRADUATE",
             "password": "SecurePassword@2026",
+            "privacy_accepted": True,
         }
         response = self.client.post("/api/auth/register/", payload)
         self.assertEqual(response.status_code, 201)
+        self.assertNotIn("token", response.data)
+        self.assertTrue(response.data.get("requires_verification"))
         self.assertTrue(User.objects.filter(email=payload["email"]).exists())
         user = User.objects.get(email=payload["email"])
         self.assertEqual(len(user.get_verification_code()), 6)
@@ -50,6 +53,7 @@ class AccountsSprint1TestCase(TestCase):
             "email": "two_names@manara.edu.ye",
             "role": "GRADUATE",
             "password": "SecurePassword@2026",
+            "privacy_accepted": True,
         }
         response_two = self.client.post("/api/auth/register/", payload_two_words)
         self.assertEqual(response_two.status_code, 400)
@@ -62,6 +66,7 @@ class AccountsSprint1TestCase(TestCase):
             "email": "three_names@manara.edu.ye",
             "role": "GRADUATE",
             "password": "SecurePassword@2026",
+            "privacy_accepted": True,
         }
         response_three = self.client.post("/api/auth/register/", payload_three_words)
         self.assertEqual(response_three.status_code, 400)
@@ -75,6 +80,7 @@ class AccountsSprint1TestCase(TestCase):
             "email": "invalid-email-format",
             "role": "GRADUATE",
             "password": "SecurePassword@2026",
+            "privacy_accepted": True,
         }
         response = self.client.post("/api/auth/register/", payload)
         self.assertEqual(response.status_code, 400)
@@ -93,6 +99,7 @@ class AccountsSprint1TestCase(TestCase):
             "email": "existing@manara.edu.ye",
             "role": "GRADUATE",
             "password": "SecurePassword@2026",
+            "privacy_accepted": True,
         }
         response = self.client.post("/api/auth/register/", payload)
         self.assertEqual(response.status_code, 400)
@@ -105,6 +112,7 @@ class AccountsSprint1TestCase(TestCase):
             "email": "short_pass@manara.edu.ye",
             "role": "GRADUATE",
             "password": "123",  # قصيرة جداً
+            "privacy_accepted": True,
         }
         response = self.client.post("/api/auth/register/", payload)
         self.assertEqual(response.status_code, 400)
@@ -117,6 +125,7 @@ class AccountsSprint1TestCase(TestCase):
             "email": "empty_name@manara.edu.ye",
             "role": "GRADUATE",
             "password": "SecurePassword@2026",
+            "privacy_accepted": True,
         }
         response = self.client.post("/api/auth/register/", payload)
         self.assertEqual(response.status_code, 400)
@@ -129,6 +138,7 @@ class AccountsSprint1TestCase(TestCase):
             "email": "company_attempt@manara.edu.ye",
             "role": "ADMIN",
             "password": "SecurePassword@2026",
+            "privacy_accepted": True,
         }
         response = self.client.post("/api/auth/register/", payload)
         self.assertEqual(response.status_code, 400)
@@ -333,6 +343,7 @@ class AccountsSprint1TestCase(TestCase):
             "role": "GRADUATE",
             "university": "جامعة صنعاء",
             "major": "هندسة البرمجيات",
+            "privacy_accepted": True,
         })
         self.assertEqual(res.status_code, 201)
         user = User.objects.get(email="salem_uni@manara.edu.ye")
@@ -488,3 +499,100 @@ class AccountsSprint1TestCase(TestCase):
         u = User.objects.get(email="privacy_ok@manara.edu.ye")
         self.assertTrue(u.privacy_accepted)
         self.assertIsNotNone(u.privacy_accepted_at)
+
+    def test_security_register_requires_privacy_and_withholds_token_before_otp(self):
+        """إلزامية privacy_accepted ومنع إصدار Token قبل OTP مع دعم رفع السجل التجاري أثناء التسجيل."""
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        # 1. غياب privacy_accepted بالكامل يرفض التسجيل
+        omitted = self.client.post("/api/auth/register/", {
+            "name": "خريج اختبار الصلاحية أحمد",
+            "email": "no_privacy_key@manara.edu.ye",
+            "role": "GRADUATE",
+            "password": "SecurePassword@2026",
+        }, format="json")
+        self.assertEqual(omitted.status_code, 400)
+        self.assertIn("privacy_accepted", omitted.data)
+
+        # 2. التسجيل الناجح لا يصدر Token قبل OTP
+        grad_res = self.client.post("/api/auth/register/", {
+            "name": "خريج اختبار توكن أحمد",
+            "email": "no_pretoken@manara.edu.ye",
+            "role": "GRADUATE",
+            "password": "SecurePassword@2026",
+            "privacy_accepted": True,
+        }, format="json")
+        self.assertEqual(grad_res.status_code, 201)
+        self.assertNotIn("token", grad_res.data)
+        self.assertTrue(grad_res.data.get("requires_verification"))
+        u = User.objects.get(email="no_pretoken@manara.edu.ye")
+        self.assertFalse(Token.objects.filter(user=u).exists())
+
+        # 3. تسجيل شركة مع ملف السجل التجاري مباشرة بدون توكن مسبق
+        with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
+            pdf_file = SimpleUploadedFile("cr.pdf", b"%PDF-1.4\n%%EOF", content_type="application/pdf")
+            comp_res = self.client.post("/api/auth/register/", {
+                "name": "مدير شركة النور",
+                "email": "comp_nopretoken@manara.edu.ye",
+                "phone": "777000111",
+                "role": "COMPANY",
+                "company_name": "شركة النور للتقنية",
+                "commercial_reg": "CR-112233",
+                "industry": "تقنية",
+                "location": "صنعاء",
+                "password": "SecurePassword@2026",
+                "privacy_accepted": "true",
+                "cr_document": pdf_file,
+            }, format="multipart")
+            self.assertEqual(comp_res.status_code, 201)
+            self.assertNotIn("token", comp_res.data)
+            comp_user = User.objects.get(email="comp_nopretoken@manara.edu.ye")
+            self.assertTrue(bool(comp_user.company_profile.cr_document_url))
+
+    def test_security_login_blocks_inactive_and_password_reset_validates_origin(self):
+        """منع دخول المستخدم المعطل (is_active=False) وحماية رابط الاستعادة من حقن Origin."""
+        from django.core import mail
+        from django.test import override_settings
+
+        inactive = User.objects.create_user(
+            email="disabled_user@manara.edu.ye",
+            name="مستخدم معطل أحمد علي",
+            role="GRADUATE",
+            password="SecurePassword@2026",
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+
+        # تجربة الدخول بالبريد بصيغة مختلفة الأحرف (يصل للخطوة 4 سابقاً)
+        login_res = self.client.post("/api/auth/login/", {
+            "email": "DISABLED_USER@manara.edu.ye",
+            "password": "SecurePassword@2026",
+        }, format="json")
+        self.assertEqual(login_res.status_code, 403)
+        self.assertNotIn("token", login_res.data)
+
+        active = User.objects.create_user(
+            email="origin_check@manara.edu.ye",
+            name="مستخدم فحص النطاق علي",
+            role="GRADUATE",
+            password="SecurePassword@2026",
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", DEBUG=False):
+            mail.outbox.clear()
+            reset_res = self.client.post(
+                "/api/auth/password-reset-request/",
+                {"email": active.email},
+                format="json",
+                HTTP_ORIGIN="https://evil-phish.example.org",
+            )
+            self.assertEqual(reset_res.status_code, 200)
+            self.assertEqual(len(mail.outbox), 1)
+            body = mail.outbox[0].body
+            self.assertNotIn("evil-phish.example.org", body)
+            self.assertIn("https://manarah-platform.vercel.app/password-reset", body)

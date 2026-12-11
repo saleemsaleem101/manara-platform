@@ -526,11 +526,20 @@ class ProfileBatch3GapTests(TestCase):
         ok_list = comp_client.get('/api/profiles/graduates/?specialization=علوم%20الحاسوب')
         self.assertEqual(ok_list.status_code, 200)
         items = ok_list.data.get('results', ok_list.data) if isinstance(ok_list.data, dict) else ok_list.data
-        self.assertTrue(any(item['id'] == self.profile.id for item in items))
+        matching_items = [item for item in items if item['id'] == self.profile.id]
+        self.assertTrue(matching_items)
+        self.assertEqual(matching_items[0]['email'], '')
+        self.assertEqual(matching_items[0]['user_email'], '')
+        self.assertEqual(matching_items[0]['phone'], '')
+        self.assertEqual(matching_items[0]['user_phone'], '')
 
         detail = comp_client.get(f'/api/profiles/graduates/{self.profile.id}/')
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(detail.data['specialization'], 'علوم الحاسوب')
+        self.assertEqual(detail.data['email'], '')
+        self.assertEqual(detail.data['user_email'], '')
+        self.assertEqual(detail.data['phone'], '')
+        self.assertEqual(detail.data['user_phone'], '')
 
     def test_phase1_unapproved_company_and_video_privacy_sync_nfr02_fr09(self):
         """المرحلة 1: حظر الشركة غير المعتمدة، ومزامنة VideoCV.privacy_level، وحماية بث وسيريالايزر الفيديو."""
@@ -651,5 +660,46 @@ class ProfileBatch3GapTests(TestCase):
         self.assertEqual(ok_res.data['image_url'], cloud_url)
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.profile_image, cloud_url)
+
+    def test_security_profile_me_syncs_video_visibility_with_video_cv(self):
+        """مزامنة video_visibility تلقائياً مع VideoCV.privacy_level عند التحديث عبر /api/profiles/graduate/me/."""
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from profiles.models import Company, VideoCV
+
+        with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
+            mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00isommp42" + (b"\x00" * 64)
+            video_file = SimpleUploadedFile("sync.mp4", mp4_bytes, content_type="video/mp4")
+            up_res = self.client.post(
+                '/api/profiles/graduate/video/upload/',
+                {'video': video_file, 'duration_seconds': 30, 'video_visibility': 'COMPANIES_ONLY'},
+                format='multipart',
+            )
+            self.assertEqual(up_res.status_code, 201)
+
+            patch_res = self.client.patch(
+                '/api/profiles/graduate/me/',
+                {'video_visibility': 'PRIVATE'},
+                format='json',
+            )
+            self.assertEqual(patch_res.status_code, 200)
+            video_cv = VideoCV.objects.get(graduate=self.profile)
+            self.assertEqual(video_cv.privacy_level, 'PRIVATE')
+
+            comp_user = User.objects.create_user(
+                email='sync_check_co@manara.edu.ye',
+                name='شركة معتمدة',
+                role='COMPANY',
+                password='CompPassword@2026',
+                email_verified=True,
+            )
+            Company.objects.create(user=comp_user, company_name='شركة معتمدة', verification_status='APPROVED')
+            comp_client = APIClient()
+            comp_client.force_authenticate(user=comp_user)
+            self.assertEqual(
+                comp_client.get(f'/api/profiles/graduate/video/stream/{self.profile.id}/').status_code,
+                403,
+            )
 
 

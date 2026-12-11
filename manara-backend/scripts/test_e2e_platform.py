@@ -61,8 +61,9 @@ def run_e2e_verification():
         "role": "GRADUATE",
         "university": "جامعة صنعاء",
         "major": "علوم الحاسوب",
+        "privacy_accepted": True,
     }, format='json')
-    check("تسجيل حساب خريج", reg_res.status_code == 201, f"Status: {reg_res.status_code}, {reg_res.data}")
+    check("تسجيل حساب خريج بدون إصدار توكن مسبق", reg_res.status_code == 201 and "token" not in reg_res.data, f"Status: {reg_res.status_code}, {reg_res.data}")
     grad_user = User.objects.filter(email="grad_e2e@test.com").first()
     check("وجود مستخدم الخريج في DB", grad_user is not None)
     check(
@@ -169,7 +170,8 @@ def run_e2e_verification():
         "commercial_reg": "CR-998877",
         "industry": "تكنولوجيا المعلومات",
         "location": "صنعاء",
-        "website": "https://adv-tech.ye"
+        "website": "https://adv-tech.ye",
+        "privacy_accepted": True,
     }, format='json')
     check("تسجيل حساب شركة", comp_reg_res.status_code == 201, f"Status: {comp_reg_res.status_code}, {comp_reg_res.data}")
     comp_user = User.objects.filter(email="comp_e2e@test.com").first()
