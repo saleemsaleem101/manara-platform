@@ -163,6 +163,35 @@ class ProfilePortfolioSkillsTestCase(TestCase):
         })
         self.assertEqual(res_bad.status_code, 400)
 
+    def test_experience_is_verified_is_read_only_for_graduate(self):
+        """الخيار (أ): منع الخريج من التلاعب بحقل is_verified عبر API مع بقاء default=True."""
+        from profiles.models import Experience
+
+        # إنشاء سجل مع محاولة تمرير is_verified=False من العميل
+        res_create = self.client.post('/api/profiles/graduate/experiences/', {
+            'job_title': 'مطور باك إند',
+            'company_name': 'شركة التقنية',
+            'experience_type': 'WORK',
+            'duration_months': 6,
+            'is_verified': False,
+        })
+        self.assertEqual(res_create.status_code, 201)
+        exp = Experience.objects.get(id=res_create.data['id'])
+        self.assertTrue(exp.is_verified)
+
+        # محاكاة إلغاء التوثيق من الأدمن، ثم محاولة الخريج إعادة توثيقها ذاتياً عبر PATCH
+        exp.is_verified = False
+        exp.save(update_fields=['is_verified'])
+
+        res_patch = self.client.patch(f'/api/profiles/graduate/experiences/{exp.id}/', {
+            'duration_months': 9,
+            'is_verified': True,
+        })
+        self.assertEqual(res_patch.status_code, 200)
+        exp.refresh_from_db()
+        self.assertEqual(exp.duration_months, 9)
+        self.assertFalse(exp.is_verified)
+
 
 class CompanyProfileTestCase(TestCase):
     """
@@ -256,9 +285,46 @@ class CompanyProfileTestCase(TestCase):
     def test_company_upload_cr_document_rejects_empty_data(self):
         """FR-23: رفض رفع السجل التجاري في حال عدم تقديم ملف أو رابط صريح (منع الروابط الوهمية)."""
         self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.company_token.key}')
-        res = self.client.post('/api/profiles/company/upload-cr/', {})
-        self.assertEqual(res.status_code, 400)
-        self.assertIn('error', res.data)
+        res_bad = self.client.post('/api/profiles/company/upload-cr/', {})
+        self.assertEqual(res_bad.status_code, 400)
+        self.assertIn('error', res_bad.data)
+
+    def test_duplicate_commercial_reg_rejected_and_empty_allowed(self):
+        """رفض تكرار رقم السجل التجاري غير الفارغ عند التسجيل أو التحديث، مع السماح بالسجلات الفارغة."""
+        from profiles.models import Company
+
+        # 1. تسجيل شركة أخرى بنفس السجل التجاري CR-2026-984210 يُرفض بـ 400
+        dup_reg = self.client.post('/api/auth/register/', {
+            'name': 'مسؤول مكرر',
+            'email': 'dup_cr_reg@manara.edu.ye',
+            'role': 'COMPANY',
+            'company_name': 'شركة مكررة',
+            'commercial_reg': 'cr-2026-984210',
+            'password': 'SecurePassword@2026',
+            'privacy_accepted': True,
+        }, format='json')
+        self.assertEqual(dup_reg.status_code, 400)
+        self.assertIn('commercial_reg', dup_reg.data)
+
+        # 2. شركتان بسجل فارغ لا تتعارضان، ومحاولة تحديث الثانية إلى سجل الأولى تُرفض بـ 400
+        u2 = User.objects.create_user(email='empty_cr1@manara.edu.ye', name='ع1', role='COMPANY', password='Password@123', email_verified=True)
+        u3 = User.objects.create_user(email='empty_cr2@manara.edu.ye', name='ع2', role='COMPANY', password='Password@123', email_verified=True)
+        Company.objects.create(user=u2, company_name='فارغة 1', commercial_reg='')
+        Company.objects.create(user=u3, company_name='فارغة 2', commercial_reg='')
+
+        self.client.force_authenticate(user=u3)
+        dup_update = self.client.put('/api/profiles/company/me/', {
+            'company_name': 'فارغة 2',
+            'commercial_reg': 'CR-2026-984210',
+        }, format='json')
+        self.assertEqual(dup_update.status_code, 400)
+        self.assertIn('commercial_reg', dup_update.data)
+
+        dup_submit = self.client.post('/api/profiles/company/submit-verification/', {
+            'commercial_reg': 'CR-2026-984210',
+        }, format='json')
+        self.assertEqual(dup_submit.status_code, 400)
+        self.assertIn('error', dup_submit.data)
 
     def test_strict_file_validation_magic_bytes_fr27(self):
         """FR-27: فحص صارم للتوقيع الرقمي للملفات ورفض التجاوزات حتى للملفات الصغيرة."""
@@ -559,8 +625,33 @@ class ProfileBatch3GapTests(TestCase):
                 format='multipart',
             )
             self.assertEqual(up_res.status_code, 201)
+            self.assertTrue(up_res.data.get('video_verified'))
             video_cv = VideoCV.objects.get(graduate=self.profile)
             self.assertEqual(video_cv.privacy_level, 'COMPANIES_ONLY')
+
+            # تدفيق نطاق بايتات محدد (Range 206) عبر StreamingHttpResponse
+            range_res = self.client.get(
+                f'/api/profiles/graduate/video/stream/{self.profile.id}/',
+                HTTP_RANGE='bytes=0-15',
+            )
+            self.assertEqual(range_res.status_code, 206)
+            self.assertTrue(range_res.streaming)
+            self.assertEqual(range_res['Content-Range'], f'bytes 0-15/{len(mp4_bytes)}')
+            self.assertEqual(b''.join(range_res.streaming_content), mp4_bytes[:16])
+
+            # رفض النطاقات العشوائية حتى لو انتهت بـ .mp4 أو كانت بدون HTTPS
+            bad_ext = self.client.patch(
+                '/api/profiles/graduate/video/',
+                {'video_cv_url': 'https://untrusted-random.example.com/evil.mp4'},
+                format='json',
+            )
+            self.assertEqual(bad_ext.status_code, 400)
+            bad_http = self.client.patch(
+                '/api/profiles/graduate/video/',
+                {'video_cv_url': 'http://drive.google.com/file/d/123/view'},
+                format='json',
+            )
+            self.assertEqual(bad_http.status_code, 400)
 
             pending_user = User.objects.create_user(
                 email='pending_sec@manara.edu.ye',
@@ -701,5 +792,43 @@ class ProfileBatch3GapTests(TestCase):
                 comp_client.get(f'/api/profiles/graduate/video/stream/{self.profile.id}/').status_code,
                 403,
             )
+
+    def test_delete_graduate_video_cv(self):
+        """التحقق من حذف الفيديو التعريفي وملفه المرتبط عبر DELETE /api/profiles/graduate/video/."""
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from profiles.models import VideoCV
+
+        with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
+            mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00isommp42" + (b"\x00" * 64)
+            video_file = SimpleUploadedFile("to_delete.mp4", mp4_bytes, content_type="video/mp4")
+            up_res = self.client.post(
+                '/api/profiles/graduate/video/upload/',
+                {'video': video_file, 'duration_seconds': 42, 'video_visibility': 'PUBLIC'},
+                format='multipart',
+            )
+            self.assertEqual(up_res.status_code, 201)
+            self.assertTrue(VideoCV.objects.filter(graduate=self.profile).exists())
+
+            del_res = self.client.delete('/api/profiles/graduate/video/')
+            self.assertEqual(del_res.status_code, 200)
+            self.assertEqual(del_res.data['video_cv_url'], '')
+            self.assertEqual(del_res.data['video_duration_seconds'], 0)
+            self.assertFalse(del_res.data['video_verified'])
+
+            self.profile.refresh_from_db()
+            self.assertFalse(VideoCV.objects.filter(graduate=self.profile).exists())
+            self.assertEqual(self.profile.video_cv_url, '')
+            self.assertEqual(self.profile.video_duration_seconds, 0)
+            self.assertFalse(self.profile.video_verified)
+            self.assertEqual(
+                self.client.get(f'/api/profiles/graduate/video/stream/{self.profile.id}/').status_code,
+                404,
+            )
+
+            # استدعاء الحذف مجدداً عندما لا يوجد فيديو يرجع 200 بأمان
+            del_again = self.client.delete('/api/profiles/graduate/video/')
+            self.assertEqual(del_again.status_code, 200)
 
 

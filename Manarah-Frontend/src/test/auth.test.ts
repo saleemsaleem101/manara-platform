@@ -77,6 +77,28 @@ describe('Auth Services & Validation', () => {
       expect(mockLocalStorage.getItem('manarah_token')).toBe('test-token-xyz')
     })
 
+    it('does not store any token when email is already verified without token', async () => {
+      const mockResponse = {
+        email_verified: true,
+        message: 'البريد الإلكتروني مؤكد بالفعل. يرجى تسجيل الدخول.',
+      }
+
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => mockResponse,
+      } as Response)
+
+      const result = await api.verifyEmail('123456', 'verified@example.com')
+      expect(result.success).toBe(true)
+      expect(result.token).toBeUndefined()
+      expect(result.user).toBeUndefined()
+      expect(result.message).toContain('مؤكد بالفعل')
+      expect(mockLocalStorage.getItem('manarah_token')).toBeNull()
+      expect(mockSessionStorage.getItem('manarah_token')).toBeNull()
+    })
+
     it('clears storage and redirects on 401 unauthenticated response', async () => {
       mockLocalStorage.setItem('manarah_token', 'expired-token')
       mockLocalStorage.setItem('manarah_user_role', 'GRADUATE')
@@ -275,6 +297,51 @@ describe('Auth Services & Validation', () => {
       const formBody = (init as RequestInit).body as FormData
       expect(formBody.get('privacy_accepted')).toBe('true')
       expect(formBody.get('cr_document')).toBe(crFile)
+    })
+
+    it('calls DELETE video and PATCH qualification/experience endpoints accurately', async () => {
+      mockLocalStorage.setItem('manarah_token', 'grad-tok-patch')
+      const fetchSpy = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({
+            video_cv_url: '',
+            video_duration_seconds: 0,
+            video_visibility: 'COMPANIES_ONLY',
+            video_verified: false,
+          }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ id: 5, job_title: 'مطور React', company_name: 'منارة', experience_type: 'WORK', duration_months: 8 }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ id: 7, degree: 'MASTER', university: 'جامعة صنعاء', graduation_year: 2026 }),
+        } as Response)
+      global.fetch = fetchSpy
+
+      const delRes = await api.deleteGraduateVideo()
+      expect(delRes.video_cv_url).toBe('')
+      expect(String(fetchSpy.mock.calls[0][0])).toContain('/profiles/graduate/video/')
+      expect((fetchSpy.mock.calls[0][1] as RequestInit).method).toBe('DELETE')
+
+      const expRes = await api.updateGraduateExperience(5, { job_title: 'مطور React', duration_months: 8 })
+      expect(expRes.duration_months).toBe(8)
+      expect(String(fetchSpy.mock.calls[1][0])).toContain('/profiles/graduate/experiences/5/')
+      expect((fetchSpy.mock.calls[1][1] as RequestInit).method).toBe('PATCH')
+
+      const qualRes = await api.updateGraduateQualification(7, { degree: 'MASTER', graduation_year: 2026 })
+      expect(qualRes.degree).toBe('MASTER')
+      expect(String(fetchSpy.mock.calls[2][0])).toContain('/profiles/graduate/qualifications/7/')
+      expect((fetchSpy.mock.calls[2][1] as RequestInit).method).toBe('PATCH')
     })
   })
 })

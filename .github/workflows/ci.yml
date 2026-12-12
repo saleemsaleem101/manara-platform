@@ -1,0 +1,108 @@
+name: Manara Platform CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend:
+    name: Backend Lint & Django Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: manarah_db1
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_postgres_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    defaults:
+      run:
+        working-directory: manara-backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: manara-backend/requirements.txt
+
+      - name: Install backend dependencies and linters
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff flake8
+          pip check
+
+      - name: Run Ruff and Flake8
+        run: |
+          ruff check .
+          flake8
+
+      - name: Run Django system checks and migration check
+        env:
+          SECRET_KEY: ci-ephemeral-secret-key-for-static-checks-only
+          DEBUG: "False"
+          DB_HOST: localhost
+          DB_PORT: "5432"
+          DB_NAME: manarah_db1
+          DB_USER: postgres
+          DB_PASSWORD: ci_postgres_password
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+
+      - name: Run full Django test suite
+        env:
+          DB_HOST: localhost
+          DB_PORT: "5432"
+          DB_NAME: manarah_db1
+          DB_USER: postgres
+          DB_PASSWORD: ci_postgres_password
+        run: |
+          python manage.py test admin_panel accounts profiles jobs matching notifications -v 2
+
+  frontend:
+    name: Frontend Typecheck, Lint, Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Manarah-Frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: Manarah-Frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npm run test:types
+
+      - name: Oxlint check
+        run: npm run lint
+
+      - name: Vitest unit tests
+        run: npm run test
+
+      - name: Production Vite build
+        run: npm run build

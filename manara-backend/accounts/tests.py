@@ -15,6 +15,9 @@ class AccountsSprint1TestCase(TestCase):
     """
 
     def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
         self.client = APIClient()
 
     # =========================================================================
@@ -37,7 +40,10 @@ class AccountsSprint1TestCase(TestCase):
         self.assertTrue(response.data.get("requires_verification"))
         self.assertTrue(User.objects.filter(email=payload["email"]).exists())
         user = User.objects.get(email=payload["email"])
-        self.assertEqual(len(user.get_verification_code()), 6)
+        self.assertEqual(len(user.otp_code), 64)
+        otp = user.get_verification_code()
+        self.assertEqual(len(otp), 6)
+        self.assertNotEqual(user.otp_code, otp)
         self.assertEqual(user.role, "GRADUATE")
         self.assertFalse(user.email_verified)
         self.assertTrue(GraduateProfile.objects.filter(user=user).exists())
@@ -388,12 +394,21 @@ class AccountsSprint1TestCase(TestCase):
         self.assertEqual(expired_res.status_code, 400)
         self.assertEqual(expired_res.data.get("code"), "OTP_EXPIRED")
 
-        # إعادة الإرسال تولد رمزاً صالحاً جديداً
+        # إعادة الإرسال تولد رمزاً صالحاً جديداً وتُرسله بالبريد
+        import re
+        from django.core import mail
+
+        mail.outbox.clear()
         resend_res = self.client.post("/api/auth/resend-otp/", {"email": user.email})
         self.assertEqual(resend_res.status_code, 200)
+        self.assertTrue(resend_res.data.get("email_sent"))
         user.refresh_from_db()
-        fresh_otp = user.get_verification_code()
         self.assertFalse(user.is_otp_expired())
+
+        self.assertEqual(len(mail.outbox), 1)
+        otp_match = re.search(r'code=(\d{6})', mail.outbox[0].body)
+        self.assertIsNotNone(otp_match)
+        fresh_otp = otp_match.group(1)
 
         ok_res = self.client.post("/api/auth/verify-email/", {
             "email": user.email,
@@ -596,3 +611,211 @@ class AccountsSprint1TestCase(TestCase):
             body = mail.outbox[0].body
             self.assertNotIn("evil-phish.example.org", body)
             self.assertIn("https://manarah-platform.vercel.app/password-reset", body)
+
+    def test_security_verify_email_already_verified_never_leaks_token(self):
+        """منع تسريب Token أو بيانات مستخدم عند طلب /api/auth/verify-email/ لحساب مفعل مسبقاً."""
+        admin_user = User.objects.create_user(
+            email="admin_noleak@manara.edu.ye",
+            name="مدير منصة منارة",
+            role="ADMIN",
+            password="AdminPassword@2026",
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        grad_user = User.objects.create_user(
+            email="grad_noleak@manara.edu.ye",
+            name="خريج مفعل مسبقاً",
+            role="GRADUATE",
+            password="SecurePassword@2026",
+            email_verified=True,
+            privacy_accepted=True,
+        )
+
+        # محاولة بدون كلمة مرور أو رمز على حساب الأدمن
+        admin_res = self.client.post("/api/auth/verify-email/", {"email": admin_user.email}, format="json")
+        self.assertEqual(admin_res.status_code, 200)
+        self.assertTrue(admin_res.data.get("email_verified"))
+        self.assertNotIn("token", admin_res.data)
+        self.assertNotIn("user", admin_res.data)
+        self.assertFalse(Token.objects.filter(user=admin_user).exists())
+
+        # محاولة أخرى مع رمز عشوائي على حساب الخريج المفعل
+        grad_res = self.client.post(
+            "/api/auth/verify-email/",
+            {"email": grad_user.email, "code": "000000"},
+            format="json",
+        )
+        self.assertEqual(grad_res.status_code, 200)
+        self.assertTrue(grad_res.data.get("email_verified"))
+        self.assertNotIn("token", grad_res.data)
+        self.assertNotIn("user", grad_res.data)
+        self.assertFalse(Token.objects.filter(user=grad_user).exists())
+
+        # التفعيل الأول لحساب جديد ما زال يصدر token، بينما المحاولة الثانية لا تصدره
+        fresh_user = User.objects.create_user(
+            email="fresh_verify@manara.edu.ye",
+            name="مستخدم جديد للتفعيل",
+            role="GRADUATE",
+            password="SecurePassword@2026",
+            privacy_accepted=True,
+        )
+        otp = fresh_user.get_verification_code()
+        first_res = self.client.post(
+            "/api/auth/verify-email/",
+            {"email": fresh_user.email, "code": otp},
+            format="json",
+        )
+        self.assertEqual(first_res.status_code, 200)
+        self.assertIn("token", first_res.data)
+        self.assertIn("user", first_res.data)
+
+        second_res = self.client.post("/api/auth/verify-email/", {"email": fresh_user.email}, format="json")
+        self.assertEqual(second_res.status_code, 200)
+        self.assertNotIn("token", second_res.data)
+        self.assertNotIn("user", second_res.data)
+
+    def test_resolve_secret_key_enforces_env_in_production(self):
+        """التحقق من رفض غياب SECRET_KEY في الإنتاج وتوليده عشوائياً فقط أثناء التطوير أو الاختبار."""
+        from pathlib import Path
+        from unittest.mock import patch
+        from django.core.exceptions import ImproperlyConfigured
+        from manara_backend import settings as project_settings
+
+        settings_source = Path(project_settings.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("django-insecure-", settings_source)
+
+        # 1. غياب SECRET_KEY مع DEBUG=False خارج الاختبارات يرفع ImproperlyConfigured
+        with patch("manara_backend.settings.config", return_value=""), self.assertRaises(ImproperlyConfigured):
+            project_settings._resolve_secret_key(
+                debug=False,
+                argv=["manage.py", "runserver"],
+            )
+
+        with self.assertRaises(ImproperlyConfigured):
+            project_settings._resolve_secret_key(
+                debug=False,
+                raw_key="   ",
+                argv=["gunicorn", "manara_backend.wsgi"],
+            )
+
+        # 2. وجود قيمة مهيأة يعتمدها مباشرة حتى في الإنتاج
+        configured = project_settings._resolve_secret_key(
+            debug=False,
+            raw_key="prod-strong-random-key-value",
+            argv=["gunicorn", "manara_backend.wsgi"],
+        )
+        self.assertEqual(configured, "prod-strong-random-key-value")
+
+        # 3. في وضع DEBUG=True أو تشغيل الاختبار تُولَّد قيمة عشوائية مؤقتة في الذاكرة
+        dev_key_1 = project_settings._resolve_secret_key(
+            debug=True,
+            raw_key="",
+            argv=["manage.py", "runserver"],
+        )
+        dev_key_2 = project_settings._resolve_secret_key(
+            debug=True,
+            raw_key="",
+            argv=["manage.py", "runserver"],
+        )
+        self.assertGreaterEqual(len(dev_key_1), 32)
+        self.assertNotEqual(dev_key_1, dev_key_2)
+
+        test_key = project_settings._resolve_secret_key(
+            debug=False,
+            raw_key="",
+            argv=["manage.py", "test"],
+        )
+        self.assertGreaterEqual(len(test_key), 32)
+
+    def test_otp_hashed_attempts_lock_throttle_and_smtp_failure_reporting(self):
+        """تجزئة OTP في DB وقفل الرمز بعد 5 محاولات وتقييد المعدل وكشف فشل SMTP صراحة."""
+        from unittest.mock import patch
+        from django.core.cache import cache
+
+        user = User.objects.create_user(
+            email="otp_sec_hash@manara.edu.ye",
+            name="مستخدم أمان الرمز علي",
+            role="GRADUATE",
+            password="SecurePassword@2026",
+            privacy_accepted=True,
+        )
+        plain_otp = user.get_verification_code()
+        user.refresh_from_db()
+
+        # 1. المخزن في القاعدة تجزئة HMAC-SHA256 من 64 خانة وليس النص الصريح
+        self.assertEqual(len(user.otp_code), 64)
+        self.assertNotIn(plain_otp, user.otp_code)
+
+        # 2. 4 محاولات خاطئة ثم المحاولة الخامسة تقفل الرمز نهائياً (OTP_LOCKED)
+        for idx in range(4):
+            bad_res = self.client.post(
+                "/api/auth/verify-email/",
+                {"email": user.email, "code": "000000"},
+                format="json",
+            )
+            self.assertEqual(bad_res.status_code, 400)
+            self.assertNotEqual(bad_res.data.get("code"), "OTP_LOCKED")
+            user.refresh_from_db()
+            self.assertEqual(user.otp_attempts, idx + 1)
+
+        fifth_res = self.client.post(
+            "/api/auth/verify-email/",
+            {"email": user.email, "code": "000000"},
+            format="json",
+        )
+        self.assertEqual(fifth_res.status_code, 400)
+        self.assertEqual(fifth_res.data.get("code"), "OTP_LOCKED")
+        user.refresh_from_db()
+        self.assertEqual(user.otp_code, "")
+        self.assertEqual(user.otp_attempts, 5)
+
+        # حتى بالرمز الصحيح السابق يظل مقفلاً بعد استنفاد المحاولات
+        locked_even_valid = self.client.post(
+            "/api/auth/verify-email/",
+            {"email": user.email, "code": plain_otp},
+            format="json",
+        )
+        self.assertEqual(locked_even_valid.status_code, 400)
+        self.assertEqual(locked_even_valid.data.get("code"), "OTP_LOCKED")
+
+        # 3. تقييد المعدل VerifyOTPRateThrottle يرفض الطلب الحادي عشر بـ 429
+        cache.clear()
+        for _ in range(10):
+            r = self.client.post("/api/auth/verify-email/", {"email": user.email, "code": "111111"}, format="json")
+            self.assertNotEqual(r.status_code, 429)
+        throttled = self.client.post("/api/auth/verify-email/", {"email": user.email, "code": "111111"}, format="json")
+        self.assertEqual(throttled.status_code, 429)
+
+        # 4. كشف فشل إرسال البريد في Resend وPasswordReset وRegister دون ابتلاعه
+        cache.clear()
+        with patch("accounts.views.send_mail", side_effect=RuntimeError("SMTP unavailable")):
+            resend_fail = self.client.post("/api/auth/resend-otp/", {"email": user.email}, format="json")
+            self.assertEqual(resend_fail.status_code, 503)
+            self.assertFalse(resend_fail.data.get("email_sent", True))
+
+            active_user = User.objects.create_user(
+                email="smtp_reset_fail@manara.edu.ye",
+                name="مستخدم استعادة SMTP علي",
+                role="GRADUATE",
+                password="SecurePassword@2026",
+                email_verified=True,
+                privacy_accepted=True,
+            )
+            reset_fail = self.client.post(
+                "/api/auth/password-reset-request/",
+                {"email": active_user.email},
+                format="json",
+            )
+            self.assertEqual(reset_fail.status_code, 503)
+            self.assertFalse(reset_fail.data.get("email_sent", True))
+
+            reg_fail = self.client.post("/api/auth/register/", {
+                "name": "سالم أحمد علي سعيد",
+                "email": "smtp_reg_warn@manara.edu.ye",
+                "role": "GRADUATE",
+                "password": "SecurePassword@2026",
+                "privacy_accepted": True,
+            }, format="json")
+            self.assertEqual(reg_fail.status_code, 201)
+            self.assertFalse(reg_fail.data.get("email_sent", True))
+            self.assertIn("email_warning", reg_fail.data)

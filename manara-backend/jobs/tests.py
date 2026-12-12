@@ -1,7 +1,7 @@
 from django.test import TestCase
 from django.utils import timezone
 from accounts.models import User
-from profiles.models import Company, GraduateProfile
+from profiles.models import Company, GraduateProfile, Skill
 from jobs.models import Job, Application
 from jobs.serializers import JobSerializer
 from notifications.models import Notification
@@ -610,7 +610,7 @@ class JobsNewFeaturesTestCase(TestCase):
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from rest_framework import status
-from profiles.models import Skill, GraduateSkill
+from profiles.models import GraduateSkill
 from jobs.models import ApplicationStatusHistory
 from matching.models import MatchingResult
 from matching.services import MatchingService
@@ -884,6 +884,7 @@ class GraduationDocRequirementsTestCase(TestCase):
             user=new_comp_user,
             company_name='New Corp',
             commercial_reg='CR-999',
+            cr_document_url='https://cdn.manara.ye/cr_999.pdf',
             description='Full description of new corp',
             verification_status='PENDING'
         )
@@ -911,13 +912,40 @@ class GraduationDocRequirementsTestCase(TestCase):
         self.assertGreaterEqual(len(rank_resp.data), 1)
 
     def test_fr30_job_ordering_api(self):
-        """FR-30: التحقق من ترتيب نتائج الوظائف عبر معاملات ordering."""
+        """FR-30: التحقق من ترتيب نتائج الوظائف عبر معاملات ordering المدعومة فعلياً."""
+        from datetime import timedelta
+
+        today = timezone.now().date()
+        early_exp_job = Job.objects.create(
+            company=self.company,
+            title='Junior Backend Engineer',
+            description='Entry role',
+            required_exp_months=0,
+            deadline=today + timedelta(days=20),
+            status='OPEN',
+        )
+        senior_soon_job = Job.objects.create(
+            company=self.company,
+            title='Senior Architect',
+            description='Senior role',
+            required_exp_months=36,
+            deadline=today + timedelta(days=3),
+            status='OPEN',
+        )
+
         self.client.force_authenticate(user=self.grad_user)
         resp_desc = self.client.get('/api/jobs/?ordering=-created_at')
         self.assertEqual(resp_desc.status_code, status.HTTP_200_OK)
 
-        resp_sal = self.client.get('/api/jobs/?ordering=-salary_max')
-        self.assertEqual(resp_sal.status_code, status.HTTP_200_OK)
+        resp_deadline = self.client.get('/api/jobs/?ordering=deadline')
+        self.assertEqual(resp_deadline.status_code, status.HTTP_200_OK)
+        deadline_ids = [item['id'] for item in resp_deadline.data.get('results', resp_deadline.data)]
+        self.assertLess(deadline_ids.index(senior_soon_job.id), deadline_ids.index(early_exp_job.id))
+
+        resp_exp = self.client.get('/api/jobs/?ordering=required_exp_months')
+        self.assertEqual(resp_exp.status_code, status.HTTP_200_OK)
+        exp_ids = [item['id'] for item in resp_exp.data.get('results', resp_exp.data)]
+        self.assertLess(exp_ids.index(early_exp_job.id), exp_ids.index(senior_soon_job.id))
 
     def test_nfr03_response_time_benchmark(self):
         """NFR-03: التحقق من استجابة النظام في زمن قياسي أقل بكثير من 3.0 ثوانٍ."""
@@ -1204,6 +1232,63 @@ class JobsBatch3StatusesMessagesFunnelTests(TestCase):
         comp_pending = self.client.get(f'/api/jobs/applications/{self.application.id}/')
         self.assertEqual(comp_pending.status_code, status.HTTP_200_OK)
         self.assertIsNone(comp_pending.data['video_cv_url'])
+
+    def test_application_status_transition_matrix_blocks_invalid_transitions(self):
+        """منع الانتقالات العكسية أو التعديل بعد الحالات النهائية (ALLOWED_TRANSITIONS)."""
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        self.company.verification_status = 'APPROVED'
+        self.company.save(update_fields=['verification_status'])
+        self.client.force_authenticate(user=self.comp_user)
+
+        # ACCEPTED لا ينتقل إلى UNDER_REVIEW أو SHORTLISTED أو REJECTED، ويُسمح بـ HIRED فقط
+        self.assertEqual(
+            self.client.patch(f'/api/jobs/applications/{self.application.id}/status/', {'status': 'ACCEPTED'}).status_code,
+            status.HTTP_200_OK,
+        )
+        for forbidden in ('UNDER_REVIEW', 'SHORTLISTED', 'REJECTED'):
+            res_bad = self.client.patch(
+                f'/api/jobs/applications/{self.application.id}/status/',
+                {'status': forbidden},
+            )
+            self.assertEqual(res_bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+        res_hire = self.client.patch(
+            f'/api/jobs/applications/{self.application.id}/status/',
+            {'status': 'HIRED'},
+        )
+        self.assertEqual(res_hire.status_code, status.HTTP_200_OK)
+
+        # بعد HIRED لا تُقبل أي انتقالات لاحقة عبر النموذج أو الـ API
+        res_after_hire = self.client.patch(
+            f'/api/jobs/applications/{self.application.id}/status/',
+            {'status': 'REJECTED'},
+        )
+        self.assertEqual(res_after_hire.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.application.refresh_from_db()
+        with self.assertRaises(DjangoValidationError):
+            self.application.update_status('UNDER_REVIEW', changed_by=self.comp_user)
+
+    def test_job_delete_with_applications_returns_400_and_unknown_skill_rejected(self):
+        """إرجاع 400 عند محاولة حذف وظيفة مرتبطة بطلبات، ورفض إنشاء مهارة خارج القاموس عند نشر وظيفة."""
+        self.company.verification_status = 'APPROVED'
+        self.company.save(update_fields=['verification_status'])
+        self.client.force_authenticate(user=self.comp_user)
+
+        del_res = self.client.delete(f'/api/jobs/{self.job.id}/')
+        self.assertEqual(del_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('CLOSED', del_res.data.get('error', ''))
+        self.assertTrue(Job.objects.filter(id=self.job.id).exists())
+
+        rogue_skill_name = 'RogueNonExistentSkill999'
+        bad_job = self.client.post('/api/jobs/', {
+            'title': 'مهندس نظم',
+            'description': 'وصف الشاغر',
+            'skills': [rogue_skill_name],
+        }, format='json')
+        self.assertEqual(bad_job.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Skill.objects.filter(name=rogue_skill_name).exists())
 
 
 

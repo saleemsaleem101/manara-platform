@@ -25,6 +25,7 @@ class AdminPanelTestCase(TestCase):
             user=self.company_user,
             company_name='Test Company',
             registration_number='REG-100',
+            cr_document_url='https://cdn.manara.ye/reg_100.pdf',
             description='Test Company Description',
             verification_status='PENDING'
         )
@@ -69,6 +70,26 @@ class AdminPanelTestCase(TestCase):
         })
         self.assertEqual(resp.status_code, 400)
         self.assertIn('لا يمكن اعتماد الشركة قبل اكتمال البيانات', resp.data['error'])
+
+        # رفض اعتماد شركة لديها سجل تجاري لكن بدون إرفاق وثيقة السجل التجاري (cr_document_url)
+        no_doc_user = User.objects.create_user(
+            email='nodoc@example.com',
+            name='No Doc Comp',
+            role='COMPANY',
+            password='password123'
+        )
+        no_doc_comp = Company.objects.create(
+            user=no_doc_user,
+            company_name='No Doc Inc',
+            commercial_reg='REG-NO-DOC',
+            description='Has reg without doc',
+            verification_status='PENDING'
+        )
+        no_doc_resp = self.client.patch(f'/api/admin-panel/companies/{no_doc_comp.id}/verify/', {
+            'verification_status': 'APPROVED'
+        })
+        self.assertEqual(no_doc_resp.status_code, 400)
+        self.assertIn('وثيقة السجل التجاري', no_doc_resp.data['error'])
 
     def test_admin_jobs_list(self):
         resp = self.client.get('/api/admin-panel/jobs/')
@@ -209,11 +230,13 @@ class AdminDictionaryAndMethodsTestCase(TestCase):
             user=self.comp_user,
             company_name='شركة اختبار الاعتماد',
             commercial_reg='CR-DICT-01',
+            cr_document_url='https://cdn.manara.ye/cr_dict_01.pdf',
             verification_status='PENDING',
         )
 
     def test_administrator_class_diagram_methods(self):
         """التحقق من دوال manageSkillDictionary() و verifyCompany() على Administrator (الشكل 3-8)."""
+        from django.core.exceptions import ValidationError
         from admin_panel.models import Administrator
         from profiles.models import Skill, SkillAlias, Major
 
@@ -226,6 +249,19 @@ class AdminDictionaryAndMethodsTestCase(TestCase):
         self.assertEqual(dictionary_summary['skills_count'], 1)
         self.assertEqual(dictionary_summary['aliases_count'], 1)
         self.assertEqual(dictionary_summary['majors_count'], 1)
+
+        # رفض الاعتماد دون وثيقة CR في approveRejectCompany أيضاً
+        missing_doc_user = User.objects.create_user(
+            email='nodoc_proxy@manara.edu.ye', name='شركة ناقصة', role='COMPANY', password='CompPassword@2026'
+        )
+        missing_doc_comp = Company.objects.create(
+            user=missing_doc_user,
+            company_name='شركة بلا وثيقة',
+            commercial_reg='CR-NODOC-PROXY',
+            verification_status='PENDING',
+        )
+        with self.assertRaises(ValidationError):
+            admin_proxy.verifyCompany(missing_doc_comp, 'APPROVED')
 
         admin_proxy.verifyCompany(self.company, 'APPROVED')
         self.company.refresh_from_db()
@@ -366,4 +402,71 @@ class AdminDictionaryAndMethodsTestCase(TestCase):
                 exp = self.client.get(f'/api/admin-panel/reports/?type={rtype}&format={fmt}')
                 self.assertEqual(exp.status_code, 200, f'Export failed for {rtype}/{fmt}')
                 self.assertEqual(exp['Content-Type'], ctype)
+
+    def test_admin_job_update_recalculates_matches_and_delete_with_apps_returns_400(self):
+        """إعادة حساب التوافق عند تعديل الوظيفة من لوحة الإدارة ومنع حذف وظيفة مرتبطة بطلبات بـ 400."""
+        from jobs.models import Application, Job
+        from matching.models import MatchingResult
+        from profiles.models import GraduateProfile
+
+        self.company.verification_status = 'APPROVED'
+        self.company.save(update_fields=['verification_status'])
+        job = Job.objects.create(
+            company=self.company,
+            title='مهندس برمجيات للإدارة',
+            description='وصف',
+            required_major='علوم الحاسوب',
+            qualification_required='BACHELOR',
+            status='OPEN',
+        )
+        gp = GraduateProfile.objects.create(
+            user=self.grad,
+            specialization='هندسة البرمجيات',
+            qualification_level='BACHELOR',
+        )
+        app = Application.objects.create(job=job, profile=gp, status='SUBMITTED')
+        mr = MatchingResult.objects.create(
+            application=app,
+            job=job,
+            graduate=gp,
+            skills_score=0.0,
+            projects_score=0.0,
+            experience_score=0.0,
+            specialization_score=0.0,
+            qualification_score=0.0,
+            final_score=0.0,
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        patch_res = self.client.patch(
+            f'/api/admin-panel/jobs/{job.id}/',
+            {'required_major': 'هندسة البرمجيات'},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        mr.refresh_from_db()
+        app.refresh_from_db()
+        self.assertGreater(mr.final_score, 0.0)
+        self.assertGreater(app.match_score, 0.0)
+
+        del_res = self.client.delete(f'/api/admin-panel/jobs/{job.id}/')
+        self.assertEqual(del_res.status_code, 400)
+        self.assertIn('CLOSED', del_res.data.get('error', ''))
+        self.assertTrue(Job.objects.filter(id=job.id).exists())
+
+    def test_openapi_schema_and_docs_endpoints_nfr08(self):
+        """التحقق من توفر مخطط OpenAPI 3.0.3 وصفحة التوثيق التفاعلية (/api/schema/ و/api/docs/)."""
+        anon = APIClient()
+        schema_res = anon.get('/api/schema/')
+        self.assertEqual(schema_res.status_code, 200)
+        self.assertEqual(schema_res.data.get('openapi'), '3.0.3')
+        paths = schema_res.data.get('paths', {})
+        self.assertIn('/api/auth/login/', paths)
+        self.assertIn('/api/jobs/', paths)
+        self.assertIn('/api/admin-panel/reports/', paths)
+
+        docs_res = anon.get('/api/docs/')
+        self.assertEqual(docs_res.status_code, 200)
+        self.assertIn('text/html', docs_res['Content-Type'])
+        self.assertIn('/api/schema/', docs_res.content.decode('utf-8'))
 
