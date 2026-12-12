@@ -12,4 +12,8 @@ venv/
 
 # Django
 /staticfiles/
+/staticfiles_build/
 /media/
+/backups/
+*.dump
+*.sql.gz

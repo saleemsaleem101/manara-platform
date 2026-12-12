@@ -1048,6 +1048,13 @@ class CompanyManager(models.Manager):
 class Company(models.Model):
     class Meta:
         db_table = 'companies'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['commercial_reg'],
+                condition=~models.Q(commercial_reg=''),
+                name='unique_non_empty_commercial_reg',
+            ),
+        ]
 
     STATUS_CHOICES = (
 

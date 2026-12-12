@@ -552,10 +552,21 @@ class Application(models.Model):
             )
         return self
 
+    ALLOWED_TRANSITIONS = {
+        "SUBMITTED": frozenset({"UNDER_REVIEW", "SHORTLISTED", "ACCEPTED", "HIRED", "REJECTED"}),
+        "UNDER_REVIEW": frozenset({"SHORTLISTED", "ACCEPTED", "HIRED", "REJECTED"}),
+        "SHORTLISTED": frozenset({"UNDER_REVIEW", "ACCEPTED", "HIRED", "REJECTED"}),
+        "ACCEPTED": frozenset({"HIRED"}),
+        "HIRED": frozenset(),
+        "REJECTED": frozenset(),
+        "WITHDRAWN": frozenset(),
+    }
+
     def update_status(self, new_status, changed_by=None):
         """
         تحديث حالة الطلب وتوثيق سجل التغيير (FR-14 + FR-29 + Class Diagram: updateStatus).
-        يحفظ السجل التاريخي فوراً متضمناً الحالة السابقة والحالة الجديدة وتاريخ التحديث.
+        يحفظ السجل التاريخي فوراً متضمناً الحالة السابقة والحالة الجديدة وتاريخ التحديث،
+        مع فرض مصفوفة الانتقالات المسموحة ومنع التراجع عن الحالات النهائية أو القبول الرسمي.
         """
         if self.status == "WITHDRAWN":
             raise ValidationError("لا يمكن تعديل حالة طلب تم سحبه من قبل الخريج.")
@@ -564,6 +575,11 @@ class Application(models.Model):
 
         old_status = self.status
         if old_status != new_status:
+            allowed_targets = self.ALLOWED_TRANSITIONS.get(old_status, frozenset())
+            if new_status not in allowed_targets:
+                raise ValidationError(
+                    f'لا يمكن الانتقال بحالة الطلب من "{old_status}" إلى "{new_status}".'
+                )
             self.status = new_status
             self.save(update_fields=["status", "updated_at"])
             # حفظ سجل تغير الحالة تاريخياً (FR-29 + مخطط التسلسل 3-9 ومخطط النشاط 8-3)

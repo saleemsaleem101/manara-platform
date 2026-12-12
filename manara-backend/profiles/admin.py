@@ -74,5 +74,6 @@ class QualificationAdmin(admin.ModelAdmin):
 
 @admin.register(Experience)
 class ExperienceAdmin(admin.ModelAdmin):
-    list_display = ('graduate', 'job_title', 'company_name', 'start_date', 'end_date')
+    list_display = ('graduate', 'job_title', 'company_name', 'experience_type', 'is_verified', 'start_date', 'end_date')
+    list_filter = ('experience_type', 'is_verified')
     search_fields = ('graduate__user__name', 'job_title', 'company_name')

@@ -1,12 +1,13 @@
 # Manara Backend - Python Dependencies (NFR-08)
-Django==5.0.14
-djangorestframework==3.17.2
+# البيئة المحلية وبيئة الإنتاج السحابية (Python >= 3.12)
+Django==6.1.1
+djangorestframework==3.18.1
 django-cors-headers==4.9.0
-psycopg2-binary==2.9.12
+psycopg2-binary==2.9.13
 python-decouple==3.8
 gunicorn==22.0.0
 arabic-reshaper==3.0.1
-python-bidi==0.6.11
+python-bidi==0.6.12
 openpyxl==3.1.5
 reportlab==5.0.1
-pillow>=10.0.0
+pillow==13.0.0

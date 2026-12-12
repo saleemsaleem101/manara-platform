@@ -3,16 +3,40 @@ Django settings for manara_backend project.
 """
 
 import os
+import secrets
+import sys
 from pathlib import Path
 from decouple import config, Csv
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _resolve_secret_key(
+    debug: bool,
+    raw_key: str | None = None,
+    argv: list[str] | None = None,
+) -> str:
+    """استخلاص SECRET_KEY من البيئة أو توليد مفتاح مؤقت للتطوير/الاختبار فقط، مع منع التشغيل بدون مفتاح في الإنتاج."""
+    candidate = str(config('SECRET_KEY', default='') if raw_key is None else raw_key).strip()
+    if candidate:
+        return candidate
+
+    current_argv = sys.argv if argv is None else argv
+    is_test_run = any(arg == 'test' or 'pytest' in Path(arg).name.lower() for arg in current_argv)
+    if debug or is_test_run:
+        return secrets.token_urlsafe(50)
+
+    raise ImproperlyConfigured(
+        'متغير البيئة SECRET_KEY مطلوب في وضع الإنتاج (DEBUG=False).'
+    )
+
 
 # ==============================================================
 # الأمان (NFR-01) — يُقرأ من ملف .env ولا يُكتب في الكود مطلقاً
 # ==============================================================
-SECRET_KEY: str       = config('SECRET_KEY', default='django-insecure-ge=x2n=n$@nfd^4rq#k5z*fhsb@ba!_%5cm@m1h_')  # type: ignore[assignment]
 DEBUG: bool           = config('DEBUG', default=False, cast=bool)  # type: ignore[assignment]
+SECRET_KEY: str       = _resolve_secret_key(debug=DEBUG)  # type: ignore[assignment]
 ALLOWED_HOSTS: list   = config('ALLOWED_HOSTS', default='localhost,127.0.0.1,testserver,.vercel.app', cast=Csv())  # type: ignore[assignment]
 
 # Application definition

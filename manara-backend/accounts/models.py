@@ -1,6 +1,9 @@
+import hashlib
+import hmac
 import secrets
 from datetime import timedelta
 from typing import Any
+from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseUserManager
 from django.db import models
 from django.utils import timezone
@@ -36,6 +39,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     مهام: MNRA-45 (عبدالرزاق), MNRA-46, MNRA-51, MNRA-54, MNRA-57 (سليم).
     """
     OTP_EXPIRY_SECONDS = 600  # 10 دقائق صلاحية لرمز التحقق (FR-26)
+    OTP_MAX_ATTEMPTS = 5    # الحد الأقصى لمحاولات التحقق الخاطئة قبل إبطال الرمز (NFR-01)
 
     class Meta:
         verbose_name = 'مستخدم'
@@ -54,8 +58,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     email_verified = models.BooleanField(default=False, verbose_name='تم تأكيد البريد')
     privacy_accepted = models.BooleanField(default=False, verbose_name='الموافقة على الخصوصية والشروط')
     privacy_accepted_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ الموافقة على الخصوصية')
-    otp_code = models.CharField(max_length=12, blank=True, default='', verbose_name='رمز التحقق المؤقت')
+    otp_code = models.CharField(max_length=64, blank=True, default='', verbose_name='تجزئة رمز التحقق المؤقت')
     otp_created_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ توليد رمز التحقق')
+    otp_attempts = models.PositiveSmallIntegerField(default=0, verbose_name='عدد محاولات التحقق الخاطئة')
     is_active = models.BooleanField(default=True, verbose_name='نشط')
     is_staff = models.BooleanField(default=False, verbose_name='طاقم العمل')
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='تاريخ الإنشاء')
@@ -69,6 +74,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     def user_type(self) -> str:
         return str(self.role)
 
+    def _hash_otp(self, code: str) -> str:
+        """توليد تجزئة HMAC-SHA256 مرتبطة بالبريد ومفتاح التطبيق لعدم تخزين OTP نصياً."""
+        secret = str(settings.SECRET_KEY).encode()
+        payload = f"{str(self.email or '').strip().lower()}:{str(code).strip()}".encode()
+        return hmac.new(secret, payload, hashlib.sha256).hexdigest()
+
     def is_otp_expired(self) -> bool:
         """التحقق مما إذا كانت صلاحية رمز التحقق (10 دقائق) قد انتهت."""
         if not self.otp_code or not self.otp_created_at:
@@ -77,28 +88,38 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def get_verification_code(self, force_new: bool = False) -> str:
         """
-        توليد رمز التحقق الرقمي المؤقت (OTP) المرتبط بوقت صلاحية فعلي قدره 10 دقائق (FR-26).
-        يُعيد نفس الرمز الصالح إذا لم تنتهِ صلاحيته ولم يُطلب رمز جديد صراحة،
-        ويولّد رمزاً عشوائياً جديداً عند الطلب أو انتهاء الصلاحية.
+        توليد رمز التحقق الرقمي المؤقت (OTP) المرتبط بوقت صلاحية 10 دقائق وتخزين تجزئته فقط (FR-26 / NFR-01).
         """
-        if not force_new and self.otp_code and not self.is_otp_expired():
-            return str(self.otp_code)
-
+        _ = force_new
         new_code = f"{secrets.randbelow(900000) + 100000:06d}"
-        self.otp_code = new_code
+        self.otp_code = self._hash_otp(new_code)
         self.otp_created_at = timezone.now()
+        self.otp_attempts = 0
         if self.pk is not None:
-            self.save(update_fields=['otp_code', 'otp_created_at'])
+            self.save(update_fields=['otp_code', 'otp_created_at', 'otp_attempts'])
         return new_code
 
     def verify_otp(self, code: str) -> tuple[bool, str]:
-        """التحقق من مطابقة رمز OTP وصلاحيته الزمنية (10 دقائق)."""
-        clean_code = str(code or '').strip()
-        if not clean_code or not self.otp_code:
+        """التحقق من مطابقة تجزئة رمز OTP وصلاحيته الزمنية وتقييد المحاولات الخاطئة بحد 5 محاولات."""
+        if self.otp_attempts >= self.OTP_MAX_ATTEMPTS:
+            return False, 'LOCKED'
+        if not self.otp_code:
             return False, 'INVALID'
         if self.is_otp_expired():
             return False, 'EXPIRED'
-        if not secrets.compare_digest(clean_code, str(self.otp_code)):
+
+        clean_code = str(code or '').strip()
+        expected_hash = self._hash_otp(clean_code) if clean_code else ''
+        if not clean_code or not hmac.compare_digest(expected_hash, str(self.otp_code)):
+            self.otp_attempts += 1
+            if self.otp_attempts >= self.OTP_MAX_ATTEMPTS:
+                self.otp_code = ''
+                self.otp_created_at = None
+                if self.pk is not None:
+                    self.save(update_fields=['otp_code', 'otp_created_at', 'otp_attempts'])
+                return False, 'LOCKED'
+            if self.pk is not None:
+                self.save(update_fields=['otp_attempts'])
             return False, 'INVALID'
         return True, 'VALID'
 
@@ -106,7 +127,8 @@ class User(AbstractBaseUser, PermissionsMixin):
         self.email_verified = True
         self.otp_code = ''
         self.otp_created_at = None
-        self.save(update_fields=['email_verified', 'otp_code', 'otp_created_at'])
+        self.otp_attempts = 0
+        self.save(update_fields=['email_verified', 'otp_code', 'otp_created_at', 'otp_attempts'])
 
     @classmethod
     def register(cls, email, name, role='GRADUATE', password=None, phone=None):
@@ -143,6 +165,19 @@ class AdministratorOperationsMixin:
         status_clean = str(verification_status or '').strip().upper()
         if status_clean not in ('APPROVED', 'REJECTED'):
             raise ValueError('حالة الاعتماد يجب أن تكون APPROVED أو REJECTED.')
+
+        if status_clean == 'APPROVED':
+            missing_fields = []
+            if not company.commercial_reg or not str(company.commercial_reg).strip():
+                missing_fields.append('السجل التجاري')
+            if not company.cr_document_url or not str(company.cr_document_url).strip():
+                missing_fields.append('وثيقة السجل التجاري')
+            if missing_fields:
+                from django.core.exceptions import ValidationError
+
+                raise ValidationError(
+                    f"لا يمكن اعتماد الشركة قبل اكتمال البيانات: {', '.join(missing_fields)}."
+                )
 
         company.verification_status = status_clean
         company.verified_by = self._get_admin_user()
