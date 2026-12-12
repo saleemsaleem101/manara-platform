@@ -357,13 +357,16 @@ class JobSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _resolve_or_create_skill(identifier):
-        """حل اسم المهارة أو اختصارها عبر SkillAlias قبل الإنشاء لمنع تكرار المهارات."""
+        """حل اسم المهارة أو اختصارها عبر القاموس الموحد Skill/SkillAlias فقط ورفض المهارات خارج القاموس."""
         resolved = SkillAlias.resolve_skill(identifier)
         if resolved is not None:
             return resolved
         name_str = str(identifier or "").strip()
-        skill, _ = Skill.objects.get_or_create(name=name_str)
-        return skill
+        raise serializers.ValidationError(
+            {
+                "skills": f'المهارة "{name_str}" غير موجودة في قاموس المنصة المعتمد. يرجى اختيار مهارة من القاموس أو طلب إضافتها من الإدارة.'
+            }
+        )
 
     def _sync_job_skills(self, job, skills_data):
         for item in skills_data:
@@ -386,6 +389,10 @@ class JobSerializer(serializers.ModelSerializer):
                 elif isinstance(skill_id, str) and not skill_id.isdigit():
                     skill_id = self._resolve_or_create_skill(skill_id).id
                 if skill_id:
+                    if not Skill.objects.filter(pk=skill_id).exists():
+                        raise serializers.ValidationError(
+                            {"skills": f'المعرف المرجعي للمهارة ({skill_id}) غير موجود في قاموس المهارات.'}
+                        )
                     JobSkill.objects.update_or_create(
                         job=job,
                         skill_id=skill_id,

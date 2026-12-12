@@ -11,6 +11,7 @@ from accounts.models import User
 from accounts.permissions import IsAdminRole
 from profiles.models import Company, GraduateProfile, GraduateSkill, Major, Skill, SkillAlias
 from jobs.models import Job, JobSkill, Application, ApplicationStatusHistory
+from jobs.views import ProtectedJobDestroyMixin
 from matching.models import MatchingResult
 from notifications.services import create_notification
 from .serializers import (
@@ -143,6 +144,8 @@ class CompanyVerifyView(APIView):
             missing_fields = []
             if not company.commercial_reg or not str(company.commercial_reg).strip():
                 missing_fields.append("السجل التجاري")
+            if not company.cr_document_url or not str(company.cr_document_url).strip():
+                missing_fields.append("وثيقة السجل التجاري")
             if missing_fields:
                 return Response(
                     {
@@ -215,12 +218,17 @@ class JobAdminListView(generics.ListAPIView):
         return qs
 
 
-class JobAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """تفاصيل وظيفة، تعديل حالتها (إغلاق وظيفة مخالفة)، أو حذفها من قِبل الأدمن (FR-20)."""
+class JobAdminDetailView(ProtectedJobDestroyMixin, generics.RetrieveUpdateDestroyAPIView):
+    """تفاصيل وظيفة، تعديل حالتها/متطلباتها مع إعادة حساب التوافق، أو حذفها بأمان من قِبل الأدمن (FR-20)."""
 
     serializer_class = JobAdminSerializer
     permission_classes = [IsAdminRole]
     queryset = Job.objects.all()
+
+    def perform_update(self, serializer):
+        job = serializer.save()
+        from matching.services import MatchingService
+        MatchingService.recalculate_for_job(job)
 
 
 # ============================================================

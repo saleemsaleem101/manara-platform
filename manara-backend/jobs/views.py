@@ -3,6 +3,7 @@ jobs/views.py
 """
 
 from django.db import models, IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import generics, permissions, status, filters
@@ -40,7 +41,14 @@ class JobListCreateView(generics.ListCreateAPIView):
         "title", "description", "required_major",
         "requirements", "location", "job_type", "required_skills__skill__name"
     ]
-    ordering_fields = ["created_at", "deadline", "title", "required_major"]
+    ordering_fields = [
+        "created_at",
+        "deadline",
+        "title",
+        "required_major",
+        "required_exp_months",
+        "required_exp",
+    ]
     ordering = ["-created_at"]
 
     def get_permissions(self):
@@ -114,10 +122,27 @@ class JobListCreateView(generics.ListCreateAPIView):
         MatchingService.recalculate_for_job(job)
 
 
+class ProtectedJobDestroyMixin:
+    """منع حذف الشاغر الوظيفي عند ارتباطه بطلبات توظيف مع إرجاع 400 Bad Request بدلاً من خطأ خادم."""
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        try:
+            self.perform_destroy(instance)
+        except ProtectedError:
+            return Response(
+                {
+                    "error": "لا يمكن حذف وظيفة مرتبطة بطلبات؛ يرجى إغلاقها (CLOSED) أو إخفاؤها (HIDDEN)."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 # ============================================================
 # تفاصيل / تعديل / حذف وظيفة — للمالك فقط (FR-10)
 # ============================================================
-class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
+class JobDetailView(ProtectedJobDestroyMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = JobSerializer
 
     def get_permissions(self):

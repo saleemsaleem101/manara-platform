@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import models
-from django.http import HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
@@ -217,22 +217,33 @@ class SubmitCompanyVerificationView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        commercial_reg = request.data.get('commercial_reg') or company.commercial_reg or getattr(company, 'registration_number', '')
+        commercial_reg = str(
+            request.data.get('commercial_reg')
+            or company.commercial_reg
+            or getattr(company, 'registration_number', '')
+            or ''
+        ).strip()
         cr_doc = (
             request.data.get('cr_document_url')
             or request.data.get('verification_doc_url')
             or company.cr_document_url
         )
-        if commercial_reg:
-            company.commercial_reg = commercial_reg
-        if cr_doc:
-            company.cr_document_url = cr_doc
 
         if not commercial_reg:
             return Response(
                 {"error": "يجب توفير رقم السجل التجاري قبل تقديم طلب التحقق."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        if Company.objects.filter(commercial_reg__iexact=commercial_reg).exclude(pk=company.pk).exists():
+            return Response(
+                {"error": "رقم السجل التجاري مسجل مسبقاً لمنشأة أخرى."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        company.commercial_reg = commercial_reg
+        if cr_doc:
+            company.cr_document_url = cr_doc
 
         company.verification_status = "PENDING"
         update_fields = ["verification_status"]
@@ -657,7 +668,8 @@ class VideoUploadView(APIView):
 
         profile.video_url = stream_url
         profile.video_cv_url = stream_url
-        update_fields = ["video_cv_url"]
+        profile.video_verified = True
+        update_fields = ["video_cv_url", "video_verified"]
         if duration_seconds > 0:
             profile.video_duration_seconds = duration_seconds
             update_fields.append("video_duration_seconds")
@@ -672,10 +684,24 @@ class VideoUploadView(APIView):
                 "video_cv_url": stream_url,
                 "duration_seconds": profile.video_duration_seconds,
                 "video_visibility": profile.video_visibility,
+                "video_verified": profile.video_verified,
                 "file_size": getattr(video_file, 'size', len(file_bytes)),
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+def _iter_file_range(file_field, start: int, length: int, chunk_size: int = 65536):
+    """قراءة وتدفيق بايتات الفيديو على دفعات 64KB دون تحميل الملف كاملاً في الذاكرة."""
+    with file_field.open("rb") as f:
+        f.seek(start)
+        remaining = length
+        while remaining > 0:
+            chunk = f.read(min(chunk_size, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            yield chunk
 
 
 class VideoStreamView(APIView):
@@ -726,54 +752,59 @@ class VideoStreamView(APIView):
             )
 
         try:
-            with video_cv.video_file.open("rb") as f:
-                data = f.read()
+            with video_cv.video_file.open("rb"):
+                file_size = int(video_cv.video_file.size)
         except Exception:
             return Response(
                 {"error": "تعذر قراءة ملف الفيديو."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        file_size = len(data)
-        range_header = request.META.get('HTTP_RANGE', '').strip()
 
-        # دعم ترويسات التجزئة Range Requests (RFC 7233) لمشغلات HTML5 video (Code 206)
+        range_header = request.META.get('HTTP_RANGE', '').strip()
+        filename = video_cv.file_name or "intro_video.mp4"
+        content_type = video_cv.content_type or "video/mp4"
+
+        # دعم ترويسات التجزئة Range Requests (RFC 7233) بتدفيق متدرج 64KB دون تحميل كامل للذاكرة
         if range_header.startswith('bytes='):
             range_val = range_header[6:].strip()
             parts = range_val.split('-')
             try:
-                start = int(parts[0]) if parts[0] else 0
-                end = int(parts[1]) if len(parts) > 1 and parts[1] else file_size - 1
+                if not parts[0] and len(parts) > 1 and parts[1]:
+                    suffix_len = int(parts[1])
+                    start = max(0, file_size - suffix_len)
+                    end = file_size - 1
+                else:
+                    start = int(parts[0]) if parts[0] else 0
+                    end = int(parts[1]) if len(parts) > 1 and parts[1] else file_size - 1
             except ValueError:
                 start = 0
                 end = file_size - 1
 
-            if start >= file_size or start > end:
+            end = min(end, file_size - 1)
+            if start < 0 or start >= file_size or start > end:
                 resp = HttpResponse(status=416)
                 resp['Content-Range'] = f'bytes */{file_size}'
                 return resp
 
-            end = min(end, file_size - 1)
             chunk_length = end - start + 1
-            chunk_data = data[start:end + 1]
-
-            response = HttpResponse(
-                chunk_data,
+            response = StreamingHttpResponse(
+                _iter_file_range(video_cv.video_file, start, chunk_length),
                 status=206,
-                content_type=video_cv.content_type or "video/mp4",
+                content_type=content_type,
             )
             response["Content-Range"] = f"bytes {start}-{end}/{file_size}"
             response["Accept-Ranges"] = "bytes"
             response["Content-Length"] = str(chunk_length)
-            response["Content-Disposition"] = f'inline; filename="{video_cv.file_name or "intro_video.mp4"}"'
+            response["Content-Disposition"] = f'inline; filename="{filename}"'
             return response
 
-        response = HttpResponse(
-            data,
+        response = StreamingHttpResponse(
+            _iter_file_range(video_cv.video_file, 0, file_size),
             status=200,
-            content_type=video_cv.content_type or "video/mp4",
+            content_type=content_type,
         )
         response["Accept-Ranges"] = "bytes"
-        response["Content-Disposition"] = f'inline; filename="{video_cv.file_name or "intro_video.mp4"}"'
+        response["Content-Disposition"] = f'inline; filename="{filename}"'
         response["Content-Length"] = str(file_size)
         return response
 
@@ -1180,16 +1211,17 @@ class GraduateVideoSettingsView(APIView):
         if video_cv_url:
             clean_url = str(video_cv_url).strip()
             parsed = urlparse(clean_url)
-            request_host = request.get_host().split(':')[0]
-            url_host = parsed.netloc.split(':')[0] if parsed.netloc else ''
+            request_host = request.get_host().split(':')[0].lower()
+            url_host = parsed.netloc.split(':')[0].lower() if parsed.netloc else ''
+            scheme = parsed.scheme.lower()
 
-            if parsed.scheme and parsed.scheme.lower() not in ('http', 'https'):
+            if scheme and scheme not in ('http', 'https'):
                 return Response(
-                    {'error': 'مخطط الرابط غير مدعوم. يجب استخدام http أو https.'},
+                    {'error': 'مخطط الرابط غير مدعوم. يجب استخدام https أو مسار البث الداخلي.'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # السماح بمسارات البث الداخلية أو منصات الفيديو السحابية المعتمدة (Google Drive, YouTube, Vimeo, Loom, Supabase, Direct Video)
+            # السماح فقط بمسار البث الداخلي الموثق أو منصات الفيديو السحابية المعتمدة عبر HTTPS
             allowed_external_domains = (
                 'drive.google.com', 'docs.google.com',
                 'youtube.com', 'www.youtube.com', 'youtu.be', 'm.youtube.com',
@@ -1197,19 +1229,41 @@ class GraduateVideoSettingsView(APIView):
                 'loom.com', 'www.loom.com',
                 'supabase.co',
             )
-            is_internal_stream = (not parsed.netloc or url_host == request_host) and bool(re.search(r'stream/\d+', parsed.path))
-            is_allowed_external = any(url_host == d or url_host.endswith('.' + d) for d in allowed_external_domains)
-            is_direct_video = parsed.path.lower().endswith(('.mp4', '.webm', '.mov'))
+            stream_match = re.search(r'/api/profiles/graduate/video/stream/(\d+)/?$', parsed.path)
+            is_internal_stream = (not parsed.netloc or url_host == request_host) and bool(stream_match)
+            is_allowed_external = (
+                scheme == 'https'
+                and bool(url_host)
+                and any(url_host == d or url_host.endswith('.' + d) for d in allowed_external_domains)
+            )
+            is_trusted_direct_video = (
+                parsed.path.lower().endswith(('.mp4', '.webm', '.mov'))
+                and (is_allowed_external or (url_host == request_host and scheme in ('http', 'https')))
+            )
 
-            if not (is_internal_stream or is_allowed_external or is_direct_video):
+            if not (is_internal_stream or is_allowed_external or is_trusted_direct_video):
                 return Response(
-                    {'error': 'الرابط غير مدعوم. يرجى استخدام مسار بث من المنصة، أو رابطاً من Google Drive أو YouTube أو Vimeo أو Loom أو رابط ملف فيديو مباشر (MP4/WebM).'},
+                    {
+                        'error': (
+                            'الرابط غير معتمد. يجب أن يكون مسار بث داخلي من المنصة أو رابط HTTPS صالح من '
+                            'Google Drive أو YouTube أو Vimeo أو Loom أو Supabase Storage.'
+                        )
+                    },
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
+            existing_vc = getattr(profile, 'video_cv_record', None)
+            has_verified_internal_file = (
+                is_internal_stream
+                and stream_match is not None
+                and int(stream_match.group(1)) == profile.id
+                and existing_vc is not None
+                and bool(existing_vc.video_file)
+            )
+
             profile.video_cv_url = clean_url
             update_fields.append('video_cv_url')
-            profile.video_verified = False
+            profile.video_verified = has_verified_internal_file
             update_fields.append('video_verified')
 
         if video_duration_seconds is not None:
@@ -1258,3 +1312,28 @@ class GraduateVideoSettingsView(APIView):
 
     def post(self, request):
         return self.patch(request)
+
+    def delete(self, request):
+        """حذف الفيديو التعريفي للخريج وملفه المرتبط مع إعادة ضبط بيانات العرض والتحقق."""
+        profile, _ = GraduateProfile.objects.get_or_create(user=request.user)
+        video_cv = getattr(profile, 'video_cv_record', None)
+        if video_cv:
+            if video_cv.video_file:
+                try:
+                    video_cv.video_file.delete(save=False)
+                except OSError:
+                    pass
+            video_cv.delete()
+
+        profile.video_cv_url = ''
+        profile.video_duration_seconds = 0
+        profile.video_verified = False
+        profile.save(update_fields=['video_cv_url', 'video_duration_seconds', 'video_verified'])
+
+        return Response({
+            'message': 'تم حذف الفيديو التعريفي بنجاح.',
+            'video_cv_url': '',
+            'video_duration_seconds': 0,
+            'video_visibility': profile.video_visibility,
+            'video_verified': False,
+        }, status=status.HTTP_200_OK)

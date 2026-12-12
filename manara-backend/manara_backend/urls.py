@@ -5,9 +5,12 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from .openapi import OpenAPISchemaView, OpenAPIDocsView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/schema/', OpenAPISchemaView.as_view(), name='openapi-schema'),
+    path('api/docs/', OpenAPIDocsView.as_view(), name='openapi-docs'),
     path('api/auth/', include('accounts.urls')),
     path('api/profiles/', include('profiles.urls')),
     path('api/jobs/', include('jobs.urls')),

@@ -62,6 +62,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             parts = [p for p in name.split() if p]
             if len(parts) < 4:
                 raise serializers.ValidationError({'name': 'يجب إدخال الاسم الرباعي كاملاً.'})
+        if role == 'COMPANY':
+            clean_reg = str(attrs.get('commercial_reg') or '').strip()
+            attrs['commercial_reg'] = clean_reg
+            if clean_reg and Company.objects.filter(commercial_reg__iexact=clean_reg).exists():
+                raise serializers.ValidationError({
+                    'commercial_reg': 'رقم السجل التجاري مسجل مسبقاً لمنشأة أخرى.'
+                })
         if not (attrs.get('privacy_accepted') or attrs.get('terms_accepted')):
             raise serializers.ValidationError({
                 'privacy_accepted': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإتمام التسجيل.'

@@ -99,7 +99,7 @@ class ExperienceSerializer(serializers.ModelSerializer):
             'start_date', 'end_date', 'duration_months', 'months_count',
             'certificate_url', 'is_verified', 'description',
         )
-        read_only_fields = ('graduate',)
+        read_only_fields = ('graduate', 'is_verified')
 
     def validate_certificate_url(self, value):
         raw = str(value or '').strip()
@@ -303,6 +303,16 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
         if 'verification_doc_url' in data and 'cr_document_url' not in data:
             data['cr_document_url'] = data['verification_doc_url']
         return super().to_internal_value(data)
+
+    def validate_commercial_reg(self, value):
+        clean_reg = str(value or '').strip()
+        if clean_reg:
+            qs = Company.objects.filter(commercial_reg__iexact=clean_reg)
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError('رقم السجل التجاري مسجل مسبقاً لمنشأة أخرى.')
+        return clean_reg
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

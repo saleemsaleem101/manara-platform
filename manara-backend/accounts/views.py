@@ -155,6 +155,7 @@ def send_verification_email(user: User, otp: str, is_resend: bool = False, reque
 </body>
 </html>"""
 
+    email_sent = True
     try:
         send_mail(
             subject=subject,
@@ -166,6 +167,7 @@ def send_verification_email(user: User, otp: str, is_resend: bool = False, reque
         )
     except Exception as mail_err:
         logger.warning("SMTP Error while sending verification email to %s: %s", user.email, mail_err)
+        email_sent = False
 
     if settings.DEBUG:
         print(
@@ -175,6 +177,7 @@ def send_verification_email(user: User, otp: str, is_resend: bool = False, reque
             f"🔗 Verification Link: {verify_link}\n"
             f"=======================================================\n"
         )
+    return email_sent
 
 
 class RegisterView(APIView):
@@ -214,25 +217,24 @@ class RegisterView(APIView):
                 store_cr_document_file(user.company_profile, cr_file)
 
             otp_code = user.get_verification_code()
-
-            try:
-                send_verification_email(user, otp_code, is_resend=False, request=request)
-            except Exception as mail_err:
-                logger.warning("Failed to send verification email: %s", mail_err)
+            email_sent = send_verification_email(user, otp_code, is_resend=False, request=request)
 
             role_msg = (
                 "تم إنشاء حساب الشركة بنجاح. تم إرسال رمز التحقق إلى بريدكم الإلكتروني."
                 if user.role == "COMPANY"
                 else "تم إنشاء حساب الخريج بنجاح. تم إرسال رمز التحقق إلى بريدك الإلكتروني."
             )
-            return Response(
-                {
-                    "user": UserSerializer(user).data,
-                    "requires_verification": True,
-                    "message": role_msg,
-                },
-                status=status.HTTP_201_CREATED,
-            )
+            payload = {
+                "user": UserSerializer(user).data,
+                "requires_verification": True,
+                "email_sent": email_sent,
+                "message": role_msg,
+            }
+            if not email_sent:
+                payload["email_warning"] = (
+                    "تم إنشاء الحساب لكن تعذر إرسال رمز التحقق عبر البريد حالياً. يرجى استخدام إعادة إرسال الرمز."
+                )
+            return Response(payload, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -333,11 +335,18 @@ class LogoutView(APIView):
         )
 
 
+class VerifyOTPRateThrottle(AnonRateThrottle):
+    """تقييد محاولات التحقق من رمز OTP لمنع التخمين الآلي (Brute-Force Protection)."""
+    rate = '10/hour'
+    scope = 'otp_verify'
+
+
 class VerifyEmailView(APIView):
     """
     تأكيد البريد الإلكتروني (Sprint 1 - US-01 / FR-26).
     """
     permission_classes = [AllowAny]
+    throttle_classes = [VerifyOTPRateThrottle]
 
     def post(self, request):
         code = str(request.data.get("code") or request.data.get("otp") or request.data.get("token") or "").strip()
@@ -361,13 +370,10 @@ class VerifyEmailView(APIView):
             )
 
         if user.email_verified:
-            token, _ = Token.objects.get_or_create(user=user)
             return Response(
                 {
-                    "message": "البريد الإلكتروني مؤكد بالفعل وحسابك مفعل.",
+                    "message": "البريد الإلكتروني مؤكد بالفعل. يرجى تسجيل الدخول.",
                     "email_verified": True,
-                    "token": token.key,
-                    "user": UserSerializer(user).data,
                 },
                 status=status.HTTP_200_OK,
             )
@@ -384,6 +390,15 @@ class VerifyEmailView(APIView):
                     "user": UserSerializer(user).data,
                 },
                 status=status.HTTP_200_OK,
+            )
+
+        if reason == "LOCKED":
+            return Response(
+                {
+                    "error": "تم تجاوز الحد الأقصى لمحاولات التحقق الخاطئة (5 محاولات) وإبطال الرمز. يرجى طلب رمز تحقق جديد.",
+                    "code": "OTP_LOCKED",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         if reason == "EXPIRED":
@@ -441,14 +456,20 @@ class ResendOTPView(APIView):
             )
 
         otp = user.get_verification_code(force_new=True)
-        try:
-            send_verification_email(user, otp, is_resend=True, request=request)
-        except Exception as mail_err:
-            logger.warning("Failed to resend verification email: %s", mail_err)
+        email_sent = send_verification_email(user, otp, is_resend=True, request=request)
+        if not email_sent:
+            return Response(
+                {
+                    "error": "تعذر إرسال رمز التحقق عبر البريد الإلكتروني حالياً. يرجى المحاولة بعد قليل.",
+                    "email_sent": False,
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
         resp_data = {
             "message": generic_msg,
             "email": user.email,
+            "email_sent": True,
         }
         return Response(resp_data, status=status.HTTP_200_OK)
 
@@ -526,6 +547,7 @@ class PasswordResetRequestView(APIView):
 </body>
 </html>"""
 
+            email_sent = True
             try:
                 send_mail(
                     subject="استعادة كلمة المرور - منصة منارة",
@@ -537,6 +559,7 @@ class PasswordResetRequestView(APIView):
                 )
             except Exception:
                 logger.exception("Failed to send reset email to %s", user.email)
+                email_sent = False
 
             if settings.DEBUG:
                 print(
@@ -546,9 +569,19 @@ class PasswordResetRequestView(APIView):
                     f"=======================================================\n"
                 )
 
+            if not email_sent:
+                return Response(
+                    {
+                        "error": "تعذر إرسال بريد استعادة كلمة المرور حالياً. يرجى المحاولة بعد قليل.",
+                        "email_sent": False,
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+
         return Response(
             {
-                "message": "إذا كان البريد الإلكتروني مسجلاً لدينا، فقد تم إرسال رابط استعادة كلمة المرور إليه بنجاح."
+                "message": "إذا كان البريد الإلكتروني مسجلاً لدينا، فقد تم إرسال رابط استعادة كلمة المرور إليه بنجاح.",
+                "email_sent": True,
             },
             status=status.HTTP_200_OK,
         )
