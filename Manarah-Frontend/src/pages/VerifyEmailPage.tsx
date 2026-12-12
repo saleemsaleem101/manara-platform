@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { BrandLogo } from '../components/BrandLogo'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useProfile } from '../context/ProfileContext'
 import { api } from '../services/api'
+import type { AuthUser } from '../types'
 
 export const VerifyEmailPage: React.FC = () => {
   const navigate = useNavigate()
@@ -37,7 +38,41 @@ export const VerifyEmailPage: React.FC = () => {
   // Verification states
   const [isVerifying, setIsVerifying] = useState<boolean>(false)
   const [verificationSuccess, setVerificationSuccess] = useState<boolean>(false)
+  const [alreadyVerified, setAlreadyVerified] = useState<boolean>(false)
+  const [alreadyVerifiedMessage, setAlreadyVerifiedMessage] = useState<string>('')
   const [verificationError, setVerificationError] = useState<string>('')
+
+  const completeVerificationResponse = useCallback(
+    async (res: { token?: string; user?: AuthUser; message?: string }) => {
+      sessionStorage.removeItem('manarah_registered_email')
+      setVerificationSuccess(true)
+      if (timeoutRef.current) clearTimeout(timeoutRef.current)
+
+      if (res.token) {
+        setAlreadyVerified(false)
+        await verifyEmail(res.user)
+        timeoutRef.current = setTimeout(() => {
+          const uRole = res.user?.role || localStorage.getItem('manarah_user_role')
+          if (uRole === 'ADMIN') {
+            navigate('/admin')
+          } else if (uRole === 'COMPANY') {
+            navigate('/company/jobs')
+          } else {
+            navigate('/profile')
+          }
+        }, 1800)
+      } else {
+        setAlreadyVerified(true)
+        setAlreadyVerifiedMessage(
+          res.message || 'البريد الإلكتروني مؤكد بالفعل. يرجى تسجيل الدخول.'
+        )
+        timeoutRef.current = setTimeout(() => {
+          navigate('/login')
+        }, 1800)
+      }
+    },
+    [navigate, verifyEmail]
+  )
 
   // Resend OTP states
   const [resendTimer, setResendTimer] = useState<number>(60)
@@ -67,24 +102,9 @@ export const VerifyEmailPage: React.FC = () => {
       api.verifyEmail(urlCode, urlEmail)
         .then(async (res) => {
           if (!isCurrent) return
-          setVerificationSuccess(true)
+          await completeVerificationResponse(res)
+          if (!isCurrent) return
           setIsVerifying(false)
-          sessionStorage.removeItem('manarah_registered_email')
-
-          if (res.user) {
-            await verifyEmail(res.user)
-          }
-
-          timeoutRef.current = setTimeout(() => {
-            const uRole = res.user?.role || localStorage.getItem('manarah_user_role')
-            if (uRole === 'ADMIN') {
-              navigate('/admin')
-            } else if (uRole === 'COMPANY') {
-              navigate('/company/jobs')
-            } else {
-              navigate('/profile')
-            }
-          }, 1800)
         })
         .catch((err: unknown) => {
           if (!isCurrent) return
@@ -97,7 +117,7 @@ export const VerifyEmailPage: React.FC = () => {
         isCurrent = false
       }
     }
-  }, [searchParams, targetEmail, verifyEmail, navigate, verificationSuccess])
+  }, [searchParams, targetEmail, verificationSuccess, completeVerificationResponse])
 
   // Handle Manual OTP Code Submission
   const handleVerifySubmit = async (e: React.FormEvent) => {
@@ -121,23 +141,7 @@ export const VerifyEmailPage: React.FC = () => {
 
     try {
       const res = await api.verifyEmail(cleanCode, emailToUse)
-      setVerificationSuccess(true)
-      sessionStorage.removeItem('manarah_registered_email')
-
-      if (res.user) {
-        await verifyEmail(res.user)
-      }
-
-      timeoutRef.current = setTimeout(() => {
-        const uRole = res.user?.role || localStorage.getItem('manarah_user_role')
-        if (uRole === 'ADMIN') {
-          navigate('/admin')
-        } else if (uRole === 'COMPANY') {
-          navigate('/company/jobs')
-        } else {
-          navigate('/profile')
-        }
-      }, 1800)
+      await completeVerificationResponse(res)
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
       setVerificationError(msg || 'رمز التحقق غير صحيح أو انتهت صلاحيته. يرجى المحاولة أو طلب رمز جديد.')
@@ -225,23 +229,31 @@ export const VerifyEmailPage: React.FC = () => {
                 ✓
               </div>
               <div>
-                <h2 className="text-2xl font-black text-emerald-700 dark:text-emerald-400">تم تفعيل الحساب بنجاح!</h2>
+                <h2 className="text-2xl font-black text-emerald-700 dark:text-emerald-400">
+                  {alreadyVerified ? 'البريد الإلكتروني مؤكد بالفعل!' : 'تم تفعيل الحساب بنجاح!'}
+                </h2>
                 <p className="text-xs text-[#6C4F3D] dark:text-slate-400 mt-2 leading-relaxed">
-                  تم تأكيد بريدك الإلكتروني بنجاح وأصبح حسابك نشطاً بالكامل. جاري نقلك تلقائياً...
+                  {alreadyVerified
+                    ? alreadyVerifiedMessage
+                    : 'تم تأكيد بريدك الإلكتروني بنجاح وأصبح حسابك نشطاً بالكامل. جاري نقلك تلقائياً...'}
                 </p>
               </div>
               <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => {
+                    if (alreadyVerified) {
+                      navigate('/login')
+                      return
+                    }
                     const uRole = localStorage.getItem('manarah_user_role')
-                    if (uRole === 'ADMIN') navigate('/admin/dashboard')
+                    if (uRole === 'ADMIN') navigate('/admin')
                     else if (uRole === 'COMPANY') navigate('/company/jobs')
                     else navigate('/profile')
                   }}
                   className="inline-flex items-center justify-center w-full h-12 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-sm transition shadow-md shadow-sky-500/20 cursor-pointer"
                 >
-                  المتابعة إلى لوحة التحكم ➔
+                  {alreadyVerified ? 'الانتقال إلى تسجيل الدخول ➔' : 'المتابعة إلى لوحة التحكم ➔'}
                 </button>
               </div>
             </div>

@@ -247,7 +247,8 @@ export const JobsBrowsePage: React.FC = () => {
               >
                 <option value="-created_at">الأحدث نشراً (افتراضي)</option>
                 <option value="created_at">الأقدم نشراً</option>
-                <option value="-salary_max">الراتب الأعلى</option>
+                <option value="deadline">الأقرب انتهاءً للتقديم</option>
+                <option value="required_exp_months">الأقل خبرة مطلوباً</option>
                 <option value="title">المسمى الوظيفي (أ-ي)</option>
               </select>
             </div>

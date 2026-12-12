@@ -10,6 +10,7 @@ export const CompanyProfilePage: React.FC = () => {
   const [profile, setProfile] = useState<CompanyProfile | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
@@ -49,6 +50,34 @@ export const CompanyProfilePage: React.FC = () => {
   useEffect(() => {
     fetchProfile()
   }, [fetchProfile])
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      setFeedback({ text: 'يرجى اختيار صورة بصيغة مدعومة (PNG, JPG, WEBP, GIF).', type: 'error' })
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setFeedback({ text: 'حجم شعار المنشأة يتجاوز الحد الأقصى المسموح (5 ميجابايت).', type: 'error' })
+      return
+    }
+    try {
+      setIsUploadingLogo(true)
+      setFeedback(null)
+      const uploaded = await api.uploadImageWithCloudFallback(file, 'logo')
+      setProfile((prev) =>
+        prev ? { ...prev, logo_url: uploaded.image_url, logo: uploaded.image_url } : prev
+      )
+      setFeedback({ text: 'تم رفع وتحديث شعار المنشأة بنجاح ✓', type: 'success' })
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message
+      setFeedback({ text: msg || 'فشل رفع شعار المنشأة', type: 'error' })
+    } finally {
+      setIsUploadingLogo(false)
+    }
+  }
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -181,6 +210,39 @@ export const CompanyProfilePage: React.FC = () => {
                 <h2 className="text-[15px] sm:text-base font-black text-[#0F172A] dark:text-white">
                   بيانات المنشأة والتواصل
                 </h2>
+              </div>
+
+              {/* Company Logo Upload & Preview */}
+              <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden flex items-center justify-center shrink-0">
+                    {profile?.logo_url || profile?.logo ? (
+                      <img
+                        src={profile.logo_url || profile.logo}
+                        alt={profile.company_name || 'شعار المنشأة'}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-2xl">🏢</span>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-xs font-black text-[#0F172A] dark:text-white">شعار المنشأة الرسمي</div>
+                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                      يظهر في بطاقات الوظائف والملف التعريفي للمنشأة (PNG, JPG, WEBP بحد أقصى 5MB).
+                    </p>
+                  </div>
+                </div>
+                <label className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-[#38BDF8] text-xs font-black hover:bg-[#E0F2FE]/60 dark:hover:bg-sky-950/40 transition cursor-pointer shrink-0">
+                  <span>{isUploadingLogo ? 'جاري رفع الشعار...' : profile?.logo_url || profile?.logo ? 'تغيير الشعار' : 'رفع شعار المنشأة'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    disabled={isUploadingLogo}
+                    onChange={handleLogoUpload}
+                    className="hidden"
+                  />
+                </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">

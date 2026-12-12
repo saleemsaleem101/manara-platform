@@ -370,6 +370,13 @@ export const api = {
     })
   },
 
+  async updateGraduateExperience(id: number, payload: Partial<ExperienceItem>): Promise<ExperienceItem> {
+    return request<ExperienceItem>(`/profiles/graduate/experiences/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  },
+
   async deleteGraduateExperience(id: number): Promise<void> {
     await request(`/profiles/graduate/experiences/${id}/`, {
       method: 'DELETE',
@@ -390,6 +397,13 @@ export const api = {
   async createGraduateQualification(payload: Partial<QualificationItem>): Promise<QualificationItem> {
     return request<QualificationItem>('/profiles/graduate/qualifications/', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async updateGraduateQualification(id: number, payload: Partial<QualificationItem>): Promise<QualificationItem> {
+    return request<QualificationItem>(`/profiles/graduate/qualifications/${id}/`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     })
   },
@@ -464,12 +478,18 @@ export const api = {
     })
   },
 
-  async uploadGraduateVideo(file: File, durationSeconds: number = 90, visibility: string = 'COMPANIES_ONLY'): Promise<{ message: string; video_url: string; video_cv_url: string; duration_seconds: number; video_visibility?: string }> {
+  async deleteGraduateVideo(): Promise<VideoCVInfo & { message?: string }> {
+    return request<VideoCVInfo & { message?: string }>('/profiles/graduate/video/', {
+      method: 'DELETE',
+    })
+  },
+
+  async uploadGraduateVideo(file: File, durationSeconds: number = 90, visibility: string = 'COMPANIES_ONLY'): Promise<{ message: string; video_url: string; video_cv_url: string; duration_seconds: number; video_visibility?: string; video_verified?: boolean }> {
     const formData = new FormData()
     formData.append('video', file)
     formData.append('duration_seconds', String(durationSeconds))
     formData.append('video_visibility', visibility)
-    return request<{ message: string; video_url: string; video_cv_url: string; duration_seconds: number; video_visibility?: string }>('/profiles/graduate/video/upload/', {
+    return request<{ message: string; video_url: string; video_cv_url: string; duration_seconds: number; video_visibility?: string; video_verified?: boolean }>('/profiles/graduate/video/upload/', {
       method: 'POST',
       body: formData,
     })

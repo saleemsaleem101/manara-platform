@@ -175,20 +175,7 @@ export const AdminDashboardReportsPage: React.FC = () => {
   const displayJobs = jobsCount.toLocaleString()
   const displayPending = pendingCount.toLocaleString()
 
-  // Sort companies so the 3 mockup companies appear in exact order matching 22_Admin_Dashboard_Reports
-  const preferredOrder = [
-    'شركة التقنية المتقدمة للاستشارات البرمجية',
-    'مجموعة سماء اليمن للحلول الرقمية وتطوير البرمجيات',
-    'شركة تلال للبرمجيات والأنظمة المالية',
-  ]
-  const sortedCompanies = [...pendingCompanies].sort((a, b) => {
-    const idxA = preferredOrder.indexOf(a.company_name)
-    const idxB = preferredOrder.indexOf(b.company_name)
-    if (idxA !== -1 && idxB !== -1) return idxA - idxB
-    if (idxA !== -1) return -1
-    if (idxB !== -1) return 1
-    return b.id - a.id
-  })
+  const sortedCompanies = [...pendingCompanies].sort((a, b) => b.id - a.id)
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] dark:bg-[#0B1120] text-[#0F172A] dark:text-white font-sans transition-colors duration-300 selection:bg-[#BAE6FD] selection:text-[#0284C7]" dir="rtl">
@@ -321,15 +308,10 @@ export const AdminDashboardReportsPage: React.FC = () => {
                 </div>
               ) : (
                 sortedCompanies.map((company) => {
-                  const docName =
-                    company.cr_document_url?.split('/').pop() ||
-                    (company.company_name.includes('التقنية المتقدمة')
-                      ? 'commercial_reg_2026.pdf'
-                      : company.company_name.includes('سماء اليمن')
-                      ? 'cr_license_aden.png'
-                      : company.company_name.includes('تلال')
-                      ? 'license_hadhramaut.pdf'
-                      : 'commercial_reg_2026.pdf')
+                  const cleanDocUrl = (company.cr_document_url || '').trim()
+                  const docName = cleanDocUrl
+                    ? cleanDocUrl.split('/').pop() || 'وثيقة السجل التجاري'
+                    : 'لم يُرفق مستند'
 
                   return (
                     <div
@@ -340,13 +322,13 @@ export const AdminDashboardReportsPage: React.FC = () => {
                         <h3 className="text-base font-black text-[#0F172A] dark:text-white">{company.company_name}</h3>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-[#6C4F3D] dark:text-slate-400 mt-1 font-medium">
                           <span className="font-mono text-[#0F172A] dark:text-white font-bold">
-                            السجل التجاري: {company.commercial_reg}
+                            السجل التجاري: {company.commercial_reg || 'غير محدد'}
                           </span>
                           <span>•</span>
-                          <span>{company.location || 'صنعاء'}</span>
+                          <span>{company.location || 'غير محدد'}</span>
                           <span>•</span>
                           <span className="font-mono">
-                            هاتف: {company.user_phone || '01-445566'}
+                            هاتف: {company.user_phone || 'غير مسجل'}
                           </span>
                         </div>
                       </div>
@@ -615,17 +597,56 @@ export const AdminDashboardReportsPage: React.FC = () => {
                   ✕
                 </button>
               </div>
-              <div className="p-6 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700 text-center space-y-3">
-                <div className="w-16 h-16 rounded-2xl bg-[#E0F2FE]/70 dark:bg-sky-950/60 text-[#0284C7] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-sky-800 flex items-center justify-center mx-auto text-xl shadow-inner">
-                  📄
-                </div>
-                <p className="text-xs font-bold text-[#0F172A] dark:text-white">
-                  شهادة تسجيل تجاري صادرة وموثقة برقم {previewDoc.crNumber}
-                </p>
-                <p className="text-[11px] text-[#6C4F3D] dark:text-slate-400">
-                  تم فحص الشهادة آلياً، والملف خالٍ من أي تلاعب ومطابق للشروط الرسمية.
-                </p>
-              </div>
+              {(() => {
+                const rawDocUrl = (previewDoc.url || '').trim()
+                const docUrl = /^(https?:\/\/|\/)/i.test(rawDocUrl) ? rawDocUrl : ''
+                const isImageDoc = /\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(docUrl)
+                if (!docUrl) {
+                  return (
+                    <div className="p-6 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-center space-y-2">
+                      <div className="text-2xl">⚠️</div>
+                      <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                        لم يتم إرفاق ملف وثيقة السجل التجاري لهذه المنشأة حتى الآن.
+                      </p>
+                      <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+                        لا يمكن اعتماد المنشأة قبل رفع صورة أو ملف PDF للسجل التجاري ({previewDoc.crNumber || 'غير محدد'}).
+                      </p>
+                    </div>
+                  )
+                }
+                return (
+                  <div className="space-y-3">
+                    {isImageDoc ? (
+                      <div className="rounded-2xl overflow-hidden border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800/60 p-2 flex items-center justify-center">
+                        <img
+                          src={docUrl}
+                          alt={`وثيقة السجل التجاري - ${previewDoc.companyName}`}
+                          className="max-h-80 w-full object-contain rounded-xl"
+                        />
+                      </div>
+                    ) : (
+                      <iframe
+                        src={docUrl}
+                        title={`معاينة السجل التجاري - ${previewDoc.companyName}`}
+                        className="w-full h-80 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-white"
+                      />
+                    )}
+                    <div className="flex items-center justify-between gap-3 px-1">
+                      <span className="text-[11px] font-mono text-[#6C4F3D] dark:text-slate-400 truncate" dir="ltr">
+                        {docUrl.split('/').pop()}
+                      </span>
+                      <a
+                        href={docUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-black text-[#0284C7] dark:text-[#38BDF8] hover:underline shrink-0"
+                      >
+                        فتح / تحميل الوثيقة الأصلية ↗
+                      </a>
+                    </div>
+                  </div>
+                )
+              })()}
               <div className="mt-4 pt-3 border-t border-[#E8DEC8] dark:border-slate-800 flex justify-end">
                 <button
                   type="button"

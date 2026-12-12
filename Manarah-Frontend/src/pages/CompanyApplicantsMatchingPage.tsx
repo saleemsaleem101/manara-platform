@@ -6,6 +6,10 @@ import { ApplicationMessagesModal } from '../components/ApplicationMessagesModal
 import { LoadingState } from '../components/LoadingState'
 import { EmptyState } from '../components/EmptyState'
 import { api } from '../services/api'
+import {
+  canTransitionApplicationStatus,
+  isTerminalApplicationStatus,
+} from '../utils/applicationTransitions'
 import type { Job, JobApplication, ApplicationStatusHistoryItem, HiringFunnelReport, ApplicationStatus } from '../types'
 
 export const CompanyApplicantsMatchingPage: React.FC = () => {
@@ -88,17 +92,17 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
         setApplications(rankedApplicants)
         setFunnelStats(funnelData)
 
-        // Load audit status history for candidates
-        const histories: ApplicationStatusHistoryItem[] = []
-        for (const app of rankedApplicants) {
-          if (app.status_history && app.status_history.length > 0) {
-            histories.push(...app.status_history)
-          } else {
-            const h = await api.getApplicationHistory(app.id).catch(() => [])
-            histories.push(...h)
-          }
-        }
-        histories.sort((a, b) => new Date(b.changed_at).getTime() - new Date(a.changed_at).getTime())
+        // Load audit status history for candidates in parallel
+        const historyChunks = await Promise.all(
+          rankedApplicants.map((app) =>
+            app.status_history && app.status_history.length > 0
+              ? Promise.resolve(app.status_history)
+              : api.getApplicationHistory(app.id).catch(() => [])
+          )
+        )
+        const histories = historyChunks
+          .flat()
+          .sort((a, b) => new Date(b.changed_at).getTime() - new Date(a.changed_at).getTime())
         setAuditLogs(histories)
       } catch (err: unknown) {
         const msg = (err as { message?: string })?.message
@@ -533,7 +537,7 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                               : ''}
                           </span>
                           <span>•</span>
-                          <span>المعدل: <bdi dir="ltr">{app.applicant_gpa || '90%'}</bdi></span>
+                          <span>المعدل: <bdi dir="ltr">{app.applicant_gpa || 'غير محدد'}</bdi></span>
                         </div>
 
                         {/* شارات إثبات القوة العملية ومشاريع GitHub والتخرج */}
@@ -663,27 +667,58 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                       <div className="space-y-2 w-full sm:w-auto">
                         <select
                           aria-label={`تعديل حالة طلب ${app.applicant_name}`}
-                          value={app.status === 'SUBMITTED' ? 'UNDER_REVIEW' : app.status}
-                          disabled={isUpdatingStatus === app.id}
+                          value={app.status}
+                          disabled={isUpdatingStatus === app.id || isTerminalApplicationStatus(app.status)}
                           onChange={(e) =>
                             handleStatusChange(
                               app.id,
                               e.target.value as 'UNDER_REVIEW' | 'SHORTLISTED' | 'ACCEPTED' | 'HIRED' | 'REJECTED'
                             )
                           }
-                          className={`w-full text-xs font-black px-3 py-2 rounded-xl border focus:outline-none transition ${
+                          className={`w-full text-xs font-black px-3 py-2 rounded-xl border focus:outline-none transition disabled:opacity-75 disabled:cursor-not-allowed ${
                             app.status === 'ACCEPTED' || app.status === 'HIRED' || app.status === 'SHORTLISTED'
                               ? 'bg-[#E0F2FE] dark:bg-sky-950/60 border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-sky-300'
-                              : app.status === 'REJECTED'
+                              : app.status === 'REJECTED' || app.status === 'WITHDRAWN'
                               ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300'
                               : 'bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700 text-[#0284C7] dark:text-sky-300'
                           }`}
                         >
-                          <option value="UNDER_REVIEW">قيد المراجعة ▾</option>
-                          <option value="SHORTLISTED">مُختار مبدئياً للمقابلة ⭐</option>
-                          <option value="ACCEPTED">مقبول ✓ (فتح التواصل)</option>
-                          <option value="HIRED">تم التعيين ✓</option>
-                          <option value="REJECTED">مرفوض ✕</option>
+                          {app.status === 'SUBMITTED' && (
+                            <option value="SUBMITTED" disabled>تم التقديم (جديد) ▾</option>
+                          )}
+                          {app.status === 'WITHDRAWN' && (
+                            <option value="WITHDRAWN" disabled>سُحب الطلب ✕</option>
+                          )}
+                          <option
+                            value="UNDER_REVIEW"
+                            disabled={app.status !== 'UNDER_REVIEW' && !canTransitionApplicationStatus(app.status, 'UNDER_REVIEW')}
+                          >
+                            قيد المراجعة ▾
+                          </option>
+                          <option
+                            value="SHORTLISTED"
+                            disabled={app.status !== 'SHORTLISTED' && !canTransitionApplicationStatus(app.status, 'SHORTLISTED')}
+                          >
+                            مُختار مبدئياً للمقابلة ⭐
+                          </option>
+                          <option
+                            value="ACCEPTED"
+                            disabled={app.status !== 'ACCEPTED' && !canTransitionApplicationStatus(app.status, 'ACCEPTED')}
+                          >
+                            مقبول ✓ (فتح التواصل)
+                          </option>
+                          <option
+                            value="HIRED"
+                            disabled={app.status !== 'HIRED' && !canTransitionApplicationStatus(app.status, 'HIRED')}
+                          >
+                            تم التعيين ✓
+                          </option>
+                          <option
+                            value="REJECTED"
+                            disabled={app.status !== 'REJECTED' && !canTransitionApplicationStatus(app.status, 'REJECTED')}
+                          >
+                            مرفوض ✕
+                          </option>
                         </select>
 
                         <button

@@ -10,6 +10,7 @@ import { api } from '../services/api'
 import type { CandidateProfile, ApplicationStatusHistoryItem, MatchWeightsSummary, ApplicationStatus } from '../types'
 import { getEmbedVideoInfo, getVideoSourceUrl } from '../utils/video'
 import { getQualificationLabel } from '../utils/qualifications'
+import { canTransitionApplicationStatus } from '../utils/applicationTransitions'
 
 export const CompanyCandidateProfilePage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -54,7 +55,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
               university: matchResult.applicant_university || '',
               major: matchResult.applicant_specialization || '',
               graduation_year: matchResult.applicant_graduation_year || 2024,
-              gpa: matchResult.applicant_gpa || '90%',
+              gpa: matchResult.applicant_gpa || 'غير محدد',
               experience_years: matchResult.applicant_experience || 'حديث تخرج',
               bio: matchResult.bio || 'خريج متميز متخصص في التقنيات الحديثة وتطوير الأنظمة البرمجية.',
               skills: matchResult.skills || [],
@@ -566,9 +567,13 @@ export const CompanyCandidateProfilePage: React.FC = () => {
               <div className="space-y-3">
                 <button
                   type="button"
-                  disabled={isUpdatingStatus || candidate.status === 'SHORTLISTED'}
+                  disabled={
+                    isUpdatingStatus ||
+                    candidate.status === 'SHORTLISTED' ||
+                    !canTransitionApplicationStatus(candidate.status, 'SHORTLISTED')
+                  }
                   onClick={() => handleUpdateStatus('SHORTLISTED')}
-                  className={`w-full py-3 px-4 rounded-xl font-black text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`w-full py-3 px-4 rounded-xl font-black text-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     candidate.status === 'SHORTLISTED'
                       ? 'bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-[#BAE6FD] dark:border-sky-800 cursor-default'
                       : 'bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white shadow-md hover:shadow-sky-500/20'
@@ -579,9 +584,13 @@ export const CompanyCandidateProfilePage: React.FC = () => {
 
                 <button
                   type="button"
-                  disabled={isUpdatingStatus || candidate.status === 'HIRED'}
+                  disabled={
+                    isUpdatingStatus ||
+                    candidate.status === 'HIRED' ||
+                    !canTransitionApplicationStatus(candidate.status, 'HIRED')
+                  }
                   onClick={() => handleUpdateStatus('HIRED')}
-                  className={`w-full py-3 px-4 rounded-xl font-black text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`w-full py-3 px-4 rounded-xl font-black text-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     candidate.status === 'HIRED'
                       ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 cursor-default'
                       : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
@@ -592,9 +601,13 @@ export const CompanyCandidateProfilePage: React.FC = () => {
 
                 <button
                   type="button"
-                  disabled={isUpdatingStatus || candidate.status === 'ACCEPTED'}
+                  disabled={
+                    isUpdatingStatus ||
+                    candidate.status === 'ACCEPTED' ||
+                    !canTransitionApplicationStatus(candidate.status, 'ACCEPTED')
+                  }
                   onClick={() => handleUpdateStatus('ACCEPTED')}
-                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     candidate.status === 'ACCEPTED'
                       ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 cursor-default'
                       : 'bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E8DEC8]/30 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white border border-[#E8DEC8] dark:border-slate-700'
@@ -605,9 +618,13 @@ export const CompanyCandidateProfilePage: React.FC = () => {
 
                 <button
                   type="button"
-                  disabled={isUpdatingStatus || candidate.status === 'UNDER_REVIEW'}
+                  disabled={
+                    isUpdatingStatus ||
+                    candidate.status === 'UNDER_REVIEW' ||
+                    !canTransitionApplicationStatus(candidate.status, 'UNDER_REVIEW')
+                  }
                   onClick={() => handleUpdateStatus('UNDER_REVIEW')}
-                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     candidate.status === 'UNDER_REVIEW'
                       ? 'bg-[#E0F2FE]/70 dark:bg-sky-950/50 text-[#0284C7] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-sky-800 cursor-default'
                       : 'bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E8DEC8]/30 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white border border-[#E8DEC8] dark:border-slate-700'
@@ -618,9 +635,13 @@ export const CompanyCandidateProfilePage: React.FC = () => {
 
                 <button
                   type="button"
-                  disabled={isUpdatingStatus || candidate.status === 'REJECTED'}
+                  disabled={
+                    isUpdatingStatus ||
+                    candidate.status === 'REJECTED' ||
+                    !canTransitionApplicationStatus(candidate.status, 'REJECTED')
+                  }
                   onClick={() => handleUpdateStatus('REJECTED')}
-                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     candidate.status === 'REJECTED'
                       ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800 cursor-default'
                       : 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'

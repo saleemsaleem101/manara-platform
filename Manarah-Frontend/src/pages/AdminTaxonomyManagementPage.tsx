@@ -28,11 +28,19 @@ export const AdminTaxonomyManagementPage: React.FC = () => {
 
   const [newAliasSkillId, setNewAliasSkillId] = useState<number>(0)
   const [newAliasName, setNewAliasName] = useState('')
+  const [editingAlias, setEditingAlias] = useState<{ id: number; skill: number; alias_name: string } | null>(null)
 
   const [newMajorName, setNewMajorName] = useState('')
   const [newMajorCollege, setNewMajorCollege] = useState('كلية الحاسبات وتكنولوجيا المعلومات')
   const [newMajorFamily, setNewMajorFamily] = useState<'COMPUTING' | 'OTHER'>('COMPUTING')
   const [newMajorParentId, setNewMajorParentId] = useState<number | ''>('')
+  const [editingMajor, setEditingMajor] = useState<{
+    id: number
+    major_name: string
+    college: string
+    major_family: 'COMPUTING' | 'OTHER'
+    parent_major: number | ''
+  } | null>(null)
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null)
@@ -125,6 +133,25 @@ export const AdminTaxonomyManagementPage: React.FC = () => {
     }
   }
 
+  const handleSaveAliasEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingAlias || !editingAlias.skill || !editingAlias.alias_name.trim()) return
+    try {
+      setIsSubmitting(true)
+      const updated = await api.updateAdminSkillAlias(editingAlias.id, {
+        skill: editingAlias.skill,
+        alias_name: editingAlias.alias_name.trim(),
+      })
+      setAliases((prev) => prev.map((a) => (a.id === updated.id ? updated : a)))
+      setEditingAlias(null)
+      notify('تم تحديث المترادف وربطه بنجاح.')
+    } catch (err) {
+      notify(getErrorMessage(err, 'فشل تحديث المترادف'), 'error')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   const handleAddMajor = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newMajorName.trim()) return
@@ -141,6 +168,27 @@ export const AdminTaxonomyManagementPage: React.FC = () => {
       notify('تمت إضافة التخصص الأكاديمي بنجاح.')
     } catch (err) {
       notify(getErrorMessage(err, 'تعذر إضافة التخصص'), 'error')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleSaveMajorEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingMajor || !editingMajor.major_name.trim()) return
+    try {
+      setIsSubmitting(true)
+      const updated = await api.updateAdminMajor(editingMajor.id, {
+        major_name: editingMajor.major_name.trim(),
+        college: editingMajor.college.trim(),
+        major_family: editingMajor.major_family,
+        parent_major: editingMajor.parent_major ? Number(editingMajor.parent_major) : null,
+      })
+      setMajors((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
+      setEditingMajor(null)
+      notify('تم تحديث بيانات التخصص الأكاديمي بنجاح.')
+    } catch (err) {
+      notify(getErrorMessage(err, 'فشل تحديث التخصص'), 'error')
     } finally {
       setIsSubmitting(false)
     }
@@ -463,6 +511,39 @@ export const AdminTaxonomyManagementPage: React.FC = () => {
                     className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs font-semibold focus:outline-none focus:border-[#38BDF8]"
                   />
 
+                  {editingAlias && (
+                    <form
+                      onSubmit={handleSaveAliasEdit}
+                      className="p-4 rounded-2xl bg-[#E0F2FE]/60 dark:bg-sky-950/30 border border-[#BAE6FD] dark:border-sky-800 flex flex-wrap items-center gap-3"
+                    >
+                      <input
+                        type="text"
+                        required
+                        value={editingAlias.alias_name}
+                        onChange={(e) => setEditingAlias({ ...editingAlias, alias_name: e.target.value })}
+                        placeholder="صيغة المترادف"
+                        className="flex-1 min-w-[180px] px-3 py-2 rounded-xl border border-[#BAE6FD] dark:border-sky-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                      />
+                      <select
+                        value={editingAlias.skill}
+                        onChange={(e) => setEditingAlias({ ...editingAlias, skill: Number(e.target.value) })}
+                        className="min-w-[200px] px-3 py-2 rounded-xl border border-[#BAE6FD] dark:border-sky-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                      >
+                        {skills.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} ({s.category === 'TECHNICAL' ? 'تقنية' : 'ناعمة'})
+                          </option>
+                        ))}
+                      </select>
+                      <button type="submit" disabled={isSubmitting} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black cursor-pointer">
+                        حفظ التعديل
+                      </button>
+                      <button type="button" onClick={() => setEditingAlias(null)} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer">
+                        إلغاء
+                      </button>
+                    </form>
+                  )}
+
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs text-start border-collapse">
                       <thead>
@@ -480,13 +561,22 @@ export const AdminTaxonomyManagementPage: React.FC = () => {
                             <td className="py-3 px-3 font-black text-[#0284C7] dark:text-[#38BDF8]">{al.skill_name}</td>
                             <td className="py-3 px-3 font-mono text-[11px] text-[#64748B] dark:text-slate-400">{al.normalized_alias || '—'}</td>
                             <td className="py-3 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget({ kind: 'aliases', id: al.id, label: al.alias_name })}
-                                className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 font-bold cursor-pointer"
-                              >
-                                حذف
-                              </button>
+                              <div className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingAlias({ id: al.id, skill: al.skill, alias_name: al.alias_name })}
+                                  className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700 hover:border-[#38BDF8] font-bold cursor-pointer"
+                                >
+                                  تعديل
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget({ kind: 'aliases', id: al.id, label: al.alias_name })}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 font-bold cursor-pointer"
+                                >
+                                  حذف
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -570,6 +660,59 @@ export const AdminTaxonomyManagementPage: React.FC = () => {
                     className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs font-semibold focus:outline-none focus:border-[#38BDF8]"
                   />
 
+                  {editingMajor && (
+                    <form
+                      onSubmit={handleSaveMajorEdit}
+                      className="p-4 rounded-2xl bg-[#E0F2FE]/60 dark:bg-sky-950/30 border border-[#BAE6FD] dark:border-sky-800 grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
+                    >
+                      <input
+                        type="text"
+                        required
+                        value={editingMajor.major_name}
+                        onChange={(e) => setEditingMajor({ ...editingMajor, major_name: e.target.value })}
+                        placeholder="اسم التخصص"
+                        className="md:col-span-3 px-3 py-2 rounded-xl border border-[#BAE6FD] dark:border-sky-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                      />
+                      <input
+                        type="text"
+                        value={editingMajor.college}
+                        onChange={(e) => setEditingMajor({ ...editingMajor, college: e.target.value })}
+                        placeholder="الكلية"
+                        className="md:col-span-3 px-3 py-2 rounded-xl border border-[#BAE6FD] dark:border-sky-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                      />
+                      <select
+                        value={editingMajor.major_family}
+                        onChange={(e) => setEditingMajor({ ...editingMajor, major_family: e.target.value as 'COMPUTING' | 'OTHER' })}
+                        className="md:col-span-2 px-3 py-2 rounded-xl border border-[#BAE6FD] dark:border-sky-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                      >
+                        <option value="COMPUTING">حاسوبية (COMPUTING)</option>
+                        <option value="OTHER">أخرى (OTHER)</option>
+                      </select>
+                      <select
+                        value={editingMajor.parent_major}
+                        onChange={(e) => setEditingMajor({ ...editingMajor, parent_major: e.target.value ? Number(e.target.value) : '' })}
+                        className="md:col-span-2 px-3 py-2 rounded-xl border border-[#BAE6FD] dark:border-sky-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                      >
+                        <option value="">جذر رئيسي</option>
+                        {majors
+                          .filter((m) => m.id !== editingMajor.id)
+                          .map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.major_name}
+                            </option>
+                          ))}
+                      </select>
+                      <div className="md:col-span-2 flex items-center gap-2">
+                        <button type="submit" disabled={isSubmitting} className="flex-1 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black cursor-pointer">
+                          حفظ
+                        </button>
+                        <button type="button" onClick={() => setEditingMajor(null)} className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer">
+                          إلغاء
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs text-start border-collapse">
                       <thead>
@@ -593,13 +736,30 @@ export const AdminTaxonomyManagementPage: React.FC = () => {
                             </td>
                             <td className="py-3 px-3 text-xs">{mj.parent_major_name || 'جذر رئيسي'}</td>
                             <td className="py-3 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget({ kind: 'majors', id: mj.id, label: mj.major_name })}
-                                className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 font-bold cursor-pointer"
-                              >
-                                حذف
-                              </button>
+                              <div className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingMajor({
+                                      id: mj.id,
+                                      major_name: mj.major_name,
+                                      college: mj.college || '',
+                                      major_family: mj.major_family || 'COMPUTING',
+                                      parent_major: mj.parent_major ?? '',
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700 hover:border-[#38BDF8] font-bold cursor-pointer"
+                                >
+                                  تعديل
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget({ kind: 'majors', id: mj.id, label: mj.major_name })}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 font-bold cursor-pointer"
+                                >
+                                  حذف
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}

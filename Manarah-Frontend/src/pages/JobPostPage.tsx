@@ -2,20 +2,16 @@ import React, { useState, useEffect, useRef, useId } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { LoadingState } from '../components/LoadingState'
+import { JobDetailsFormFields } from '../components/jobs/JobDetailsFormFields'
+import {
+  JobSkillsRequirementsSection,
+  type SelectedJobSkill,
+  type SkillProficiencyLevel,
+} from '../components/jobs/JobSkillsRequirementsSection'
+import { JobWeightsConfigPanel } from '../components/jobs/JobWeightsConfigPanel'
 import { api } from '../services/api'
 import { useMajors } from '../hooks/useMajors'
 import type { CreateJobPayload, QualificationLevel, Skill, CompanyProfile } from '../types'
-import { TAXONOMY_TRACKS } from '../constants/skillsTaxonomy'
-import { QUALIFICATION_OPTIONS } from '../utils/qualifications'
-
-type SkillProficiencyLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'EXPERT'
-
-interface SelectedJobSkill {
-  skill: number
-  is_required: boolean
-  required_level: SkillProficiencyLevel
-  weight: number
-}
 
 export const JobPostPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -23,6 +19,7 @@ export const JobPostPage: React.FC = () => {
   const navigate = useNavigate()
   const { majorNames } = useMajors()
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const descTextareaId = useId()
 
   useEffect(() => {
     return () => {
@@ -33,11 +30,8 @@ export const JobPostPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
-
-  // Company verification state
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null)
 
-  // Form Fields
   const [title, setTitle] = useState('')
   const [requiredMajor, setRequiredMajor] = useState('')
   const [allowRelatedMajors, setAllowRelatedMajors] = useState(true)
@@ -50,12 +44,9 @@ export const JobPostPage: React.FC = () => {
   const [description, setDescription] = useState('')
   const [deadline, setDeadline] = useState('')
 
-  // Skills from catalog (Structured by Academic Taxonomy + Per-Skill Requirements)
   const [catalogSkills, setCatalogSkills] = useState<Skill[]>([])
   const [selectedSkills, setSelectedSkills] = useState<SelectedJobSkill[]>([])
   const selectedSkillIds = selectedSkills.map((s) => s.skill)
-  const [skillSearch, setSkillSearch] = useState('')
-  const [selectedTrackTab, setSelectedTrackTab] = useState<string>('ALL')
 
   // Matching Weights: ∑w = 1.0 (جدول 2-1 و FR-18: 35% / 20% / 20% / 15% / 10%)
   const [skillsWeight, setSkillsWeight] = useState(0.35)
@@ -68,39 +59,16 @@ export const JobPostPage: React.FC = () => {
   const totalWeight = Math.round((skillsWeight + projectsWeight + majorWeight + expWeight + qualWeight) * 100) / 100
   const isWeightsValid = Math.abs(totalWeight - 1.0) < 0.001
 
-  // Unique IDs for form controls
-  const titleInputId = useId()
-  const majorSelectId = useId()
-  const allowRelatedId = useId()
-  const expSelectId = useId()
-  const projectsSelectId = useId()
-  const qualSelectId = useId()
-  const locationInputId = useId()
-  const jobTypeSelectId = useId()
-  const deadlineInputId = useId()
-  const skillSearchInputId = useId()
-  const descTextareaId = useId()
-  const skillsWeightSliderId = useId()
-  const projectsWeightSliderId = useId()
-  const majorWeightSliderId = useId()
-  const expWeightSliderId = useId()
-  const qualWeightSliderId = useId()
-  const minScoreSliderId = useId()
-  const topKSelectId = useId()
-
   useEffect(() => {
     async function loadData() {
       try {
         setIsLoading(true)
-        // 1. Check Company Status
         const company = await api.getCompanyProfile().catch(() => null)
         setCompanyProfile(company)
 
-        // 2. Load Skills Catalog
         const skillsList = await api.getSkills().catch(() => [])
         setCatalogSkills(skillsList)
 
-        // 3. If Edit Mode, load job details
         if (isEditMode && id) {
           const job = await api.getJobDetails(Number(id))
           setTitle(job.title)
@@ -270,7 +238,6 @@ export const JobPostPage: React.FC = () => {
     )
   }
 
-  // Blocked State for unverified company (FR-23)
   const isApproved = companyProfile?.verification_status === 'APPROVED'
   if (!isApproved) {
     return (
@@ -306,16 +273,6 @@ export const JobPostPage: React.FC = () => {
       </div>
     )
   }
-
-  const filteredSkills = catalogSkills.filter((sk) => {
-    const matchesSearch = !skillSearch.trim() || sk.name.toLowerCase().includes(skillSearch.toLowerCase().trim())
-    if (!matchesSearch) return false
-
-    if (selectedTrackTab === 'ALL') return true
-    const currentTrack = TAXONOMY_TRACKS.find((t) => t.id === selectedTrackTab)
-    if (!currentTrack) return true
-    return currentTrack.skills.some((name) => name.toLowerCase() === sk.name.toLowerCase())
-  })
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] dark:bg-[#0B1120] text-[#0F172A] dark:text-white font-sans transition-colors duration-300 selection:bg-[#BAE6FD] selection:text-[#0284C7]" dir="rtl">
@@ -386,431 +343,36 @@ export const JobPostPage: React.FC = () => {
               </div>
 
               <div className="space-y-5">
-                <div>
-                  <label htmlFor={titleInputId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
-                    المسمى الوظيفي <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id={titleInputId}
-                    type="text"
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder=""
-                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
-                  />
-                </div>
+                <JobDetailsFormFields
+                  title={title}
+                  onTitleChange={setTitle}
+                  requiredMajor={requiredMajor}
+                  onRequiredMajorChange={setRequiredMajor}
+                  allowRelatedMajors={allowRelatedMajors}
+                  onAllowRelatedMajorsChange={setAllowRelatedMajors}
+                  requiredExpMonths={requiredExpMonths}
+                  onRequiredExpMonthsChange={setRequiredExpMonths}
+                  requiredQualification={requiredQualification}
+                  onRequiredQualificationChange={setRequiredQualification}
+                  requiredProjects={requiredProjects}
+                  onRequiredProjectsChange={setRequiredProjects}
+                  location={location}
+                  onLocationChange={setLocation}
+                  jobType={jobType}
+                  onJobTypeChange={setJobType}
+                  deadline={deadline}
+                  onDeadlineChange={setDeadline}
+                  majorNames={majorNames}
+                />
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor={majorSelectId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
-                      التخصص المطلوب <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      id={majorSelectId}
-                      required
-                      value={requiredMajor}
-                      onChange={(e) => setRequiredMajor(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
-                    >
-                      <option value="">اختر التخصص الأكاديمي المطلوب</option>
-                      {majorNames.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                      {requiredMajor && !majorNames.includes(requiredMajor) && (
-                        <option value={requiredMajor}>{requiredMajor}</option>
-                      )}
-                    </select>
-                    <label htmlFor={allowRelatedId} className="flex items-start gap-2 mt-2 text-[11px] font-bold text-[#0F172A] dark:text-slate-300 cursor-pointer">
-                      <input
-                        id={allowRelatedId}
-                        type="checkbox"
-                        checked={allowRelatedMajors}
-                        onChange={(e) => setAllowRelatedMajors(e.target.checked)}
-                        className="mt-0.5 rounded accent-[#0284C7] cursor-pointer"
-                      />
-                      <span>قبول التخصصات الحاسوبية المتقاربة (يمنح 0.5 من وزن المعيار)</span>
-                    </label>
-                  </div>
-
-                  <div>
-                    <label htmlFor={expSelectId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
-                      الخبرة والتدريب المطلوبة بالأشهر <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      id={expSelectId}
-                      type="number"
-                      min={0}
-                      max={240}
-                      value={requiredExpMonths}
-                      onChange={(e) => setRequiredExpMonths(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white font-mono focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
-                    />
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {[
-                        { val: 0, label: '0 (حديث تخرج)' },
-                        { val: 6, label: '6 أشهر' },
-                        { val: 12, label: '12 شهراً' },
-                        { val: 24, label: '24 شهراً' },
-                        { val: 36, label: '36 شهراً' },
-                      ].map((preset) => (
-                        <button
-                          key={preset.val}
-                          type="button"
-                          onClick={() => setRequiredExpMonths(preset.val)}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition cursor-pointer ${
-                            requiredExpMonths === preset.val
-                              ? 'bg-[#0284C7] text-white border-[#0284C7]'
-                              : 'bg-[#FAF7F2] dark:bg-slate-800 text-[#64748B] dark:text-slate-300 border-[#E8DEC8] dark:border-slate-700 hover:border-[#0284C7]'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor={qualSelectId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
-                      المؤهل التعليمي الأدنى <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      id={qualSelectId}
-                      value={requiredQualification}
-                      onChange={(e) => setRequiredQualification(e.target.value as QualificationLevel)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
-                    >
-                      {QUALIFICATION_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.detailedLabel}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor={projectsSelectId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
-                      عدد المشاريع البرمجية الموثقة المطلوبة
-                    </label>
-                    <select
-                      id={projectsSelectId}
-                      value={requiredProjects}
-                      onChange={(e) => setRequiredProjects(Number(e.target.value))}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
-                    >
-                      <option value={0}>0 (لا يُشترط عدد محدد — درجة كاملة)</option>
-                      <option value={1}>مشروع واحد موثق على الأقل</option>
-                      <option value={2}>مشروعان موثقان (GitHub / Live Demo)</option>
-                      <option value={3}>3 مشاريع موثقة</option>
-                      <option value={4}>4 مشاريع موثقة</option>
-                      <option value={5}>5 مشاريع موثقة</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label htmlFor={locationInputId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
-                      المدينة / مقر العمل
-                    </label>
-                    <input
-                      id={locationInputId}
-                      type="text"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      placeholder=""
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor={jobTypeSelectId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
-                      نمط ونوع العمل
-                    </label>
-                    <select
-                      id={jobTypeSelectId}
-                      value={jobType}
-                      onChange={(e) => setJobType(e.target.value as 'FULL_TIME' | 'PART_TIME' | 'REMOTE' | 'HYBRID')}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
-                    >
-                      <option value="FULL_TIME">دوام كامل (حضوري)</option>
-                      <option value="PART_TIME">دوام جزئي</option>
-                      <option value="REMOTE">عن بُعد بالكامل</option>
-                      <option value="HYBRID">هجين (حضوري وعن بُعد)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor={deadlineInputId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
-                      آخر موعد لاستقبال الطلبات
-                    </label>
-                    <input
-                      id={deadlineInputId}
-                      type="date"
-                      value={deadline}
-                      onChange={(e) => setDeadline(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
-                    />
-                  </div>
-                </div>
-
-                {/* Skills Picker from Catalog (Structured by Academic Taxonomy) */}
-                <div className="pt-2">
-                  <div className="flex items-center justify-between mb-2">
-                    <div>
-                      <label htmlFor={skillSearchInputId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300">
-                        المهارات والتقنيات المطلوبة (دليل كلية الحاسبات والهندسة) <span className="text-rose-500">*</span>
-                      </label>
-                      <p className="text-[11px] text-[#6C4F3D] dark:text-slate-400 mt-0.5">
-                        حدد المهارات المطلوبة بدقة لتفعيل معامل تغطية المهارات الموزون بمستوى الإتقان (دون عقوبة للمهارات الإضافية).
-                      </p>
-                    </div>
-                    <span className="text-[11px] px-2.5 py-1 rounded-full bg-sky-100 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 font-black border border-sky-200 dark:border-sky-800 shadow-2xs">
-                      المحدد: <bdi dir="ltr">{selectedSkillIds.length}</bdi> مهارات
-                    </span>
-                  </div>
-
-                  {/* 1. Selected Skills Tray (سلة المهارات المحددة للوظيفة مع تخصيص الإلزامية والمستوى والوزن) */}
-                  {selectedSkills.length > 0 ? (
-                    <div className="p-3.5 rounded-2xl bg-gradient-to-r from-sky-50 via-blue-50/50 to-indigo-50/40 dark:from-sky-950/40 dark:via-slate-900 dark:to-slate-900/50 border border-sky-200/90 dark:border-sky-800 shadow-2xs mb-3.5">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-[12px] font-black text-[#0284C7] dark:text-sky-300 flex items-center gap-1.5">
-                          <span>✨</span>
-                          <span>المهارات المطلوبة للوظيفة وتفاصيل كل مهارة ({selectedSkills.length}):</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSkills([])}
-                          className="text-[11px] font-bold text-rose-500 hover:text-rose-700 hover:underline cursor-pointer"
-                        >
-                          مسح الكل ↺
-                        </button>
-                      </div>
-
-                      <div className="space-y-2 max-h-72 overflow-y-auto p-1">
-                        {selectedSkills.map((item) => {
-                          const skObj = catalogSkills.find((s) => s.id === item.skill)
-                          if (!skObj) return null
-                          return (
-                            <div
-                              key={item.skill}
-                              className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 shadow-2xs"
-                            >
-                              <div className="flex items-center gap-2 min-w-[140px]">
-                                <span className="text-[12px] font-black text-slate-800 dark:text-slate-100">{skObj.name}</span>
-                                <span
-                                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                                    item.is_required
-                                      ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
-                                      : 'bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-sky-200 dark:border-sky-800'
-                                  }`}
-                                >
-                                  {item.is_required ? 'إلزامية' : 'تفضيلية'}
-                                </span>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={item.is_required}
-                                    onChange={(e) =>
-                                      updateSelectedSkill(item.skill, { is_required: e.target.checked })
-                                    }
-                                    className="rounded accent-[#0284C7] cursor-pointer"
-                                  />
-                                  <span>إلزامية</span>
-                                </label>
-
-                                <select
-                                  aria-label={`المستوى المطلوب لمهارة ${skObj.name}`}
-                                  value={item.required_level}
-                                  onChange={(e) =>
-                                    updateSelectedSkill(item.skill, {
-                                      required_level: e.target.value as SkillProficiencyLevel,
-                                    })
-                                  }
-                                  className="px-2 py-1 rounded-lg border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-900 text-[11px] font-bold text-[#0F172A] dark:text-white"
-                                >
-                                  <option value="BEGINNER">مبتدئ</option>
-                                  <option value="INTERMEDIATE">متوسط</option>
-                                  <option value="ADVANCED">متقدم</option>
-                                  <option value="EXPERT">خبير</option>
-                                </select>
-
-                                <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                                  <span>الوزن:</span>
-                                  <input
-                                    type="number"
-                                    min={0.1}
-                                    max={10}
-                                    step={0.1}
-                                    value={item.weight}
-                                    onChange={(e) =>
-                                      updateSelectedSkill(item.skill, {
-                                        weight: Math.min(10, Math.max(0.1, Number(e.target.value) || 1.0)),
-                                      })
-                                    }
-                                    className="w-16 px-2 py-1 rounded-lg border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-900 text-[11px] font-mono font-bold text-center text-[#0F172A] dark:text-white"
-                                  />
-                                </label>
-
-                                <button
-                                  type="button"
-                                  onClick={() => toggleSkill(item.skill)}
-                                  className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 hover:bg-rose-100 dark:hover:bg-rose-900/50 hover:text-rose-600 text-slate-500 text-xs flex items-center justify-center cursor-pointer transition"
-                                  title="إزالة المهارة"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 mb-3.5 flex items-center gap-2.5">
-                      <span className="text-amber-500 text-base">💡</span>
-                      <span className="text-[11.5px] font-medium text-amber-900 dark:text-amber-200">
-                        اختر التخصص أدناه أو استخدم البحث لتحديد المهارات المطلوبة. كلما حددت المهارات بدقة، كلما رشحت الخوارزمية الخريجين الأنسب تلقائياً.
-                      </span>
-                    </div>
-                  )}
-
-                  {/* 2. Search & Track Filter Tabs */}
-                  <div className="space-y-2 mb-3">
-                    {/* Search Input */}
-                    <div className="relative">
-                      <input
-                        id={skillSearchInputId}
-                        type="text"
-                        value={skillSearch}
-                        onChange={(e) => setSkillSearch(e.target.value)}
-                        placeholder="🔍 ابحث بالاسم: React, Python, Docker, Flutter, C++, Security..."
-                        className="w-full h-10 px-4 pe-9 rounded-xl border border-[#E8DEC8] dark:border-slate-700 text-xs font-semibold bg-[#FAF7F2] dark:bg-slate-800 text-[#0F172A] dark:text-white focus:outline-none focus:border-[#0284C7] focus:bg-white dark:focus:bg-slate-900 transition shadow-2xs"
-                      />
-                      {skillSearch && (
-                        <button
-                          type="button"
-                          onClick={() => setSkillSearch('')}
-                          className="absolute left-3 top-2.5 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Taxonomy Track Filter Tabs */}
-                    <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/80 border border-[#E8DEC8] dark:border-slate-700">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedTrackTab('ALL')}
-                        className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
-                          selectedTrackTab === 'ALL'
-                            ? 'bg-[#0284C7] text-white shadow-2xs'
-                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#0284C7]'
-                        }`}
-                      >
-                        <span>🌐</span>
-                        <span>كافة التخصصات ({catalogSkills.length})</span>
-                      </button>
-
-                      {TAXONOMY_TRACKS.map((t) => {
-                        const isCurrent = selectedTrackTab === t.id
-                        const countInTrack = catalogSkills.filter((cs) => t.skills.some((n) => n.toLowerCase() === cs.name.toLowerCase()) && selectedSkillIds.includes(cs.id)).length
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => setSelectedTrackTab(t.id)}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                              isCurrent
-                                ? 'bg-[#0284C7] text-white shadow-2xs font-black'
-                                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#0284C7] border border-slate-100 dark:border-slate-700'
-                            }`}
-                          >
-                            <span>{t.icon}</span>
-                            <span>{t.name}</span>
-                            {countInTrack > 0 && (
-                              <span className={`text-[9.5px] px-1.5 py-0.2 rounded-full font-black ${
-                                isCurrent ? 'bg-white/20 text-white' : 'bg-sky-100 dark:bg-sky-900/60 text-[#0284C7] dark:text-sky-300'
-                              }`}>
-                                ✓ {countInTrack}
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  {/* 3. Skills Catalog Chips Grid */}
-                  <div className="p-3 rounded-2xl border border-sky-100 dark:border-slate-700 bg-white dark:bg-slate-900/60 shadow-2xs">
-                    {selectedTrackTab !== 'ALL' && (() => {
-                      const activeTrackObj = TAXONOMY_TRACKS.find((t) => t.id === selectedTrackTab)
-                      if (!activeTrackObj) return null
-                      return (
-                        <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
-                          <span className="text-[11.5px] font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                            <span>{activeTrackObj.icon}</span>
-                            <span>{activeTrackObj.name} ({filteredSkills.length} مهارة)</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleTrackSkills(activeTrackObj.skills)}
-                            className="text-[10.5px] font-bold text-[#0284C7] dark:text-sky-400 hover:underline cursor-pointer"
-                          >
-                            تحديد / إلغاء تحديد الكل في هذا التخصص
-                          </button>
-                        </div>
-                      )
-                    })()}
-
-                    <div className="max-h-56 overflow-y-auto flex flex-wrap gap-1.5 pt-1">
-                      {filteredSkills.map((sk) => {
-                        const isSelected = selectedSkillIds.includes(sk.id)
-                        return (
-                          <button
-                            key={sk.id}
-                            type="button"
-                            onClick={() => toggleSkill(sk.id)}
-                            className={`px-3 py-1.5 rounded-xl text-[11.5px] font-bold transition flex items-center gap-1.5 cursor-pointer border ${
-                              isSelected
-                                ? 'bg-[#0284C7] text-white border-[#0284C7] font-black shadow-xs ring-2 ring-sky-300 dark:ring-sky-600'
-                                : 'bg-[#FAF7F2] dark:bg-slate-800 text-[#0F172A] dark:text-slate-200 border-[#E8DEC8] dark:border-slate-700 hover:border-[#0284C7] hover:bg-sky-50 dark:hover:bg-slate-700'
-                            }`}
-                          >
-                            <span>{sk.name}</span>
-                            <span className={isSelected ? 'text-white font-black' : 'text-sky-600 font-black'}>
-                              {isSelected ? '✓' : '+'}
-                            </span>
-                          </button>
-                        )
-                      })}
-                      {filteredSkills.length === 0 && (
-                        <div className="w-full text-center py-4 text-xs text-slate-500 dark:text-slate-400">
-                          لا توجد مهارات مطابقة في هذا التصنيف
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Algorithm explanation tip */}
-                  <div className="mt-2.5 p-2.5 rounded-xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-900/40 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#0369A1] dark:text-sky-300">
-                    <span className="flex items-center gap-1.5">
-                      <span>📐</span>
-                      <span>معيار المهارات التقنية يمثل افتراضياً <strong>35%</strong> من إجمالي درجة التوافق (تغطية غير متماثلة بدون عقوبة الإضافات).</span>
-                    </span>
-                    <span className="font-mono font-bold text-[10px] bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-800" dir="ltr">
-                      Ss = |A ∩ B|_w / |B|_w
-                    </span>
-                  </div>
-                </div>
+                <JobSkillsRequirementsSection
+                  catalogSkills={catalogSkills}
+                  selectedSkills={selectedSkills}
+                  onToggleSkill={toggleSkill}
+                  onUpdateSelectedSkill={updateSelectedSkill}
+                  onToggleTrackSkills={toggleTrackSkills}
+                  onClearSelectedSkills={() => setSelectedSkills([])}
+                />
 
                 {/* Description */}
                 <div>
@@ -833,276 +395,33 @@ export const JobPostPage: React.FC = () => {
 
           {/* Section 2: أوزان معايير التوافق (Col 5) */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-6 sm:p-8 shadow-sm sticky top-24">
-              <div className="flex items-center gap-3 border-b border-[#E8DEC8] dark:border-slate-800 pb-4 mb-6">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-[#0EA5E9] to-[#38BDF8] text-white font-black flex items-center justify-center text-base shadow-sm">
-                  2
-                </div>
-                <div>
-                  <h2 className="text-lg font-black text-[#0F172A] dark:text-white">أوزان معايير التوافق (5 معايير)</h2>
-                  <p className="text-xs text-[#6C4F3D] dark:text-slate-400">حدد أوزان العوامل الخمسة بشرط: المجموع = 1.0 (100%) تماماً</p>
-                </div>
-              </div>
-
-              {/* Formula Badge */}
-              <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700 mb-4 text-xs">
-                <div className="flex items-center justify-between font-black mb-2">
-                  <span className="text-[#0284C7] dark:text-[#38BDF8]">صيغة التوافق الموزونة (SAW):</span>
-                  <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
-                    ∑w = 1.00 (100%)
-                  </span>
-                </div>
-                <p className="text-[#6C4F3D] dark:text-slate-300 text-[11px] leading-relaxed font-mono" dir="ltr">
-                  Score = (ws × Ss) + (wp × Sp) + (we × Se) + (wm × Sm) + (wq × Sq)
-                </p>
-              </div>
-
-              {/* Quick Weight Presets */}
-              <div className="mb-5 space-y-2">
-                <span className="text-[11px] font-bold text-[#6C4F3D] dark:text-slate-400 block">أنماط الأوزان السريعة والمخصصة:</span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSkillsWeight(0.40)
-                      setProjectsWeight(0.35)
-                      setMajorWeight(0.15)
-                      setExpWeight(0.0)
-                      setQualWeight(0.10)
-                    }}
-                    className={`p-2.5 rounded-xl border text-[11px] font-bold text-start transition cursor-pointer ${
-                      expWeight === 0.0 && projectsWeight === 0.35 && skillsWeight === 0.40
-                        ? 'bg-[#E0F2FE]/70 dark:bg-sky-950/60 border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-[#38BDF8]'
-                        : 'bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700 text-[#0F172A] dark:text-white hover:border-[#38BDF8]'
-                    }`}
-                  >
-                    <div className="font-black flex items-center gap-1 mb-0.5">
-                      <span>🎓</span>
-                      <span>نمط خريجي الحاسوب الجدد</span>
-                    </div>
-                    <span className="text-[10px] text-[#6C4F3D] dark:text-slate-400 block">
-                      40% مهارات • 35% مشاريع • 15% تخصص • 0% خبرة • 10% مؤهل
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSkillsWeight(0.35)
-                      setProjectsWeight(0.20)
-                      setExpWeight(0.20)
-                      setMajorWeight(0.15)
-                      setQualWeight(0.10)
-                    }}
-                    className={`p-2.5 rounded-xl border text-[11px] font-bold text-start transition cursor-pointer ${
-                      expWeight === 0.20 && projectsWeight === 0.20 && skillsWeight === 0.35 && majorWeight === 0.15
-                        ? 'bg-[#E0F2FE]/70 dark:bg-sky-950/60 border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-[#38BDF8]'
-                        : 'bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700 text-[#0F172A] dark:text-white hover:border-[#38BDF8]'
-                    }`}
-                  >
-                    <div className="font-black flex items-center gap-1 mb-0.5">
-                      <span>⚖️</span>
-                      <span>النمط الموزون القياسي</span>
-                    </div>
-                    <span className="text-[10px] text-[#6C4F3D] dark:text-slate-400 block">
-                      35% مهارات • 20% مشاريع • 20% خبرة • 15% تخصص • 10% مؤهل
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 5 Weights Sliders */}
-              <div className="space-y-4">
-                {/* Weight 1: Skills */}
-                <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
-                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={skillsWeightSliderId} className="text-[#0F172A] dark:text-white">1. وزن المهارات التقنية (التغطية الموزونة)</label>
-                    <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
-                      <bdi dir="ltr">{(skillsWeight * 100).toFixed(0)}% ({skillsWeight.toFixed(2)})</bdi>
-                    </span>
-                  </div>
-                  <input
-                    id={skillsWeightSliderId}
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={skillsWeight}
-                    onChange={(e) => setSkillsWeight(parseFloat(e.target.value))}
-                    className="w-full accent-[#0284C7] dark:accent-[#38BDF8] cursor-pointer"
-                  />
-                </div>
-
-                {/* Weight 2: Projects */}
-                <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
-                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={projectsWeightSliderId} className="text-[#0F172A] dark:text-white">2. وزن المشاريع البرمجية الموثقة (GitHub / Demo)</label>
-                    <span className="font-mono text-[#B45309] dark:text-[#FBBF24] bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-md border border-amber-200 dark:border-amber-800">
-                      <bdi dir="ltr">{(projectsWeight * 100).toFixed(0)}% ({projectsWeight.toFixed(2)})</bdi>
-                    </span>
-                  </div>
-                  <input
-                    id={projectsWeightSliderId}
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={projectsWeight}
-                    onChange={(e) => setProjectsWeight(parseFloat(e.target.value))}
-                    className="w-full accent-[#D97706] dark:accent-[#FBBF24] cursor-pointer"
-                  />
-                </div>
-
-                {/* Weight 3: Experience */}
-                <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
-                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={expWeightSliderId} className="text-[#0F172A] dark:text-white">3. وزن الخبرة والتدريب الميداني (بالأشهر)</label>
-                    <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
-                      <bdi dir="ltr">{(expWeight * 100).toFixed(0)}% ({expWeight.toFixed(2)})</bdi>
-                    </span>
-                  </div>
-                  <input
-                    id={expWeightSliderId}
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={expWeight}
-                    onChange={(e) => setExpWeight(parseFloat(e.target.value))}
-                    className="w-full accent-[#0284C7] dark:accent-[#38BDF8] cursor-pointer"
-                  />
-                </div>
-
-                {/* Weight 4: Major */}
-                <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
-                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={majorWeightSliderId} className="text-[#0F172A] dark:text-white">4. وزن التخصص الأكاديمي</label>
-                    <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
-                      <bdi dir="ltr">{(majorWeight * 100).toFixed(0)}% ({majorWeight.toFixed(2)})</bdi>
-                    </span>
-                  </div>
-                  <input
-                    id={majorWeightSliderId}
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={majorWeight}
-                    onChange={(e) => setMajorWeight(parseFloat(e.target.value))}
-                    className="w-full accent-[#0284C7] dark:accent-[#38BDF8] cursor-pointer"
-                  />
-                </div>
-
-                {/* Weight 5: Qualification */}
-                <div className="p-3.5 rounded-2xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2]/80 dark:bg-slate-800/60">
-                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={qualWeightSliderId} className="text-[#0F172A] dark:text-white">5. وزن المؤهل التعليمي</label>
-                    <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 px-2 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800">
-                      <bdi dir="ltr">{(qualWeight * 100).toFixed(0)}% ({qualWeight.toFixed(2)})</bdi>
-                    </span>
-                  </div>
-                  <input
-                    id={qualWeightSliderId}
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={qualWeight}
-                    onChange={(e) => setQualWeight(parseFloat(e.target.value))}
-                    className="w-full accent-[#0284C7] dark:accent-[#38BDF8] cursor-pointer"
-                  />
-                </div>
-
-                {/* Total Weight Verification Badge */}
-                <div
-                  className={`p-4 rounded-2xl border flex items-center justify-between text-xs font-black transition ${
-                    isWeightsValid
-                      ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-                      : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">{isWeightsValid ? '✓' : '⚠'}</span>
-                    <span>إجمالي مجموع الأوزان:</span>
-                  </div>
-                  <span className="font-mono text-sm">
-                    <bdi dir="ltr">{(totalWeight * 100).toFixed(0)}% / 100%</bdi>
-                  </span>
-                </div>
-
-                {/* Minimum Threshold */}
-                <div className="pt-2">
-                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={minScoreSliderId} className="text-[#0F172A] dark:text-white">الحد الأدنى لنسبة التوافق للظهور</label>
-                    <span className="font-mono text-[#0F172A] dark:text-white bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700 px-2 py-0.5 rounded-md">
-                      <bdi dir="ltr">{(minMatchScore * 100).toFixed(0)}%</bdi>
-                    </span>
-                  </div>
-                  <input
-                    id={minScoreSliderId}
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={minMatchScore}
-                    onChange={(e) => setMinMatchScore(parseFloat(e.target.value))}
-                    className="w-full accent-[#0284C7] dark:accent-[#38BDF8] cursor-pointer"
-                  />
-                  <p className="text-[11px] text-[#6C4F3D] dark:text-slate-400 mt-1">
-                    يحدد عتبة المرشحين المؤهلين في القائمة المختصرة Top-K (مع بقاء استعراض جميع الطلبات متاحاً دون رفض آلي).
-                  </p>
-                </div>
-
-                {/* Top-K Limit Selector (FR-17) */}
-                <div className="pt-2">
-                  <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                    <label htmlFor={topKSelectId} className="text-[#0F172A] dark:text-white">نطاق عرض أبرز المرشحين (Top-K)</label>
-                    <span className="font-mono text-[#0284C7] dark:text-[#38BDF8] bg-[#E0F2FE]/70 dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-800 px-2 py-0.5 rounded-md">
-                      {topKLimit === null ? 'عرض الكل' : `Top ${topKLimit}`}
-                    </span>
-                  </div>
-                  <select
-                    id={topKSelectId}
-                    value={topKLimit === null ? 'ALL' : String(topKLimit)}
-                    onChange={(e) => {
-                      const val = e.target.value
-                      setTopKLimit(val === 'ALL' ? null : Number(val))
-                    }}
-                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] transition cursor-pointer"
-                  >
-                    <option value="5">أبرز 5 مرشحين (Top 5)</option>
-                    <option value="10">أبرز 10 مرشحين (Top 10 — الافتراضي)</option>
-                    <option value="15">أبرز 15 مرشحاً (Top 15)</option>
-                    <option value="ALL">عرض جميع المرشحين المستوفين (الكل)</option>
-                  </select>
-                  <p className="text-[11px] text-[#6C4F3D] dark:text-slate-400 mt-1">
-                    تُرتّب الخوارزمية الطلبات تنازلياً وتعرض هذا النطاق أولاً لدعم الاختيار الأولي (Shortlisting).
-                  </p>
-                </div>
-              </div>
-
-              {/* Submit Buttons */}
-              <div className="pt-6 border-t border-[#E8DEC8] dark:border-slate-800 space-y-3">
-                <button
-                  type="submit"
-                  disabled={isSubmitting || !isWeightsValid}
-                  className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-sm transition shadow-md hover:shadow-sky-500/20 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {isSubmitting ? (
-                    <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <span>{isEditMode ? 'حفظ تعديلات الوظيفة والأوزان' : 'نشر الوظيفة واعتماد الأوزان'}</span>
-                  )}
-                </button>
-
-                <Link
-                  to="/company/jobs"
-                  className="block text-center py-2.5 text-xs font-bold text-[#6C4F3D] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white transition"
-                >
-                  إلغاء والعودة
-                </Link>
-              </div>
-            </div>
+            <JobWeightsConfigPanel
+              skillsWeight={skillsWeight}
+              onSkillsWeightChange={setSkillsWeight}
+              projectsWeight={projectsWeight}
+              onProjectsWeightChange={setProjectsWeight}
+              expWeight={expWeight}
+              onExpWeightChange={setExpWeight}
+              majorWeight={majorWeight}
+              onMajorWeightChange={setMajorWeight}
+              qualWeight={qualWeight}
+              onQualWeightChange={setQualWeight}
+              minMatchScore={minMatchScore}
+              onMinMatchScoreChange={setMinMatchScore}
+              topKLimit={topKLimit}
+              onTopKLimitChange={setTopKLimit}
+              totalWeight={totalWeight}
+              isWeightsValid={isWeightsValid}
+              isSubmitting={isSubmitting}
+              isEditMode={isEditMode}
+              onApplyPreset={(preset) => {
+                setSkillsWeight(preset.skills)
+                setProjectsWeight(preset.projects)
+                setExpWeight(preset.exp)
+                setMajorWeight(preset.major)
+                setQualWeight(preset.qual)
+              }}
+            />
           </div>
         </form>
       </main>
