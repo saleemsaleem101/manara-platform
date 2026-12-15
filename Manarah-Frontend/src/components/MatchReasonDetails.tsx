@@ -37,18 +37,50 @@ export const MatchReasonDetails: React.FC<MatchReasonDetailsProps> = ({ matchBre
       </div>
 
       {/* Skills Breakdown */}
-      {skills && (
-        <div className="space-y-2">
-          <div className="font-bold text-[#0F172A] dark:text-slate-200 flex items-center justify-between">
-            <span>المهارات التقنية (القاموس الموحد):</span>
-            {skills.extra_count > 0 && (
-              <span className="text-[10px] text-[#0284C7] dark:text-sky-300 font-semibold">
-                +{skills.extra_count} مهارات إضافية (دون أي خصم)
-              </span>
-            )}
-          </div>
+      {skills && (() => {
+        const missingRequiredCount = skills.mandatory_missing_count ?? skills.missing_required.length
+        const mandatoryTotal = skills.mandatory_total ?? 0
+        const hasMissingMandatory =
+          skills.meets_mandatory === false || missingRequiredCount > 0 || skills.missing_required.length > 0
+        const allMandatoryMet =
+          !hasMissingMandatory && (skills.meets_mandatory === true || mandatoryTotal > 0)
 
-          <div className="flex flex-wrap gap-1.5">
+        return (
+          <div className="space-y-2">
+            <div className="font-bold text-[#0F172A] dark:text-slate-200 flex items-center justify-between">
+              <span>المهارات التقنية (القاموس الموحد):</span>
+              {skills.extra_count > 0 && (
+                <span className="text-[10px] text-[#0284C7] dark:text-sky-300 font-semibold">
+                  +{skills.extra_count} مهارات إضافية (دون أي خصم)
+                </span>
+              )}
+            </div>
+
+            {hasMissingMandatory && (
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200 font-bold flex items-start gap-2">
+                <span className="shrink-0">⚠</span>
+                <span>
+                  تنبيه إلزامي مستقل: ينقص المرشح{' '}
+                  <bdi dir="ltr">{missingRequiredCount}</bdi> مهارة إلزامية (
+                  {skills.missing_required.map((s) => s.name).join('، ') || 'غير مستوفاة'}) — يُعرض كإشارة قرار دون مضاعفة العقوبة في الدرجة.
+                </span>
+              </div>
+            )}
+
+            {allMandatoryMet && (
+              <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-700 dark:text-emerald-300 font-bold flex items-center gap-1.5">
+                <span>✓</span>
+                <span>
+                  مستوفٍ لجميع المهارات الإلزامية المشترطة (
+                  <bdi dir="ltr">
+                    {skills.mandatory_matched ?? mandatoryTotal}/{mandatoryTotal}
+                  </bdi>
+                  )
+                </span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-1.5">
             {skills.matched.map((sk) => (
               <span
                 key={`m-${sk.skill_id}`}
@@ -88,9 +120,10 @@ export const MatchReasonDetails: React.FC<MatchReasonDetailsProps> = ({ matchBre
                 لم تُشترط مهارات تقنية محددة (تغطية كاملة تلقائياً ✓).
               </span>
             )}
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Projects / Experience / Major / Qualification Summary Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

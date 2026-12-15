@@ -504,6 +504,17 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
               const isZeroExp = !app.applicant_experience || app.applicant_experience === '0' || app.applicant_experience.includes('حديث') || app.applicant_experience.includes('بدون')
               const isContactOpen = app.status === 'ACCEPTED' || app.status === 'HIRED'
               const unreadChatCount = unreadByApp[String(app.id)] ?? app.unread_messages_count ?? 0
+              const skillsBreakdown = (app.match_breakdown || app.score_breakdown?.match_breakdown)?.skills
+              const missingRequiredSkills = skillsBreakdown?.missing_required ?? []
+              const missingMandatoryCount =
+                skillsBreakdown?.mandatory_missing_count ?? missingRequiredSkills.length
+              const mandatoryTotal = skillsBreakdown?.mandatory_total ?? 0
+              const hasMissingMandatory =
+                skillsBreakdown?.meets_mandatory === false ||
+                missingMandatoryCount > 0 ||
+                missingRequiredSkills.length > 0
+              const allMandatoryMet =
+                !hasMissingMandatory && (skillsBreakdown?.meets_mandatory === true || mandatoryTotal > 0)
 
               return (
                 <div
@@ -540,8 +551,39 @@ export const CompanyApplicantsMatchingPage: React.FC = () => {
                           <span>المعدل: <bdi dir="ltr">{app.applicant_gpa || 'غير محدد'}</bdi></span>
                         </div>
 
-                        {/* شارات إثبات القوة العملية ومشاريع GitHub والتخرج */}
+                        {/* شارات إثبات القوة العملية ومشاريع GitHub والتخرج وتنبيه الإلزامية */}
                         <div className="flex flex-wrap gap-1.5 mt-2.5">
+                          {hasMissingMandatory && (
+                            <button
+                              type="button"
+                              onClick={() => setMatchModalApp(app)}
+                              title="اضغط لعرض تفاصيل المهارات الإلزامية الناقصة"
+                              className="text-[10px] px-2.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/60 font-black flex items-center gap-1 cursor-pointer transition"
+                            >
+                              <span>⚠</span>
+                              <span>
+                                ينقصه <bdi dir="ltr">{missingMandatoryCount}</bdi> مهارة إلزامية
+                                {missingRequiredSkills.length > 0
+                                  ? `: ${missingRequiredSkills
+                                      .slice(0, 2)
+                                      .map((s) => s.name)
+                                      .join('، ')}${missingRequiredSkills.length > 2 ? '…' : ''}`
+                                  : ''}
+                              </span>
+                            </button>
+                          )}
+
+                          {allMandatoryMet && (
+                            <button
+                              type="button"
+                              onClick={() => setMatchModalApp(app)}
+                              title="اضغط لعرض تفصيل استيفاء المهارات"
+                              className="text-[10px] px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 font-black flex items-center gap-1 cursor-pointer transition"
+                            >
+                              <span>✓</span>
+                              <span>مستوفٍ للإلزاميات</span>
+                            </button>
+                          )}
                           {(app.has_graduation_project || (app.projects_count && app.projects_count > 0)) && (
                             <span className="text-[10px] px-2 py-0.5 rounded-md bg-[#FEF3C7] dark:bg-amber-950/60 text-[#92400E] dark:text-amber-300 border border-[#FDE68A] dark:border-amber-800 font-bold flex items-center gap-1">
                               <span>🎓</span>

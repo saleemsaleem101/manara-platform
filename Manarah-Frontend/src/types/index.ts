@@ -313,6 +313,8 @@ export interface MatchDetailsBreakdown {
     extra_count: number
     mandatory_total?: number
     mandatory_matched?: number
+    meets_mandatory?: boolean
+    mandatory_missing_count?: number
     capped_applied?: boolean
     status?: string
   }

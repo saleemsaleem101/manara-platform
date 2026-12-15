@@ -288,19 +288,24 @@ export const JobSkillsRequirementsSection: React.FC<JobSkillsRequirementsSection
       </div>
 
       {/* Algorithm explanation tip */}
-      <div className="mt-2.5 p-2.5 rounded-xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-900/40 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#0369A1] dark:text-sky-300">
-        <span className="flex items-center gap-1.5">
-          <span>📐</span>
-          <span>
-            معيار المهارات التقنية يمثل افتراضياً <strong>35%</strong> من إجمالي درجة التوافق (تغطية غير متماثلة بدون عقوبة الإضافات).
+      <div className="mt-2.5 p-3 rounded-xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-900/40 space-y-1.5 text-[11px] text-[#0369A1] dark:text-sky-300">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5">
+            <span>📐</span>
+            <span>
+              معيار المهارات التقنية يمثل افتراضياً <strong>35%</strong> من إجمالي درجة التوافق (تغطية موزونة بمستوى الإتقان دون عقوبة الإضافات).
+            </span>
           </span>
-        </span>
-        <span
-          className="font-mono font-bold text-[10px] bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-800"
-          dir="ltr"
-        >
-          Ss = |A ∩ B|_w / |B|_w
-        </span>
+          <span
+            className="font-mono font-bold text-[10px] bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-800"
+            dir="ltr"
+          >
+            Ss = |A ∩ B|_w / |B|_w
+          </span>
+        </div>
+        <p className="text-[10.5px] text-slate-600 dark:text-slate-300 leading-relaxed">
+          💡 تفعيل خيار <strong>«إلزامية»</strong> يُظهر تنبيهاً حاسماً عند فرز المرشحين حال نقص المهارة، ويمكن رفع <strong>«الوزن»</strong> (مثلاً <bdi dir="ltr">2.0</bdi> أو <bdi dir="ltr">3.0</bdi>) لزيادة ثقل المهارة حسابياً في الدرجة (مع بقاء الوزن قابلاً للتعديل).
+        </p>
       </div>
     </div>
   )
