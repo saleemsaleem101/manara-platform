@@ -33,12 +33,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md font-['Cairo'] text-start animate-fadeIn"
+      className="fixed inset-0 z-50 flex justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain bg-slate-950/70 backdrop-blur-md font-['Cairo'] text-start animate-fadeIn"
       dir="rtl"
       onClick={onCancel}
     >
       <div
-        className="relative w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl p-6 sm:p-7 shadow-2xl border border-[#E8DEC8] dark:border-slate-800 space-y-4 transition-all duration-150"
+        className="relative w-full max-w-md max-h-[92dvh] my-auto overflow-y-auto overscroll-contain bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl border border-[#E8DEC8] dark:border-slate-800 space-y-4 transition-all duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-4">

@@ -24,10 +24,10 @@ export const ApplyConfirmationModal: React.FC<ApplyConfirmationModalProps> = ({
   const pct = matchScore !== undefined && matchScore !== null ? Math.round(matchScore * 100) : null
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4 font-['Cairo'] text-start animate-fadeIn" dir="rtl">
-      <div className="w-full max-w-[520px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl shadow-2xl border border-[#E8DEC8] dark:border-slate-800 overflow-hidden text-start transition-all duration-150">
+    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain font-['Cairo'] text-start animate-fadeIn" dir="rtl">
+      <div className="w-full max-w-[520px] max-h-[92dvh] my-auto flex flex-col bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-2xl sm:rounded-3xl shadow-2xl border border-[#E8DEC8] dark:border-slate-800 overflow-hidden text-start transition-all duration-150">
         {/* Header */}
-        <div className="p-6 border-b border-[#E8DEC8] dark:border-slate-800 bg-[#FAF7F2] dark:bg-slate-950/80 flex items-start justify-between">
+        <div className="shrink-0 p-4 sm:p-6 border-b border-[#E8DEC8] dark:border-slate-800 bg-[#FAF7F2] dark:bg-slate-950/80 flex items-start justify-between">
           <div>
             <h3 className="text-[18px] font-black text-[#0F172A] dark:text-white">تأكيد تقديم طلب التوظيف</h3>
             <p className="text-[12px] text-[#64748B] dark:text-slate-400 mt-1">
@@ -45,7 +45,7 @@ export const ApplyConfirmationModal: React.FC<ApplyConfirmationModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4">
           {/* Job & Company summary card */}
           <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/80 border border-[#E8DEC8] dark:border-slate-700 flex items-center justify-between">
             <div>
@@ -94,7 +94,7 @@ export const ApplyConfirmationModal: React.FC<ApplyConfirmationModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 sm:p-6 bg-[#FAF7F2] dark:bg-slate-950/80 border-t border-[#E8DEC8] dark:border-slate-800 flex items-center justify-end gap-3">
+        <div className="shrink-0 p-4 sm:p-6 bg-[#FAF7F2] dark:bg-slate-950/80 border-t border-[#E8DEC8] dark:border-slate-800 flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onClose}

@@ -582,8 +582,8 @@ export const AdminDashboardReportsPage: React.FC = () => {
 
         {/* Document Preview Modal */}
         {previewDoc && (
-          <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 max-w-lg w-full p-6 sm:p-7 shadow-2xl animate-scaleIn">
+          <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-sm flex justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain">
+            <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-2xl sm:rounded-3xl border border-[#E8DEC8] dark:border-slate-800 max-w-lg w-full max-h-[92dvh] my-auto overflow-y-auto overscroll-contain p-4 sm:p-7 shadow-2xl animate-scaleIn">
               <div className="flex items-center justify-between border-b border-[#E8DEC8] dark:border-slate-800 pb-3 mb-4">
                 <div>
                   <h3 className="text-base font-black text-[#0F172A] dark:text-white">وثيقة السجل التجاري</h3>
@@ -662,8 +662,8 @@ export const AdminDashboardReportsPage: React.FC = () => {
 
         {/* Report Preview Modal */}
         {activeReport && (
-          <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 sm:p-7 shadow-2xl animate-scaleIn">
+          <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-sm flex justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain">
+            <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-2xl sm:rounded-3xl border border-[#E8DEC8] dark:border-slate-800 max-w-2xl w-full max-h-[90dvh] my-auto overflow-y-auto overscroll-contain p-4 sm:p-7 shadow-2xl animate-scaleIn">
               <div className="flex items-center justify-between border-b border-[#E8DEC8] dark:border-slate-800 pb-3 mb-4">
                 <div>
                   <h3 className="text-base font-black text-[#0F172A] dark:text-white">{activeReport.title}</h3>

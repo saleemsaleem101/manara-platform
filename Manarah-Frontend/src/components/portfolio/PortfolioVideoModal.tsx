@@ -46,8 +46,8 @@ export const PortfolioVideoModal: React.FC<PortfolioVideoModalProps> = ({
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl max-w-[560px] w-full p-6 sm:p-7 shadow-2xl border border-[#E8DEC8] dark:border-slate-800 transition-all max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/70 backdrop-blur-md z-50 flex justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain">
+      <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-2xl sm:rounded-3xl max-w-[560px] w-full p-4 sm:p-7 shadow-2xl border border-[#E8DEC8] dark:border-slate-800 transition-all max-h-[92dvh] my-auto overflow-y-auto overscroll-contain">
         <div className="flex items-center justify-between pb-3 border-b border-[#E8DEC8]/60 dark:border-slate-800 mb-4">
           <div className="flex items-center gap-2.5">
             <span className="text-2xl">🎥</span>

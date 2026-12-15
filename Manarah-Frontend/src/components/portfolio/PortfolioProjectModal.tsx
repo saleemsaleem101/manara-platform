@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { TAXONOMY_TRACKS } from '../../constants/skillsTaxonomy'
 
 interface PortfolioProjectModalProps {
@@ -54,23 +54,55 @@ export const PortfolioProjectModal: React.FC<PortfolioProjectModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSavingProject) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, isSavingProject, onClose])
+
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl max-w-[560px] w-full p-6 sm:p-7 shadow-2xl border border-[#E8DEC8] dark:border-slate-800 transition-all">
-        <h3 className="text-[17px] font-black text-[#0F172A] dark:text-white mb-3">
-          {editingProjectId ? 'تعديل بيانات المشروع البرمجي' : 'إضافة مشروع برمجي جديد'}
-        </h3>
+    <div
+      className="fixed inset-0 bg-slate-900/60 dark:bg-black/70 backdrop-blur-md z-50 flex justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain"
+      onClick={() => {
+        if (!isSavingProject) onClose()
+      }}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-2xl sm:rounded-3xl max-w-[560px] w-full max-h-[92dvh] my-auto flex flex-col overflow-hidden shadow-2xl border border-[#E8DEC8] dark:border-slate-800 transition-all"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="shrink-0 px-4 sm:px-7 pt-4 sm:pt-6 pb-3 border-b border-[#E8DEC8]/70 dark:border-slate-800 flex items-center justify-between gap-3">
+          <h3 className="text-[16px] sm:text-[17px] font-black text-[#0F172A] dark:text-white">
+            {editingProjectId ? 'تعديل بيانات المشروع البرمجي' : 'إضافة مشروع برمجي جديد'}
+          </h3>
+          <button
+            type="button"
+            disabled={isSavingProject}
+            onClick={onClose}
+            aria-label="إغلاق نافذة المشروع"
+            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-white flex items-center justify-center cursor-pointer transition text-xs shrink-0 disabled:opacity-50"
+          >
+            ✕
+          </button>
+        </div>
 
-        {projectFileError && (
-          <div className="mb-3 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 text-[12px] font-bold flex items-center gap-2">
-            <span>⚠️</span>
-            <span>{projectFileError}</span>
-          </div>
-        )}
-
-        <form onSubmit={onSubmit} className="space-y-3.5">
+        <form onSubmit={onSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-7 py-4 space-y-3.5">
+            {projectFileError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 text-[12px] font-bold flex items-center gap-2">
+                <span>⚠️</span>
+                <span>{projectFileError}</span>
+              </div>
+            )}
           <div>
             <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">عنوان المشروع *</label>
             <input
@@ -286,7 +318,9 @@ export const PortfolioProjectModal: React.FC<PortfolioProjectModalProps> = ({
             </label>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3">
+          </div>
+
+          <div className="shrink-0 px-4 sm:px-7 py-3 sm:py-4 border-t border-[#E8DEC8]/70 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}

@@ -46,9 +46,9 @@ export const PortfolioSkillAddModal: React.FC<PortfolioSkillAddModalProps> = ({
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4">
-      <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl max-w-[620px] w-full max-h-[90vh] flex flex-col p-5 sm:p-7 shadow-2xl border border-[#E8DEC8] dark:border-slate-800 transition-all">
-        <div className="flex items-start justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-3.5">
+    <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/70 backdrop-blur-md z-50 flex justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain">
+      <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-2xl sm:rounded-3xl max-w-[620px] w-full max-h-[92dvh] my-auto flex flex-col overflow-hidden p-4 sm:p-7 shadow-2xl border border-[#E8DEC8] dark:border-slate-800 transition-all">
+        <div className="shrink-0 flex items-start justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-3.5">
           <div>
             <h3 className="text-[17px] font-black text-[#0F172A] dark:text-white flex items-center gap-2">
               <span>إضافة مهارات إلى ملفك المهني</span>
@@ -71,8 +71,8 @@ export const PortfolioSkillAddModal: React.FC<PortfolioSkillAddModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={onSubmit} className="flex-1 flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto pr-1 space-y-3.5">
+        <form onSubmit={onSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pe-1 space-y-3.5">
             {selectedSkillsBatch.length > 0 ? (
               <div className="p-3.5 rounded-2xl bg-gradient-to-r from-sky-50 via-blue-50/50 to-indigo-50/40 dark:from-sky-950/40 dark:via-slate-900 dark:to-slate-900/50 border border-sky-200/90 dark:border-sky-800 shadow-2xs">
                 <div className="flex items-center justify-between mb-2">
@@ -266,7 +266,7 @@ export const PortfolioSkillAddModal: React.FC<PortfolioSkillAddModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 pt-3 mt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pt-3 mt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
@@ -319,8 +319,8 @@ export const PortfolioSkillEditModal: React.FC<PortfolioSkillEditModalProps> = (
   if (!editingSkill) return null
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl max-w-[460px] w-full p-6 shadow-2xl border border-[#E8DEC8] dark:border-slate-800 transition-all">
+    <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/70 backdrop-blur-md z-50 flex justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain">
+      <div className="glass-silk-card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-2xl sm:rounded-3xl max-w-[460px] w-full max-h-[92dvh] my-auto overflow-y-auto overscroll-contain p-4 sm:p-6 shadow-2xl border border-[#E8DEC8] dark:border-slate-800 transition-all">
         <div className="flex items-start justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
           <div>
             <h3 className="text-[17px] font-black text-[#0F172A] dark:text-white flex items-center gap-2">
