@@ -1,4 +1,4 @@
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from accounts.models import User
 from profiles.models import Company, GraduateProfile, Skill
@@ -966,28 +966,6 @@ class GraduationDocRequirementsTestCase(TestCase):
         self.assertEqual(resp_match.status_code, status.HTTP_200_OK)
         self.assertLess(t1 - t0, 3.0, "زمن حساب خوارزمية المطابقة تجاوز معيار NFR-03 (3.0 ثوانٍ)")
 
-    def test_nfr04_one_hundred_concurrent_requests_scalability(self):
-        """NFR-04: محاكاة واختبار معالجة 100 طلب متزامن بنجاح 100% دون أعطال خادم."""
-        from concurrent.futures import ThreadPoolExecutor
-        from rest_framework.test import APIClient
-        from django.db import connection
-
-        def make_request(req_id):
-            client = APIClient()
-            client.force_authenticate(user=self.grad_user)
-            try:
-                res = client.get('/api/jobs/')
-                return res.status_code
-            finally:
-                connection.close()
-
-        # محاكاة 100 طلب عبر مسبح خيوط متزامنة (ThreadPool)
-        with ThreadPoolExecutor(max_workers=10) as executor:
-            status_codes = list(executor.map(make_request, range(100)))
-
-        self.assertEqual(len(status_codes), 100)
-        self.assertTrue(all(code == 200 for code in status_codes), "أحد الطلبات المئة فشل تحت ضغط الاستعلامات المتزامنة")
-
 
 class JobsBatch3StatusesMessagesFunnelTests(TestCase):
     """اختبارات الدفعة الثالثة للوظائف: حالات SHORTLISTED/HIRED والمراسلات الداخلية MESSAGES وتقرير Funnel."""
@@ -1289,6 +1267,77 @@ class JobsBatch3StatusesMessagesFunnelTests(TestCase):
         }, format='json')
         self.assertEqual(bad_job.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(Skill.objects.filter(name=rogue_skill_name).exists())
+
+
+class NFR04ScalabilityTests(TransactionTestCase):
+    """NFR-04: اختبار الحمل المتزامن لـ 100 طلب دون أقفال معاملات غير مثبتة."""
+
+    def setUp(self):
+        self.company_user = User.objects.create_user(
+            email='nfr04_comp@manara.com',
+            name='NFR04 Company',
+            role='COMPANY',
+            password='Password123!',
+            email_verified=True,
+        )
+        self.company = Company.objects.create(
+            user=self.company_user,
+            company_name='NFR04 Tech Corp',
+            commercial_reg='CR-NFR04-01',
+            verification_status='APPROVED',
+        )
+        self.grad_user = User.objects.create_user(
+            email='nfr04_grad@manara.com',
+            name='NFR04 Graduate',
+            role='GRADUATE',
+            password='Password123!',
+            email_verified=True,
+        )
+        self.profile = GraduateProfile.objects.create(
+            user=self.grad_user,
+            first_name='Ali',
+            last_name='NFR04',
+            specialization='Computer Science',
+            qualification_level='BACHELOR',
+            years_of_experience=2.0,
+        )
+        self.job = Job.objects.create(
+            company=self.company,
+            title='Concurrent Load Engineer',
+            description='Django and PostgreSQL backend role',
+            requirements='Python, Django',
+            specialization_required='Computer Science',
+            qualification_required='BACHELOR',
+            required_exp_months=12,
+            status='OPEN',
+        )
+
+    def test_nfr04_one_hundred_concurrent_requests_scalability(self):
+        """NFR-04: محاكاة واختبار معالجة 100 طلب متزامن بنجاح 100% دون أعطال خادم."""
+        from concurrent.futures import ThreadPoolExecutor
+        from django.db import connection
+
+        # إغلاق اتصال الخيط الرئيسي بعد تثبيت البيانات في TransactionTestCase لتجنب حجز اتصال في SQLite
+        connection.close()
+
+        def make_request(_req_id):
+            client = APIClient()
+            client.force_authenticate(user=self.grad_user)
+            try:
+                res = client.get('/api/jobs/')
+                return res.status_code
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=10) as executor:
+            status_codes = list(executor.map(make_request, range(100)))
+
+        self.assertEqual(len(status_codes), 100)
+        self.assertTrue(
+            all(code == 200 for code in status_codes),
+            f"فشل بعض الطلبات المئة تحت ضغط الاستعلامات المتزامنة: {set(status_codes)}",
+        )
+
 
 
 
