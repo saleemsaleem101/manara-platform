@@ -228,6 +228,8 @@ class MatchingService:
                 "extra_count": len(tech_graduate),
                 "mandatory_total": 0,
                 "mandatory_matched": 0,
+                "meets_mandatory": True,
+                "mandatory_missing_count": 0,
                 "capped_applied": len(all_tech_graduate) > cls.MAX_TECHNICAL_SKILLS,
                 "status": "MET",
             }
@@ -309,11 +311,10 @@ class MatchingService:
         else:
             base_score = intersection_sum / union_sum
 
-        if mandatory_total > 0:
-            base_score *= mandatory_matched / mandatory_total
-
         final_score = round(min(max(base_score, 0.0), 1.0), 4)
         status_label = "MET" if final_score >= 1.0 else ("PARTIAL" if matched_list else "MISSING")
+        meets_mandatory = mandatory_total == 0 or mandatory_matched == mandatory_total
+        mandatory_missing_count = max(0, mandatory_total - mandatory_matched)
 
         return final_score, {
             "score": final_score,
@@ -325,6 +326,8 @@ class MatchingService:
             "extra_count": len(extra_list),
             "mandatory_total": mandatory_total,
             "mandatory_matched": mandatory_matched,
+            "meets_mandatory": meets_mandatory,
+            "mandatory_missing_count": mandatory_missing_count,
             "capped_applied": len(all_tech_graduate) > cls.MAX_TECHNICAL_SKILLS,
             "status": status_label,
         }
@@ -332,10 +335,11 @@ class MatchingService:
     @classmethod
     def calculate_skills_match(cls, graduate_skills, required_skills):
         r"""
-        حساب معامل تغطية المهارات المطلوبة غير المتماثل بمستويات الإتقان (حالة Tversky بدون عقوبة الإضافات):
-        Ss = (sum_{s in G and R} w_s * level_factor) / (sum_{s in R} w_s + sum_{s in G \ R} w_extra)
-        حيث w_extra = 0.0 لمنع معاقبة الخريج على مهاراته الإضافية، مع قصر الحساب على المهارات التقنية
-        وسقف MAX_TECHNICAL_SKILLS = 15 لمنع تضخيم المهارات (Skill Stuffing).
+        حساب معامل تغطية المهارات التقنية المطلوبة الموزون بمستوى الإتقان (حالة Tversky عند w_extra = 0.0):
+        Ss(A, B) = sum_{s in A & B} (w_s * min(L_grad(s) / L_req(s), 1)) / sum_{s in B} w_s
+        مع w_extra = 0.0 لمنع معاقبة الخريج على مهاراته الإضافية، ودون ضرب معامل الإلزامية لتفادي
+        العقوبة المزدوجة (تُمرَّر المهارات الإلزامية الناقصة كحقول تحذير مستقلة في match_breakdown)،
+        وبقصر الحساب على المهارات التقنية وسقف MAX_TECHNICAL_SKILLS = 15 (Skill Stuffing).
         """
         score, _ = cls._evaluate_skills_with_breakdown(graduate_skills, required_skills)
         return score

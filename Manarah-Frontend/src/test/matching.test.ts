@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '../services/api'
+import { MatchReasonDetails } from '../components/MatchReasonDetails'
 import { TAXONOMY_TRACKS, DEFAULT_CANONICAL_MAJORS } from '../constants/skillsTaxonomy'
 import { MAX_VIDEO_SIZE_BYTES } from '../utils/supabaseStorage'
 import {
@@ -350,5 +353,85 @@ describe('Candidate Matching & Ranking Logic', () => {
     await api.downloadAdminReport('specializations', 'csv')
     expect(String(fetchSpy.mock.calls[0][0])).toContain('/admin-panel/reports/?type=match_scores&format=excel')
     expect(String(fetchSpy.mock.calls[1][0])).toContain('/admin-panel/reports/?type=specializations&format=csv')
+  })
+
+  it('computes weighted skill coverage without double penalization and renders missing mandatory skill alerts', () => {
+    // 1. التحقق الرياضي: 3 من 4 مهارات إلزامية متساوية الوزن بمستوى كامل = 0.75 (لا 0.5625)
+    const calcWeightedCoverage = (
+      reqs: Array<{ id: number; weight: number; reqLevel: number; isRequired: boolean }>,
+      gradLevels: Record<number, number>,
+    ) => {
+      const totalWeight = reqs.reduce((acc, r) => acc + r.weight, 0)
+      if (totalWeight === 0) return 1.0
+      const matchedSum = reqs.reduce((acc, r) => {
+        const g = gradLevels[r.id]
+        if (!g) return acc
+        return acc + r.weight * Math.min(g / r.reqLevel, 1.0)
+      }, 0)
+      return Number((matchedSum / totalWeight).toFixed(4))
+    }
+
+    const fourMandatoryScore = calcWeightedCoverage(
+      [
+        { id: 1, weight: 1, reqLevel: 2, isRequired: true },
+        { id: 2, weight: 1, reqLevel: 2, isRequired: true },
+        { id: 3, weight: 1, reqLevel: 2, isRequired: true },
+        { id: 4, weight: 1, reqLevel: 2, isRequired: true },
+      ],
+      { 1: 2, 2: 2, 3: 2 },
+    )
+    expect(fourMandatoryScore).toBe(0.75)
+
+    // 2. التحقق من إبراز تنبيه المهارات الإلزامية الناقصة في MatchReasonDetails دون خصم إضافي
+    const missingAlertHtml = renderToStaticMarkup(
+      React.createElement(MatchReasonDetails, {
+        matchBreakdown: {
+          skills: {
+            score: 0.75,
+            required_count: 4,
+            matched: [
+              { skill_id: 1, name: 'Python', status: 'MET' },
+              { skill_id: 2, name: 'Django', status: 'MET' },
+              { skill_id: 3, name: 'React', status: 'MET' },
+            ],
+            missing_required: [{ skill_id: 4, name: 'Docker', is_required: true }],
+            missing_optional: [],
+            extra_count: 0,
+            mandatory_total: 4,
+            mandatory_matched: 3,
+            meets_mandatory: false,
+            mandatory_missing_count: 1,
+          },
+        },
+      }),
+    )
+    expect(missingAlertHtml).toContain('تنبيه إلزامي مستقل')
+    expect(missingAlertHtml).toContain('Docker')
+    expect(missingAlertHtml).toContain('ناقصة (إلزامية)')
+
+    // 3. التحقق من شارة الاستيفاء الكامل عند تحقق كل الإلزاميات
+    const fulfilledHtml = renderToStaticMarkup(
+      React.createElement(MatchReasonDetails, {
+        matchBreakdown: {
+          skills: {
+            score: 1.0,
+            required_count: 2,
+            matched: [
+              { skill_id: 1, name: 'Python', status: 'MET' },
+              { skill_id: 2, name: 'Docker', status: 'MET' },
+            ],
+            missing_required: [],
+            missing_optional: [],
+            extra_count: 0,
+            mandatory_total: 2,
+            mandatory_matched: 2,
+            meets_mandatory: true,
+            mandatory_missing_count: 0,
+          },
+        },
+      }),
+    )
+    expect(fulfilledHtml).toContain('مستوفٍ لجميع المهارات الإلزامية المشترطة')
+    expect(fulfilledHtml).toContain('2/2')
   })
 })

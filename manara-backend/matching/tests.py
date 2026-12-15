@@ -63,19 +63,23 @@ class MatchingAlgorithmTestCase(TestCase):
         JobSkill.objects.create(job=self.job, skill=self.skill_docker, required_level='INTERMEDIATE', weight=1.0)
 
     def test_weighted_jaccard_skills_score(self):
-        """حساب معامل Jaccard الموزون (P132) مع المهارات الإلزامية ومستويات الإتقان."""
+        """حساب معامل تغطية المهارات الموزون بمستوى الإتقان دون عقوبة مزدوجة، مع رصد الإلزاميات الناقصة."""
         app = Application.objects.create(job=self.job, profile=self.profile)
         result = calculate_application_match(app)
 
         # المطلوب: Python (1.5, ADVANCED, required) + Docker (1.0, INTERMEDIATE, required) = 2.5
         # الخريج لديه: Python (ADVANCED) + Django (INTERMEDIATE, مهارة إضافية = وزن 0.0 دون عقوبة)
-        # التقاطع: 1.5 * 1.0 = 1.5
-        # الاتحاد (متطلبات الوظيفة فقط): 2.5
-        # Jaccard الأساسي: 1.5 / 2.5 = 0.6
-        # نسبة استيفاء المهارات الإلزامية: 1 من 2 = 0.5
-        # الدرجة النهائية للمهارات: 0.6 * 0.5 = 0.3
-        expected_skills = round((1.5 / 2.5) * 0.5, 4)
+        # التقاطع الموزون: 1.5 * 1.0 = 1.5 | مجموع أوزان الوظيفة: 2.5
+        # معامل التغطية الصافي: 1.5 / 2.5 = 0.6 (دون ضرب في 1/2 لتفادي العقوبة المزدوجة)
+        expected_skills = round(1.5 / 2.5, 4)
         self.assertAlmostEqual(result.skills_score, expected_skills, places=3)
+
+        skills_bd = result.match_breakdown['skills']
+        self.assertEqual([item['name'] for item in skills_bd['missing_required']], ['Docker'])
+        self.assertEqual(skills_bd['mandatory_matched'], 1)
+        self.assertEqual(skills_bd['mandatory_total'], 2)
+        self.assertFalse(skills_bd['meets_mandatory'])
+        self.assertEqual(skills_bd['mandatory_missing_count'], 1)
 
         # باقي المعايير: تخصص=1.0، خبرة=1.0، مؤهل=1.0
         self.assertEqual(result.specialization_score, 1.0)
@@ -156,6 +160,70 @@ class MatchingAlgorithmTestCase(TestCase):
         app = Application.objects.create(job=self.job, profile=self.profile)
         result = calculate_application_match(app)
         self.assertEqual(result.skills_score, 1.0)
+
+    def test_no_double_penalization_four_mandatory_skills(self):
+        """4 مهارات إلزامية متساوية الأوزان يمتلك الخريج 3 منها → 0.75 (لا 0.5625) مع meets_mandatory=False."""
+        from matching.services import MatchingService
+
+        self.job.required_skills.all().delete()
+        s_react = Skill.objects.create(name='React_DP_Test', category='TECHNICAL')
+        s_ts = Skill.objects.create(name='TS_DP_Test', category='TECHNICAL')
+        GraduateSkill.objects.filter(profile=self.profile).delete()
+
+        for sk in (self.skill_python, self.skill_django, s_react):
+            GraduateSkill.objects.create(
+                profile=self.profile, skill=sk, proficiency_level='INTERMEDIATE'
+            )
+        for sk in (self.skill_python, self.skill_django, s_react, s_ts):
+            JobSkill.objects.create(
+                job=self.job, skill=sk, required_level='INTERMEDIATE', weight=1.0, is_required=True
+            )
+
+        scores = MatchingService.calculate_match_scores(self.profile, self.job)
+        skills_bd = scores['match_breakdown']['skills']
+
+        self.assertEqual(scores['skills_score'], 0.75)
+        self.assertNotAlmostEqual(scores['skills_score'], 0.5625, places=3)
+        self.assertEqual(skills_bd['mandatory_total'], 4)
+        self.assertEqual(skills_bd['mandatory_matched'], 3)
+        self.assertFalse(skills_bd['meets_mandatory'])
+        self.assertEqual(skills_bd['mandatory_missing_count'], 1)
+        self.assertEqual([item['name'] for item in skills_bd['missing_required']], ['TS_DP_Test'])
+
+    def test_zero_mandatory_and_empty_required_skills_no_zero_division(self):
+        """عدم وجود مهارات إلزامية (M_total=0) أو مهارات مطلوبة أصلاً (B=0) لا يسبب قسمة على صفر."""
+        from matching.services import MatchingService
+
+        self.job.required_skills.all().delete()
+        GraduateSkill.objects.filter(profile=self.profile).delete()
+        GraduateSkill.objects.create(
+            profile=self.profile, skill=self.skill_python, proficiency_level='INTERMEDIATE'
+        )
+
+        # الحالة 1: M_total = 0 مع مهارات تفضيلية غير إلزامية
+        JobSkill.objects.create(
+            job=self.job, skill=self.skill_python, required_level='INTERMEDIATE', weight=1.0, is_required=False
+        )
+        JobSkill.objects.create(
+            job=self.job, skill=self.skill_docker, required_level='INTERMEDIATE', weight=1.0, is_required=False
+        )
+        opt_scores = MatchingService.calculate_match_scores(self.profile, self.job)
+        opt_bd = opt_scores['match_breakdown']['skills']
+        self.assertEqual(opt_scores['skills_score'], 0.5)
+        self.assertEqual(opt_bd['mandatory_total'], 0)
+        self.assertEqual(opt_bd['mandatory_matched'], 0)
+        self.assertTrue(opt_bd['meets_mandatory'])
+        self.assertEqual(opt_bd['mandatory_missing_count'], 0)
+
+        # الحالة 2: B = 0 و M_total = 0 (الوظيفة بلا مهارات تقنية مطلوبة)
+        self.job.required_skills.all().delete()
+        empty_scores = MatchingService.calculate_match_scores(self.profile, self.job)
+        empty_bd = empty_scores['match_breakdown']['skills']
+        self.assertEqual(empty_scores['skills_score'], 1.0)
+        self.assertEqual(empty_bd['required_count'], 0)
+        self.assertEqual(empty_bd['mandatory_total'], 0)
+        self.assertTrue(empty_bd['meets_mandatory'])
+        self.assertEqual(empty_bd['mandatory_missing_count'], 0)
 
 
 class MatchingServiceTestCase(TestCase):
