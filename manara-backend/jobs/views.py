@@ -34,7 +34,21 @@ from accounts.permissions import (
 # ============================================================
 # عرض الوظائف + نشر وظيفة جديدة (FR-10, FR-12)
 # ============================================================
-class JobListCreateView(generics.ListCreateAPIView):
+class GraduateMatchScoreMixin:
+    """حقن درجة التوافق المحسوبة للخريج المسجّل الدخول عند استعراض قائمة الوظائف أو تفاصيلها."""
+
+    def _attach_graduate_scores(self, jobs):
+        user = getattr(self.request, "user", None)
+        if not user or not user.is_authenticated or getattr(user, "role", "") != "GRADUATE":
+            return
+        profile = GraduateProfile.objects.filter(user=user).first()
+        if not profile:
+            return
+        from matching.services import MatchingService
+        MatchingService.attach_graduate_match_scores(profile, jobs)
+
+
+class JobListCreateView(GraduateMatchScoreMixin, generics.ListCreateAPIView):
     serializer_class = JobSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = [
@@ -114,6 +128,18 @@ class JobListCreateView(generics.ListCreateAPIView):
                 pass
         return qs
 
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            self._attach_graduate_scores(page)
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+        items = list(queryset)
+        self._attach_graduate_scores(items)
+        serializer = self.get_serializer(items, many=True)
+        return Response(serializer.data)
+
     def perform_create(self, serializer):
         # الشركة موجودة ومعتمدة (تحقق منها IsVerifiedCompany مسبقًا)
         company = self.request.user.company_profile
@@ -142,7 +168,7 @@ class ProtectedJobDestroyMixin:
 # ============================================================
 # تفاصيل / تعديل / حذف وظيفة — للمالك فقط (FR-10)
 # ============================================================
-class JobDetailView(ProtectedJobDestroyMixin, generics.RetrieveUpdateDestroyAPIView):
+class JobDetailView(ProtectedJobDestroyMixin, GraduateMatchScoreMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = JobSerializer
 
     def get_permissions(self):
@@ -153,13 +179,21 @@ class JobDetailView(ProtectedJobDestroyMixin, generics.RetrieveUpdateDestroyAPIV
     def get_queryset(self):
         user = self.request.user
         if user.is_authenticated and getattr(user, 'role', '') == 'ADMIN':
-            return Job.objects.all()
+            qs = Job.objects.all()
         # المالك يرى جميع وظائفه | الباقون يرون OPEN فقط (منع تسريب DRAFT/CLOSED)
-        if user.is_authenticated and hasattr(user, 'company_profile'):
-            return Job.objects.filter(
+        elif user.is_authenticated and hasattr(user, 'company_profile'):
+            qs = Job.objects.filter(
                 models.Q(company__user=user) | models.Q(status='OPEN')
             )
-        return Job.objects.filter(status='OPEN')
+        else:
+            qs = Job.objects.filter(status='OPEN')
+        return qs.select_related("company", "major").prefetch_related("required_skills__skill")
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        self._attach_graduate_scores([instance])
+        serializer = self.get_serializer(instance)
+        return Response(serializer.data)
 
     def perform_update(self, serializer):
         job = serializer.save()
@@ -186,6 +220,18 @@ class JobSkillListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         job_id = self.kwargs["job_id"]
         return JobSkill.objects.filter(job_id=job_id).select_related("skill")
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            self._attach_graduate_scores(page)
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+        items = list(queryset)
+        self._attach_graduate_scores(items)
+        serializer = self.get_serializer(items, many=True)
+        return Response(serializer.data)
 
     def perform_create(self, serializer):
         job_id = self.kwargs["job_id"]
@@ -231,6 +277,18 @@ class JobSkillDetailView(generics.RetrieveUpdateDestroyAPIView):
 class ApplyJobView(generics.CreateAPIView):
     serializer_class = ApplicationSerializer
     permission_classes = [IsGraduate]
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            self._attach_graduate_scores(page)
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+        items = list(queryset)
+        self._attach_graduate_scores(items)
+        serializer = self.get_serializer(items, many=True)
+        return Response(serializer.data)
 
     def perform_create(self, serializer):
         profile, _ = GraduateProfile.objects.get_or_create(user=self.request.user)

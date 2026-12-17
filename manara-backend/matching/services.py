@@ -204,7 +204,9 @@ class MatchingService:
             return {}
 
     @classmethod
-    def _evaluate_skills_with_breakdown(cls, graduate_skills, required_skills):
+    def _evaluate_skills_with_breakdown(
+        cls, graduate_skills, required_skills, *, canonical_map=None
+    ):
         """حساب معامل تغطية المهارات المطلوبة مع دعم مترادفات SkillAlias وتفصيل المستوفاة والناقصة (FR-16)."""
         tech_required = [rs for rs in required_skills if cls._is_technical_skill(rs)]
         all_tech_graduate = [gs for gs in graduate_skills if cls._is_technical_skill(gs)]
@@ -234,7 +236,8 @@ class MatchingService:
                 "status": "MET",
             }
 
-        canonical_map = cls._build_skill_canonical_map()
+        if canonical_map is None:
+            canonical_map = cls._build_skill_canonical_map()
 
         def _canon_id(skill_id):
             return canonical_map.get(skill_id, skill_id)
@@ -639,7 +642,32 @@ class MatchingService:
         return cls.calculate_score(*args, **kwargs)
 
     @classmethod
-    def calculate_match_scores(cls, profile, job):
+    def preload_graduate_data(cls, profile):
+        """تحميل بيانات الخريج المرتبطة مرة واحدة لتفادي تكرار الاستعلامات عند تقييم عدة وظائف."""
+        return {
+            "graduate_skills": list(profile.skills.select_related("skill").all()),
+            "projects_list": list(profile.projects.all()),
+            "qual_records": list(profile.qualifications.select_related("major").all()),
+            "exp_records": list(profile.experiences.all()),
+            "skill_canonical_map": cls._build_skill_canonical_map(),
+        }
+
+    @staticmethod
+    def _get_job_required_skills(job):
+        """استخراج المهارات المطلوبة للوظيفة مع احترام التخزين المسبق (prefetch) لتجنب N+1."""
+        prefetched = getattr(job, "_prefetched_objects_cache", {})
+        if hasattr(job, "required_skills_set") and hasattr(job.required_skills_set, "all"):
+            if "required_skills_set" in prefetched:
+                return list(job.required_skills_set.all())
+            return list(job.required_skills_set.select_related("skill").all())
+        if hasattr(job, "required_skills") and hasattr(job.required_skills, "all"):
+            if "required_skills" in prefetched:
+                return list(job.required_skills.all())
+            return list(job.required_skills.select_related("skill").all())
+        return []
+
+    @classmethod
+    def calculate_match_scores(cls, profile, job, *, graduate_data=None):
         """
         حساب معايير التوافق الخمسة وتفصيل الأسباب بين الخريج والوظيفة وفق الفصل الثاني (10.2.2 - 12.2.2) و FR-15 / FR-16:
         1. مطابقة المهارات التقنية Ss (التغطية غير المتماثلة بدون عقوبة الإضافات وسقف 15 مهارة)
@@ -649,36 +677,32 @@ class MatchingService:
         5. مطابقة المؤهل العلمي الثنائي Sq (1.0 إذا >= المطلوب، 0.0 خلاف ذلك)
         6. الدرجة النهائية Score = ws*Ss + wp*Sp + we*Se + wm*Sm + wq*Sq (الفيديو = 0.0 تأثير)
         """
+        if graduate_data is None:
+            graduate_data = cls.preload_graduate_data(profile)
+
         # 1. حساب مطابقة المهارات التقنية (Skills Score)
-        if hasattr(job, "required_skills_set") and hasattr(
-            job.required_skills_set, "all"
-        ):
-            required_skills = list(
-                job.required_skills_set.select_related("skill").all()
-            )
-        elif hasattr(job, "required_skills") and hasattr(job.required_skills, "all"):
-            required_skills = list(job.required_skills.select_related("skill").all())
-        else:
-            required_skills = []
-        graduate_skills = list(profile.skills.select_related("skill").all())
+        required_skills = cls._get_job_required_skills(job)
+        graduate_skills = graduate_data["graduate_skills"]
         skills_score, skills_details = cls._evaluate_skills_with_breakdown(
-            graduate_skills, required_skills
+            graduate_skills,
+            required_skills,
+            canonical_map=graduate_data.get("skill_canonical_map"),
         )
 
         # 2. حساب مطابقة المشاريع البرمجية الموثقة كمعيار مستقل (Projects Score)
-        projects_list = list(profile.projects.all())
+        projects_list = graduate_data["projects_list"]
         projects_score, projects_details = cls._evaluate_projects_with_breakdown(
             projects_list, getattr(job, "required_projects", 0)
         )
 
         # 3. تحميل المؤهلات مرة واحدة لحساب التخصص الهرمي والمؤهل الثنائي دون استعلامات مكررة
-        qual_records = list(profile.qualifications.select_related("major").all())
+        qual_records = graduate_data["qual_records"]
         specialization_score, major_details = cls._evaluate_major_with_breakdown(
             profile, job, qual_records=qual_records
         )
 
         # 4. حساب مطابقة الخبرة العملية والتدريب الميداني بالأشهر (Experience Score)
-        exp_records = list(profile.experiences.all())
+        exp_records = graduate_data["exp_records"]
         experience_score, exp_details = cls._evaluate_experience_with_breakdown(
             profile, job, exp_records=exp_records
         )
@@ -727,6 +751,18 @@ class MatchingService:
             "final_score": final_score,
             "match_breakdown": match_breakdown,
         }
+
+    @classmethod
+    def attach_graduate_match_scores(cls, profile, jobs):
+        """إرفاق درجة التوافق المحسوبة في الذاكرة على قائمة وظائف لخريج مسجّل الدخول."""
+        if not profile or not jobs:
+            return jobs
+        graduate_data = cls.preload_graduate_data(profile)
+        for job in jobs:
+            job.match_score = cls.calculate_match_scores(
+                profile, job, graduate_data=graduate_data
+            )["final_score"]
+        return jobs
 
     @classmethod
     def compare_profiles(cls, application):
