@@ -7,6 +7,7 @@ import { PortfolioVideoModal } from '../components/portfolio/PortfolioVideoModal
 import { ApplyConfirmationModal } from '../components/ApplyConfirmationModal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { GraduateDirectoryDetailModal } from '../components/company/GraduateDirectoryDetailModal'
+import { ApplicationMessagesModal } from '../components/ApplicationMessagesModal'
 
 const noop = () => {}
 
@@ -259,5 +260,50 @@ describe('Responsive Modal Scroll & Viewport Contracts', () => {
     expect(unlockedHtml).toContain('mailto:accepted@manara.edu.ye')
     expect(unlockedHtml).toContain('tel:777123456')
     expect(unlockedHtml).toContain('grid-cols-1 sm:grid-cols-2')
+  })
+
+  it('renders ApplicationMessagesModal with safe scroll constraints, fallback job title, and closed state', () => {
+    const closedHtml = renderToStaticMarkup(
+      React.createElement(ApplicationMessagesModal, {
+        isOpen: false,
+        onClose: noop,
+        applicationId: 3,
+        counterpartName: 'عبد الرحمن فيصل النقيب',
+        viewerRole: 'COMPANY',
+      }),
+    )
+    expect(closedHtml).toBe('')
+
+    const openNoTitleHtml = renderToStaticMarkup(
+      React.createElement(ApplicationMessagesModal, {
+        isOpen: true,
+        onClose: noop,
+        applicationId: 3,
+        counterpartName: 'عبد الرحمن فيصل النقيب',
+        viewerRole: 'COMPANY',
+        onUnreadCleared: noop,
+      }),
+    )
+    expect(openNoTitleHtml).toContain('max-h-[92dvh]')
+    expect(openNoTitleHtml).toContain('overflow-y-auto overscroll-contain')
+    expect(openNoTitleHtml).toContain('flex-1 min-h-[220px] overflow-y-auto overscroll-contain')
+    expect(openNoTitleHtml).toContain('المراسلات الداخلية — عبد الرحمن فيصل النقيب')
+    expect(openNoTitleHtml).toContain('طلب التوظيف #3')
+    expect(openNoTitleHtml).toContain('تحديث تلقائي كل 8 ثوانٍ')
+    expect(openNoTitleHtml).toContain('إغلاق نافذة المراسلات الداخلية')
+
+    const openWithTitleHtml = renderToStaticMarkup(
+      React.createElement(ApplicationMessagesModal, {
+        isOpen: true,
+        onClose: noop,
+        applicationId: 7,
+        jobTitle: 'مطور React',
+        counterpartName: 'شركة منارة',
+        viewerRole: 'GRADUATE',
+        onUnreadCleared: noop,
+      }),
+    )
+    expect(openWithTitleHtml).toContain('حول شاغر: مطور React')
+    expect(openWithTitleHtml).toContain('المراسلات الداخلية — شركة منارة')
   })
 })
