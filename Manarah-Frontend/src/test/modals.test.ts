@@ -6,6 +6,7 @@ import { PortfolioSkillAddModal, PortfolioSkillEditModal } from '../components/p
 import { PortfolioVideoModal } from '../components/portfolio/PortfolioVideoModal'
 import { ApplyConfirmationModal } from '../components/ApplyConfirmationModal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { GraduateDirectoryDetailModal } from '../components/company/GraduateDirectoryDetailModal'
 
 const noop = () => {}
 
@@ -141,5 +142,122 @@ describe('Responsive Modal Scroll & Viewport Contracts', () => {
     )
     expect(videoHtml).toContain('max-h-[92dvh]')
     expect(videoHtml).toContain('overflow-y-auto overscroll-contain')
+  })
+
+  it('renders GraduateDirectoryDetailModal with skills, qualifications, project details, contact privacy, and scroll constraints', () => {
+    const singleProjectHtml = renderToStaticMarkup(
+      React.createElement(GraduateDirectoryDetailModal, {
+        graduate: {
+          id: 11,
+          name: 'عبد الرحمن النقيب',
+          full_name: 'عبد الرحمن فيصل النقيب',
+          specialization: 'هندسة البرمجيات',
+          university: 'جامعة العلوم والتكنولوجيا',
+          qualification_level: 'BACHELOR',
+          graduation_year: 2025,
+          city: 'صنعاء',
+          gpa: '91%',
+          work_experience_months: 6,
+          internship_months: 3,
+          total_experience_months: 9,
+          bio: 'مصمم أنظمة وتطوير ويب',
+          profile_image: 'https://cdn.example.com/avatar.jpg',
+          cv_url: 'https://cdn.example.com/cv.pdf',
+          github_url: 'https://github.com/grad-test',
+          linkedin_url: 'https://linkedin.com/in/grad-test',
+          skills: [
+            {
+              id: 1,
+              skill: 10,
+              skill_name: 'Python',
+              skill_category: 'TECHNICAL',
+              proficiency_level: 'ADVANCED',
+            },
+            {
+              id: 2,
+              skill: 11,
+              skill_name: 'Leadership',
+              skill_category: 'SOFT',
+              proficiency_level: 'INTERMEDIATE',
+            },
+          ],
+          qualifications: [
+            {
+              id: 5,
+              degree: 'BACHELOR',
+              major_name: 'هندسة البرمجيات',
+              university: 'جامعة العلوم والتكنولوجيا',
+              graduation_year: 2025,
+              gpa: '91%',
+            },
+          ],
+          experiences: [
+            {
+              id: 7,
+              job_title: 'متدرب تطوير ويب',
+              company_name: 'يمن دلحين',
+              experience_type: 'INTERNSHIP',
+              months_count: 3,
+              description: 'تطوير واجهات React وAPIs',
+              certificate_url: 'https://cdn.example.com/cert.pdf',
+            },
+          ],
+          projects: [
+            {
+              id: 9,
+              title: 'منصة منارة',
+              description: 'نظام ربط الخريجين بسوق العمل',
+              technologies: 'Python, Django, React',
+              github_url: 'https://github.com/grad-test/manara',
+              project_url: 'https://manara-demo.example.com',
+              image_url: 'https://cdn.example.com/proj.png',
+              is_graduation_project: true,
+              project_date: '2025-06-01',
+            },
+          ],
+        },
+        onClose: noop,
+      }),
+    )
+
+    expect(singleProjectHtml).toContain('max-h-[92dvh]')
+    expect(singleProjectHtml).toContain('overflow-y-auto overscroll-contain')
+    expect(singleProjectHtml).toContain('flex-1 min-h-0 overflow-y-auto overscroll-contain')
+    expect(singleProjectHtml).toContain('Python')
+    expect(singleProjectHtml).toContain('متقدم')
+    expect(singleProjectHtml).toContain('Leadership')
+    expect(singleProjectHtml).toContain('متوسط')
+    expect(singleProjectHtml).toContain('المؤهلات العلمية')
+    expect(singleProjectHtml).toContain('91%')
+    expect(singleProjectHtml).toContain('مشروع التخرج')
+    expect(singleProjectHtml).toContain('Django')
+    expect(singleProjectHtml).toContain('React')
+    expect(singleProjectHtml).toContain('تطوير واجهات React وAPIs')
+    expect(singleProjectHtml).toContain('عرض الشهادة ↗')
+    expect(singleProjectHtml).toContain('فتح السيرة الذاتية (CV) ↗')
+    expect(singleProjectHtml).toContain('https://github.com/grad-test')
+    expect(singleProjectHtml).toContain('https://linkedin.com/in/grad-test')
+    expect(singleProjectHtml).toContain('بيانات التواصل المباشر (البريد والهاتف) محمية')
+    expect(singleProjectHtml).not.toContain('grid-cols-1 sm:grid-cols-2')
+
+    const unlockedHtml = renderToStaticMarkup(
+      React.createElement(GraduateDirectoryDetailModal, {
+        graduate: {
+          id: 12,
+          name: 'مقبول للتعيين',
+          email: 'accepted@manara.edu.ye',
+          phone: '777123456',
+          projects: [
+            { id: 1, title: 'P1', description: 'D1', technologies: 'TS', is_graduation_project: false },
+            { id: 2, title: 'P2', description: 'D2', technologies: 'Go', is_graduation_project: false },
+          ],
+        },
+        onClose: noop,
+      }),
+    )
+
+    expect(unlockedHtml).toContain('mailto:accepted@manara.edu.ye')
+    expect(unlockedHtml).toContain('tel:777123456')
+    expect(unlockedHtml).toContain('grid-cols-1 sm:grid-cols-2')
   })
 })

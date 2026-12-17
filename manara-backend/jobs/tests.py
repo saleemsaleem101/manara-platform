@@ -1445,6 +1445,65 @@ class GraduateJobMatchScoreAPITests(TestCase):
             self.assertIsNotNone(row['match_score'])
         self.assertEqual(len(ctx_five), single_count)
 
+    def test_company_jobs_mine_and_public_jobs_count_active_applicants_only(self):
+        job_active = self._create_open_job('Active Applicants Role')
+        job_withdrawn_only = self._create_open_job('Withdrawn Only Role')
+
+        grad2_user = User.objects.create_user(
+            email='browse_grad2@manara.com',
+            name='Second Graduate',
+            role='GRADUATE',
+            password='Password123!',
+            email_verified=True,
+        )
+        grad2_profile = GraduateProfile.objects.create(
+            user=grad2_user,
+            first_name='Second',
+            last_name='Grad',
+            specialization='Computer Science',
+            qualification_level='BACHELOR',
+        )
+        grad3_user = User.objects.create_user(
+            email='browse_grad3@manara.com',
+            name='Third Graduate',
+            role='GRADUATE',
+            password='Password123!',
+            email_verified=True,
+        )
+        grad3_profile = GraduateProfile.objects.create(
+            user=grad3_user,
+            first_name='Third',
+            last_name='Grad',
+            specialization='Computer Science',
+            qualification_level='BACHELOR',
+        )
+
+        Application.objects.create(job=job_active, profile=self.profile, status='SUBMITTED')
+        Application.objects.create(job=job_active, profile=grad2_profile, status='SHORTLISTED')
+        Application.objects.create(job=job_active, profile=grad3_profile, status='WITHDRAWN')
+        Application.objects.create(job=job_withdrawn_only, profile=self.profile, status='WITHDRAWN')
+
+        # 1. قائمة وظائف المنشأة /api/jobs/mine/ ترجع العدد الفعلي للطلبات النشطة فقط
+        self.client.force_authenticate(user=self.comp_user)
+        mine_res = self.client.get('/api/jobs/mine/')
+        self.assertEqual(mine_res.status_code, status.HTTP_200_OK)
+        mine_rows = mine_res.data.get('results', mine_res.data)
+        mine_by_id = {row['id']: row for row in mine_rows}
+        self.assertEqual(mine_by_id[self.job.id]['applicants_count'], 0)
+        self.assertEqual(mine_by_id[job_active.id]['applicants_count'], 2)
+        self.assertEqual(mine_by_id[job_active.id]['applications_count'], 2)
+        self.assertEqual(mine_by_id[job_withdrawn_only.id]['applicants_count'], 0)
+
+        # 2. قائمة الوظائف العامة /api/jobs/ تتطابق مع نفس معيار استبعاد WITHDRAWN
+        self.client.force_authenticate(user=self.grad_user)
+        pub_res = self.client.get('/api/jobs/')
+        self.assertEqual(pub_res.status_code, status.HTTP_200_OK)
+        pub_rows = pub_res.data.get('results', pub_res.data)
+        pub_by_id = {row['id']: row for row in pub_rows}
+        self.assertEqual(pub_by_id[self.job.id]['applicants_count'], 0)
+        self.assertEqual(pub_by_id[job_active.id]['applicants_count'], 2)
+        self.assertEqual(pub_by_id[job_withdrawn_only.id]['applicants_count'], 0)
+
 
 class NFR04ScalabilityTests(TransactionTestCase):
     """NFR-04: اختبار الحمل المتزامن لـ 100 طلب دون أقفال معاملات غير مثبتة."""
