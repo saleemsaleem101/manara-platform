@@ -5,7 +5,10 @@ import { LoadingState } from '../components/LoadingState'
 import { EmptyState } from '../components/EmptyState'
 import { api } from '../services/api'
 import { useMajors } from '../hooks/useMajors'
-import { getEmbedVideoInfo, getVideoSourceUrl } from '../utils/video'
+import {
+  GraduateDirectoryDetailModal,
+  resolveMediaAssetUrl,
+} from '../components/company/GraduateDirectoryDetailModal'
 import type { GraduateDirectoryItem } from '../types'
 import { getErrorMessage } from '../types'
 import { QUALIFICATION_LABELS as QUAL_LABELS, QUALIFICATION_OPTIONS } from '../utils/qualifications'
@@ -173,7 +176,7 @@ export const CompanyGraduatesBrowsePage: React.FC = () => {
                     <div className="flex items-center gap-3">
                       {grad.profile_image ? (
                         <img
-                          src={grad.profile_image}
+                          src={resolveMediaAssetUrl(grad.profile_image)}
                           alt={displayName}
                           className="w-12 h-12 rounded-2xl object-cover border border-[#E8DEC8] dark:border-slate-700 shrink-0"
                         />
@@ -239,136 +242,11 @@ export const CompanyGraduatesBrowsePage: React.FC = () => {
       </main>
 
       {/* Graduate Detail Modal */}
-      {selectedGrad && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4"
-          onClick={() => setSelectedGrad(null)}
-        >
-          <div
-            className="bg-white/95 dark:bg-slate-900/95 rounded-3xl max-w-3xl w-full max-h-[88vh] overflow-y-auto p-6 sm:p-7 border border-[#E8DEC8] dark:border-slate-800 shadow-2xl space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-[#E8DEC8] dark:border-slate-800 pb-4">
-              <div>
-                <h2 className="text-lg font-black text-[#0F172A] dark:text-white">
-                  {selectedGrad.full_name || selectedGrad.name}
-                </h2>
-                <p className="text-xs font-bold text-[#0284C7] dark:text-[#38BDF8]">
-                  {selectedGrad.specialization || selectedGrad.major} • {selectedGrad.university}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedGrad(null)}
-                className="w-8 h-8 rounded-full bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700 text-xs font-black cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {isLoadingDetail ? (
-              <LoadingState message="جاري تحميل التفاصيل..." />
-            ) : (
-              <>
-                {selectedGrad.bio && (
-                  <p className="text-xs leading-relaxed text-[#475569] dark:text-slate-300 bg-[#FAF7F2] dark:bg-slate-800/50 p-4 rounded-2xl">
-                    {selectedGrad.bio}
-                  </p>
-                )}
-
-                {selectedGrad.cv_url && (
-                  <a
-                    href={selectedGrad.cv_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-[#38BDF8] text-xs font-black"
-                  >
-                    <span>📄 فتح السيرة الذاتية (CV) ↗</span>
-                  </a>
-                )}
-
-                {/* Experiences / Internships */}
-                {selectedGrad.experiences && selectedGrad.experiences.length > 0 && (
-                  <div className="space-y-2">
-                    <h3 className="text-xs font-black text-[#0F172A] dark:text-white">الخبرات والتدريب الميداني</h3>
-                    <div className="space-y-2">
-                      {selectedGrad.experiences.map((exp, idx) => (
-                        <div key={exp.id || idx} className="p-3 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700 text-xs flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <span className="font-black">{exp.job_title}</span> — <span>{exp.company_name}</span>
-                            <span className="ms-2 text-[10px] font-bold text-[#0284C7]">
-                              ({exp.experience_type === 'INTERNSHIP' ? 'تدريب ميداني' : 'عمل وظيفي'} • {exp.months_count ?? exp.duration_months ?? 0} شهر)
-                            </span>
-                          </div>
-                          {exp.certificate_url && (
-                            <a href={exp.certificate_url} target="_blank" rel="noreferrer" className="text-emerald-600 dark:text-emerald-400 font-black hover:underline">
-                              عرض الشهادة ↗
-                            </a>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Projects */}
-                {selectedGrad.projects && selectedGrad.projects.length > 0 && (
-                  <div className="space-y-2">
-                    <h3 className="text-xs font-black text-[#0F172A] dark:text-white">المشاريع البرمجية</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {selectedGrad.projects.map((p, idx) => (
-                        <div key={p.id || idx} className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/60 border border-[#E8DEC8] dark:border-slate-700 space-y-2 text-xs">
-                          {p.image_url && (
-                            <img src={p.image_url} alt={p.title} className="w-full h-28 object-cover rounded-xl border border-[#E8DEC8] dark:border-slate-700" />
-                          )}
-                          <div className="font-black">{p.title}</div>
-                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 line-clamp-2">{p.description}</p>
-                          <div className="flex flex-wrap gap-2 text-[11px] font-bold">
-                            {p.github_url && (
-                              <a href={p.github_url} target="_blank" rel="noreferrer" className="text-[#0284C7] hover:underline">GitHub ↗</a>
-                            )}
-                            {p.project_url && (
-                              <a href={p.project_url} target="_blank" rel="noreferrer" className="text-emerald-600 hover:underline">معاينة حية ↗</a>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Video */}
-                {selectedGrad.video_cv_url && selectedGrad.video_visibility !== 'PRIVATE' && (
-                  <div className="space-y-2">
-                    <h3 className="text-xs font-black text-[#0F172A] dark:text-white">الفيديو التعريفي الاختياري</h3>
-                    {(() => {
-                      const embedInfo = getEmbedVideoInfo(selectedGrad.video_cv_url)
-                      if (embedInfo?.type === 'iframe') {
-                        return (
-                          <iframe
-                            src={embedInfo.src}
-                            title="Video CV"
-                            className="w-full h-56 rounded-2xl border border-[#E8DEC8] dark:border-slate-700"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowFullScreen
-                          />
-                        )
-                      }
-                      return (
-                        <video
-                          controls
-                          src={embedInfo?.src || getVideoSourceUrl(selectedGrad.video_cv_url)}
-                          className="w-full max-h-64 rounded-2xl bg-black"
-                        />
-                      )
-                    })()}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <GraduateDirectoryDetailModal
+        graduate={selectedGrad}
+        isLoadingDetail={isLoadingDetail}
+        onClose={() => setSelectedGrad(null)}
+      />
     </div>
   )
 }

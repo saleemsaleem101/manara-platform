@@ -229,6 +229,7 @@ export interface ProjectItem {
   github_url?: string
   image_url?: string | null
   is_graduation_project: boolean
+  project_date?: string | null
   created_at?: string
 }
 
@@ -627,6 +628,9 @@ export interface GraduateDirectoryItem {
   name: string
   full_name?: string
   email?: string
+  user_email?: string
+  phone?: string
+  user_phone?: string
   university?: string
   specialization?: string
   major?: string
@@ -638,8 +642,12 @@ export interface GraduateDirectoryItem {
   internship_months?: number
   total_experience_months?: number
   bio?: string
+  github_url?: string | null
+  linkedin_url?: string | null
   profile_image?: string | null
   cv_url?: string | null
+  cv_file_url?: string | null
+  cv_file?: string | null
   video_cv_url?: string | null
   video_visibility?: 'PUBLIC' | 'COMPANIES_ONLY' | 'PRIVATE'
   skills?: GraduateSkill[]
