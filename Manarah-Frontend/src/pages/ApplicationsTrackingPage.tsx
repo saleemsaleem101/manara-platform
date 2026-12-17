@@ -30,6 +30,14 @@ export const ApplicationsTrackingPage: React.FC = () => {
   const [isWithdrawing, setIsWithdrawing] = useState(false)
   const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
+  const handleUnreadCleared = useCallback((clearedAppId: number) => {
+    const key = String(clearedAppId)
+    setUnreadByApp((prev) => {
+      if (!prev[key]) return prev
+      return { ...prev, [key]: 0 }
+    })
+  }, [])
+
   const canWithdraw = (status: JobApplication['status']) =>
     status === 'SUBMITTED' || status === 'UNDER_REVIEW' || status === 'SHORTLISTED'
 
@@ -464,9 +472,7 @@ export const ApplicationsTrackingPage: React.FC = () => {
           jobTitle={chatModalApp.job_title}
           counterpartName={chatModalApp.company_name}
           viewerRole="GRADUATE"
-          onUnreadCleared={(clearedAppId) =>
-            setUnreadByApp((prev) => ({ ...prev, [String(clearedAppId)]: 0 }))
-          }
+          onUnreadCleared={handleUnreadCleared}
         />
       )}
 

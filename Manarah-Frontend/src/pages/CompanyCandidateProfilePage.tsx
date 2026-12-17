@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { LoadingState } from '../components/LoadingState'
@@ -24,6 +24,13 @@ export const CompanyCandidateProfilePage: React.FC = () => {
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
   const [showChatModal, setShowChatModal] = useState(false)
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
+
+  const handleUnreadCleared = useCallback(() => {
+    setCandidate((prev) => {
+      if (!prev || !prev.unread_messages_count) return prev
+      return { ...prev, unread_messages_count: 0 }
+    })
+  }, [])
 
   useEffect(() => {
     async function loadCandidateData() {
@@ -764,9 +771,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
         applicationId={applicationId}
         counterpartName={candidate.full_name}
         viewerRole="COMPANY"
-        onUnreadCleared={() =>
-          setCandidate((prev) => (prev ? { ...prev, unread_messages_count: 0 } : prev))
-        }
+        onUnreadCleared={handleUnreadCleared}
       />
     </div>
   )
