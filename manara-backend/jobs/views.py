@@ -34,6 +34,21 @@ from accounts.permissions import (
 # ============================================================
 # عرض الوظائف + نشر وظيفة جديدة (FR-10, FR-12)
 # ============================================================
+def _prepare_job_listing_queryset(qs):
+    """تهيئة استعلام الوظائف بتحميل العلاقات المسبق وعدّ الطلبات النشطة (دون المسحوبة)."""
+    return (
+        qs.select_related("company", "major")
+        .prefetch_related("required_skills__skill")
+        .annotate(
+            applicants_count=models.Count(
+                "applications",
+                filter=~models.Q(applications__status="WITHDRAWN"),
+                distinct=True,
+            )
+        )
+    )
+
+
 class GraduateMatchScoreMixin:
     """حقن درجة التوافق المحسوبة للخريج المسجّل الدخول عند استعراض قائمة الوظائف أو تفاصيلها."""
 
@@ -84,11 +99,7 @@ class JobListCreateView(GraduateMatchScoreMixin, generics.ListCreateAPIView):
                 models.Q(deadline__isnull=True) | models.Q(deadline__gte=today)
             )
 
-        qs = (
-            qs.select_related("company", "major")
-            .prefetch_related("required_skills__skill")
-            .annotate(applicants_count=models.Count("applications", distinct=True))
-        )
+        qs = _prepare_job_listing_queryset(qs)
 
         # فلترة اختيارية عبر باراميترات (FR-12, FR-30)
         specialization = self.request.query_params.get("specialization")
@@ -608,7 +619,7 @@ class CompanyJobsListView(generics.ListAPIView):
         company = getattr(user, 'company_profile', None)
         if not company:
             return Job.objects.none()
-        qs = Job.objects.filter(company=company).order_by('-created_at')
+        qs = _prepare_job_listing_queryset(Job.objects.filter(company=company)).order_by("-created_at")
         status_param = self.request.query_params.get('status')
         if status_param and status_param not in ('الكل', 'ALL'):
             qs = qs.filter(status=status_param.upper())
