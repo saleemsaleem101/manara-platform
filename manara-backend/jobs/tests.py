@@ -1,4 +1,6 @@
+from django.db import connection
 from django.test import TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from accounts.models import User
 from profiles.models import Company, GraduateProfile, Skill
@@ -610,8 +612,8 @@ class JobsNewFeaturesTestCase(TestCase):
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from rest_framework import status
-from profiles.models import GraduateSkill
-from jobs.models import ApplicationStatusHistory
+from profiles.models import Experience, GraduateSkill, Major, Project, Qualification
+from jobs.models import ApplicationStatusHistory, JobSkill
 from matching.models import MatchingResult
 from matching.services import MatchingService
 from admin_panel.models import Administrator
@@ -1267,6 +1269,181 @@ class JobsBatch3StatusesMessagesFunnelTests(TestCase):
         }, format='json')
         self.assertEqual(bad_job.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(Skill.objects.filter(name=rogue_skill_name).exists())
+
+
+class GraduateJobMatchScoreAPITests(TestCase):
+    """التحقق من حقن نسبة التوافق الحقيقية للخريج في قائمة وتفاصيل الوظائف دون N+1."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.comp_user = User.objects.create_user(
+            email='browse_comp@manara.com',
+            name='Browse Corp',
+            role='COMPANY',
+            password='Password123!',
+            email_verified=True,
+        )
+        self.company = Company.objects.create(
+            user=self.comp_user,
+            company_name='Browse Corp',
+            commercial_reg='CR-BROWSE-01',
+            cr_document_url='https://cdn.example.com/cr-browse.pdf',
+            verification_status='APPROVED',
+        )
+        self.grad_user = User.objects.create_user(
+            email='browse_grad@manara.com',
+            name='Browse Graduate',
+            role='GRADUATE',
+            password='Password123!',
+            email_verified=True,
+        )
+        self.major = Major.objects.create(major_name='Computer Science')
+        self.profile = GraduateProfile.objects.create(
+            user=self.grad_user,
+            first_name='Salem',
+            last_name='Browse',
+            specialization='Computer Science',
+            qualification_level='BACHELOR',
+            years_of_experience=1.0,
+        )
+        self.grad_no_profile = User.objects.create_user(
+            email='browse_noprofile@manara.com',
+            name='No Profile Grad',
+            role='GRADUATE',
+            password='Password123!',
+            email_verified=True,
+        )
+        self.skill_python = Skill.objects.create(name='BrowsePython', category='TECHNICAL')
+        self.skill_django = Skill.objects.create(name='BrowseDjango', category='TECHNICAL')
+        GraduateSkill.objects.create(
+            profile=self.profile,
+            skill=self.skill_python,
+            proficiency_level='ADVANCED',
+        )
+        GraduateSkill.objects.create(
+            profile=self.profile,
+            skill=self.skill_django,
+            proficiency_level='INTERMEDIATE',
+        )
+        Project.objects.create(
+            profile=self.profile,
+            title='Manara Demo',
+            description='Full stack project',
+            technologies='Python, Django',
+            github_url='https://github.com/grad/manara-demo',
+        )
+        Experience.objects.create(
+            graduate=self.profile,
+            job_title='Backend Intern',
+            company_name='YemenTech',
+            experience_type='WORK',
+            duration_months=12,
+        )
+        Qualification.objects.create(
+            graduate=self.profile,
+            degree='BACHELOR',
+            major=self.major,
+            university='UST',
+            graduation_year=2025,
+        )
+        self.job = self._create_open_job('Senior Python Engineer')
+
+    def _create_open_job(self, title: str) -> Job:
+        job = Job.objects.create(
+            company=self.company,
+            title=title,
+            description='Backend role',
+            requirements='Python, Django',
+            specialization_required='Computer Science',
+            qualification_required='BACHELOR',
+            required_exp_months=12,
+            required_projects=1,
+            status='OPEN',
+            closing_date=timezone.now() + timezone.timedelta(days=20),
+        )
+        JobSkill.objects.create(
+            job=job,
+            skill=self.skill_python,
+            required_level='ADVANCED',
+            weight=1.5,
+            is_required=True,
+        )
+        JobSkill.objects.create(
+            job=job,
+            skill=self.skill_django,
+            required_level='INTERMEDIATE',
+            weight=1.0,
+            is_required=False,
+        )
+        return job
+
+    def test_graduate_receives_calculated_match_score_on_job_list_and_detail(self):
+        expected = MatchingService.calculate_match_scores(self.profile, self.job)['final_score']
+
+        # 1. خريج مسجل مع ملف: يحصل على نسبة التوافق الحقيقية في القائمة والتفاصيل
+        self.client.force_authenticate(user=self.grad_user)
+        list_res = self.client.get('/api/jobs/')
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        rows = list_res.data.get('results', list_res.data)
+        target = next((row for row in rows if row['id'] == self.job.id), None)
+        self.assertIsNotNone(target)
+        self.assertIsNotNone(target['match_score'])
+        self.assertAlmostEqual(target['match_score'], expected, places=4)
+
+        detail_res = self.client.get(f'/api/jobs/{self.job.id}/')
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        self.assertAlmostEqual(detail_res.data['match_score'], expected, places=4)
+
+        # 2. زائر غير مسجل: يحصل على None
+        self.client.force_authenticate(user=None)
+        anon_list = self.client.get('/api/jobs/')
+        self.assertEqual(anon_list.status_code, status.HTTP_200_OK)
+        anon_rows = anon_list.data.get('results', anon_list.data)
+        anon_target = next(row for row in anon_rows if row['id'] == self.job.id)
+        self.assertIsNone(anon_target['match_score'])
+
+        anon_detail = self.client.get(f'/api/jobs/{self.job.id}/')
+        self.assertEqual(anon_detail.status_code, status.HTTP_200_OK)
+        self.assertIsNone(anon_detail.data['match_score'])
+
+        # 3. حساب شركة: يحصل على None
+        self.client.force_authenticate(user=self.comp_user)
+        comp_list = self.client.get('/api/jobs/')
+        self.assertEqual(comp_list.status_code, status.HTTP_200_OK)
+        comp_rows = comp_list.data.get('results', comp_list.data)
+        comp_target = next(row for row in comp_rows if row['id'] == self.job.id)
+        self.assertIsNone(comp_target['match_score'])
+
+        comp_detail = self.client.get(f'/api/jobs/{self.job.id}/')
+        self.assertEqual(comp_detail.status_code, status.HTTP_200_OK)
+        self.assertIsNone(comp_detail.data['match_score'])
+
+        # 4. خريج بلا ملف شخصي: يرجع None بأمان دون خطأ خادم
+        self.client.force_authenticate(user=self.grad_no_profile)
+        no_prof_res = self.client.get('/api/jobs/')
+        self.assertEqual(no_prof_res.status_code, status.HTTP_200_OK)
+        no_prof_rows = no_prof_res.data.get('results', no_prof_res.data)
+        no_prof_target = next(row for row in no_prof_rows if row['id'] == self.job.id)
+        self.assertIsNone(no_prof_target['match_score'])
+
+    def test_job_list_graduate_match_score_has_no_n_plus_one_queries(self):
+        self.client.force_authenticate(user=self.grad_user)
+        with CaptureQueriesContext(connection) as ctx_single:
+            res1 = self.client.get('/api/jobs/')
+        self.assertEqual(res1.status_code, status.HTTP_200_OK)
+        single_count = len(ctx_single)
+
+        for idx in range(4):
+            self._create_open_job(f'Extra Role {idx}')
+
+        with CaptureQueriesContext(connection) as ctx_five:
+            res5 = self.client.get('/api/jobs/')
+        self.assertEqual(res5.status_code, status.HTTP_200_OK)
+        rows5 = res5.data.get('results', res5.data)
+        self.assertEqual(len(rows5), 5)
+        for row in rows5:
+            self.assertIsNotNone(row['match_score'])
+        self.assertEqual(len(ctx_five), single_count)
 
 
 class NFR04ScalabilityTests(TransactionTestCase):

@@ -10,6 +10,7 @@ import {
   getQualificationLabel,
   calculatePortfolioCompletion,
 } from '../utils/qualifications'
+import { resolveJobMatchBadgeState } from '../utils/jobMatchBadge'
 import type { JobApplication } from '../types'
 
 describe('Candidate Matching & Ranking Logic', () => {
@@ -433,5 +434,76 @@ describe('Candidate Matching & Ranking Logic', () => {
     )
     expect(fulfilledHtml).toContain('مستوفٍ لجميع المهارات الإلزامية المشترطة')
     expect(fulfilledHtml).toContain('2/2')
+  })
+
+  it('resolves browse job match badge states without misleading "غير محسوب بعد" text', () => {
+    // 1. Visitor (unauthenticated) receives login CTA
+    const guestBadge = resolveJobMatchBadgeState({
+      score: null,
+      isAuthenticated: false,
+      role: null,
+    })
+    expect(guestBadge).toEqual({
+      kind: 'guest_cta',
+      label: 'سجّل كخريج لحساب توافقك',
+      to: '/login',
+    })
+
+    // 2. Company & Admin never see personal graduate match badges
+    expect(
+      resolveJobMatchBadgeState({
+        score: null,
+        isAuthenticated: true,
+        role: 'COMPANY',
+      }),
+    ).toEqual({ kind: 'hidden' })
+    expect(
+      resolveJobMatchBadgeState({
+        score: 0.92,
+        isAuthenticated: true,
+        role: 'ADMIN',
+      }),
+    ).toEqual({ kind: 'hidden' })
+
+    // 3. Graduate with missing score gets portfolio CTA
+    const noScoreGraduateBadge = resolveJobMatchBadgeState({
+      score: undefined,
+      isAuthenticated: true,
+      role: 'GRADUATE',
+    })
+    expect(noScoreGraduateBadge).toEqual({
+      kind: 'complete_profile_cta',
+      label: 'أكمل ملفك لحساب التوافق',
+      to: '/portfolio',
+    })
+
+    // 4. Graduate with real score (including 0.0 and 0.92) renders numeric badge
+    expect(
+      resolveJobMatchBadgeState({
+        score: 0.92,
+        isAuthenticated: true,
+        role: 'GRADUATE',
+      }),
+    ).toEqual({
+      kind: 'score',
+      pct: 92,
+      label: 'توافق ممتاز',
+      tier: 'high',
+    })
+
+    expect(
+      resolveJobMatchBadgeState({
+        score: 0.0,
+        isAuthenticated: true,
+        role: 'GRADUATE',
+      }),
+    ).toEqual({
+      kind: 'score',
+      pct: 0,
+      label: 'توافق موزون',
+      tier: 'low',
+    })
+
+    expect(JSON.stringify([guestBadge, noScoreGraduateBadge])).not.toContain('غير محسوب بعد')
   })
 })
