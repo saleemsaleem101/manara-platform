@@ -2,10 +2,15 @@ import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { api } from '../services/api'
+import { useProfile } from '../context/ProfileContext'
 import { useMajors } from '../hooks/useMajors'
+import { resolveJobMatchBadgeState } from '../utils/jobMatchBadge'
 import type { Job, JobApplication } from '../types'
 
 export const JobsBrowsePage: React.FC = () => {
+  const { isAuthenticated, isLoading: authLoading, role } = useProfile()
+  const isGraduate = isAuthenticated && role === 'GRADUATE'
+  const isCompanyOrAdmin = role === 'COMPANY' || role === 'ADMIN'
   const { majorNames } = useMajors()
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -43,7 +48,9 @@ export const JobsBrowsePage: React.FC = () => {
           experience: selectedExp,
           ordering: sortBy,
         }).catch(() => []),
-        api.getMyApplications().catch(() => []),
+        isGraduate
+          ? api.getMyApplications().catch(() => [])
+          : Promise.resolve<JobApplication[]>([]),
       ])
 
       setJobs(jobsData)
@@ -54,7 +61,7 @@ export const JobsBrowsePage: React.FC = () => {
     } finally {
       setIsLoading(false)
     }
-  }, [searchQuery, selectedMajor, selectedCity, selectedExp, sortBy])
+  }, [searchQuery, selectedMajor, selectedCity, selectedExp, sortBy, isGraduate])
 
   useEffect(() => {
     fetchData(false)
@@ -65,17 +72,37 @@ export const JobsBrowsePage: React.FC = () => {
     fetchData()
   }
 
-  const isApplied = (jobId: number) => {
-    return myApplications.some((app) => app.job === jobId || (typeof app.job === 'object' && (app.job as { id: number }).id === jobId))
+  const getApplicationForJob = (jobId: number) => {
+    return myApplications.find(
+      (app) => app.job === jobId || (typeof app.job === 'object' && (app.job as { id: number }).id === jobId)
+    )
   }
 
-  const getMatchScoreBadge = (score?: number) => {
-    if (score === undefined || score === null) {
+  const getMatchScoreBadge = (score?: number | null) => {
+    const badgeState = resolveJobMatchBadgeState({
+      score,
+      isAuthenticated,
+      authLoading,
+      role,
+    })
+
+    if (badgeState.kind === 'hidden') {
+      return null
+    }
+
+    if (badgeState.kind === 'guest_cta' || badgeState.kind === 'complete_profile_cta') {
       return (
-        <span className="px-3 py-1 rounded-full bg-[#FAF7F2] dark:bg-slate-800 text-[#64748B] dark:text-slate-400 border border-[#E8DEC8] dark:border-slate-700 text-xs font-semibold">
-          غير محسوب بعد
-        </span>
+        <Link
+          to={badgeState.to}
+          className="px-3 py-1 rounded-full bg-[#FAF7F2] dark:bg-slate-800/80 text-[#0284C7] dark:text-sky-300 border border-[#BAE6FD] dark:border-sky-800/70 hover:bg-[#E0F2FE] dark:hover:bg-sky-950/60 text-xs font-semibold transition inline-flex items-center gap-1"
+        >
+          <span>{badgeState.label}</span>
+        </Link>
       )
+    }
+
+    if (score === undefined || score === null) {
+      return null
     }
     const pct = Math.round(score * 100)
     if (pct >= 90) {
@@ -261,7 +288,9 @@ export const JobsBrowsePage: React.FC = () => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {jobs.map((job) => {
-                const applied = isApplied(job.id)
+                const existingApp = getApplicationForJob(job.id)
+                const applied = Boolean(existingApp)
+                const effectiveMatchScore = job.match_score ?? existingApp?.match_score
 
                 return (
                   <div
@@ -286,7 +315,7 @@ export const JobsBrowsePage: React.FC = () => {
 
                         {/* Match Score Badge */}
                         <div className="self-start">
-                          {getMatchScoreBadge(job.match_score)}
+                          {getMatchScoreBadge(effectiveMatchScore)}
                         </div>
                       </div>
 
@@ -325,7 +354,7 @@ export const JobsBrowsePage: React.FC = () => {
                         to={`/jobs/${job.id}`}
                         className="text-xs font-bold text-[#64748B] dark:text-slate-400 hover:text-[#0284C7] dark:hover:text-sky-400 transition underline underline-offset-4 cursor-pointer"
                       >
-                        تفاصيل الوظيفة والتقديم
+                        {isCompanyOrAdmin ? 'تفاصيل الوظيفة' : 'تفاصيل الوظيفة والتقديم'}
                       </Link>
 
                       <div>
@@ -338,7 +367,7 @@ export const JobsBrowsePage: React.FC = () => {
                             to={`/jobs/${job.id}`}
                             className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-sm"
                           >
-                            <span>تقديم على الوظيفة</span>
+                            <span>{isCompanyOrAdmin ? 'عرض التفاصيل' : 'تقديم على الوظيفة'}</span>
                             <span>←</span>
                           </Link>
                         )}
