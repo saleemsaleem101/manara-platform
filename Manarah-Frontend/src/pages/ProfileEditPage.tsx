@@ -8,6 +8,7 @@ import { ProfileExperiencesSection } from '../components/profile/ProfileExperien
 import { useProfile } from '../context/ProfileContext'
 import { useMajors } from '../hooks/useMajors'
 import { api } from '../services/api'
+import { validateBioWordCount } from '../utils/validators'
 import type { ExperienceItem, QualificationItem, QualificationLevel } from '../types'
 
 export const ProfileEditPage: React.FC = () => {
@@ -35,6 +36,7 @@ export const ProfileEditPage: React.FC = () => {
     experienceYears: profile.experienceYears || '0',
     bio: profile.bio || '',
   })
+  const [isDirty, setIsDirty] = useState(false)
 
   const [experiences, setExperiences] = useState<ExperienceItem[]>([])
   const [expLoading, setExpLoading] = useState(false)
@@ -60,6 +62,37 @@ export const ProfileEditPage: React.FC = () => {
     setProfileImagePreview(profile.profileImage || '')
     setCvUrl(profile.cvUrl || '')
   }, [profile.profileImage, profile.cvUrl])
+
+  // مزامنة حقول النموذج تلقائياً عند وصول بيانات الملف من الخادم مع حماية تعديلات المستخدم الجارية
+  useEffect(() => {
+    if (isDirty) return
+    setForm({
+      name: profile.name,
+      email: profile.email,
+      phone: profile.phone,
+      city: profile.city,
+      university: profile.university,
+      major: profile.major,
+      qualification_level: profile.qualification_level || 'BACHELOR',
+      graduationYear: profile.graduationYear,
+      gpa: profile.gpa || '',
+      experienceYears: profile.experienceYears || '0',
+      bio: profile.bio || '',
+    })
+  }, [
+    isDirty,
+    profile.name,
+    profile.email,
+    profile.phone,
+    profile.city,
+    profile.university,
+    profile.major,
+    profile.qualification_level,
+    profile.graduationYear,
+    profile.gpa,
+    profile.experienceYears,
+    profile.bio,
+  ])
 
   useEffect(() => {
     api.getGraduateExperiences()
@@ -260,14 +293,20 @@ export const ProfileEditPage: React.FC = () => {
     }
   }
 
-  const wordCount = form.bio.trim() ? form.bio.trim().split(/\s+/).length : 0
+  const bioCheck = validateBioWordCount(form.bio)
+  const wordCount = bioCheck.wordCount
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!bioCheck.isValid) {
+      setError(bioCheck.errorMessage || 'يجب ألا تتجاوز النبذة التعريفية 150 كلمة.')
+      return
+    }
     setIsSaving(true)
     setError('')
     try {
       await updateProfile(form)
+      setIsDirty(false)
       setSavedSuccess(true)
       timeoutRef.current = setTimeout(() => {
         navigate('/profile')
@@ -315,7 +354,10 @@ export const ProfileEditPage: React.FC = () => {
             city={form.city}
             profileImagePreview={profileImagePreview}
             photoUploading={photoUploading}
-            onFieldChange={(field, value) => setForm((prev) => ({ ...prev, [field]: value }))}
+            onFieldChange={(field, value) => {
+              setIsDirty(true)
+              setForm((prev) => ({ ...prev, [field]: value }))
+            }}
             onPhotoUpload={handlePhotoUpload}
           />
 
@@ -332,12 +374,13 @@ export const ProfileEditPage: React.FC = () => {
             qualAdding={qualAdding}
             qualUpdating={qualUpdating}
             qualDeletingId={qualDeletingId}
-            onFieldChange={(field, value) =>
+            onFieldChange={(field, value) => {
+              setIsDirty(true)
               setForm((prev) => ({
                 ...prev,
                 [field]: field === 'qualification_level' ? (value as QualificationLevel) : value,
               }))
-            }
+            }}
             onAddQualification={handleAddQualification}
             onUpdateQualification={handleUpdateQualification}
             onDeleteQualification={handleDeleteQualification}
@@ -349,7 +392,10 @@ export const ProfileEditPage: React.FC = () => {
             cvUrl={cvUrl}
             cvLinkInput={cvLinkInput}
             cvBusy={cvBusy}
-            onBioChange={(val) => setForm((prev) => ({ ...prev, bio: val }))}
+            onBioChange={(val) => {
+              setIsDirty(true)
+              setForm((prev) => ({ ...prev, bio: val }))
+            }}
             onCvUpload={handleCvUpload}
             onCvLinkInputChange={setCvLinkInput}
             onSaveCvLink={handleSaveCvLink}

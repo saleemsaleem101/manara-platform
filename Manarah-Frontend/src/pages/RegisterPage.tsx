@@ -4,7 +4,8 @@ import { BrandLogo } from '../components/BrandLogo'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { TermsPrivacyModal } from '../components/TermsPrivacyModal'
 import { api } from '../services/api'
-import { validatePassword } from '../utils/validators'
+import { validateFullName, validatePassword } from '../utils/validators'
+import { YEMEN_UNIVERSITIES } from '../utils/universities'
 import { useMajors } from '../hooks/useMajors'
 
 export const RegisterPage: React.FC = () => {
@@ -27,19 +28,27 @@ export const RegisterPage: React.FC = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [showPrivacyModal, setShowPrivacyModal] = useState(false)
 
+  const nameCheck = validateFullName(formData.name)
+  const showNameHint = formData.name.trim().length > 0 && !nameCheck.isValid
+
   const isFormValid = Boolean(
-    formData.name.trim() &&
+    nameCheck.isValid &&
     formData.email.trim() &&
     formData.university.trim() &&
     formData.major.trim() &&
-    formData.password.trim() &&
-    formData.confirmPassword.trim() &&
+    formData.password.length > 0 &&
+    formData.confirmPassword.length > 0 &&
     formData.agreeTerms
   )
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+
+    if (!nameCheck.isValid) {
+      setError(nameCheck.errorMessage || 'يرجى إدخال الاسم الكامل (رباعي على الأقل).')
+      return
+    }
 
     if (formData.password !== formData.confirmPassword) {
       setError('كلمة المرور وتأكيد كلمة المرور غير متطابقتين.')
@@ -136,7 +145,7 @@ export const RegisterPage: React.FC = () => {
 
               {/* Error Alert */}
               {error && (
-                <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-[12px] text-xs font-bold leading-relaxed text-start flex items-center gap-2">
+                <div className="p-3.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-200 rounded-[12px] text-xs font-bold leading-relaxed text-start flex items-center gap-2">
                   <span>⚠️</span>
                   <span>{error}</span>
                 </div>
@@ -145,66 +154,73 @@ export const RegisterPage: React.FC = () => {
               <form onSubmit={handleSubmit} className="space-y-3.5 pt-1">
                 {/* Full Name */}
                 <div>
-                  <label className="block text-[12px] font-bold text-[#0F172A] mb-1 text-start">
-                    الاسم الكامل
+                  <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1 text-start">
+                    الاسم الكامل (رباعي) *
                   </label>
                   <input
                     type="text"
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder=""
-                    className="w-full h-[46px] px-4 rounded-[12px] border border-[#CBD5E1] bg-[#FBF9F5] text-[13px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white transition text-start"
+                    placeholder="مثال: محمد أحمد علي صالح"
+                    className={`w-full h-[46px] px-4 rounded-[12px] border bg-[#FBF9F5] dark:bg-slate-800 text-[13px] font-semibold text-[#0F172A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:bg-white dark:focus:bg-slate-800/90 transition text-start ${
+                      showNameHint
+                        ? 'border-amber-400 dark:border-amber-500 focus:border-amber-500'
+                        : 'border-[#CBD5E1] dark:border-slate-700 focus:border-[#0284C7] dark:focus:border-[#38BDF8]'
+                    }`}
                   />
+                  {showNameHint && (
+                    <p className="mt-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 text-start">
+                      ⚠️ يرجى إدخال الاسم رباعياً على الأقل ({nameCheck.partsCount} / 4 أجزاء).
+                    </p>
+                  )}
                 </div>
 
                 {/* Email */}
                 <div>
-                  <label className="block text-[12px] font-bold text-[#0F172A] mb-1 text-start">
-                    البريد الإلكتروني
+                  <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1 text-start">
+                    البريد الإلكتروني *
                   </label>
                   <input
                     type="email"
                     required
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder=""
-                    className="w-full h-[46px] px-4 rounded-[12px] border border-[#CBD5E1] bg-[#FBF9F5] text-[13px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white transition text-start font-mono"
+                    placeholder="name@example.com"
+                    className="w-full h-[46px] px-4 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 bg-[#FBF9F5] dark:bg-slate-800 text-[13px] font-semibold text-[#0F172A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-800/90 transition text-start font-mono"
                   />
                 </div>
 
                 {/* University & Major Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[12px] font-bold text-[#0F172A] mb-1 text-start">
-                      الجامعة
+                    <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1 text-start">
+                      الجامعة *
                     </label>
                     <select
                       required
                       value={formData.university}
                       onChange={(e) => setFormData({ ...formData, university: e.target.value })}
-                      className="w-full h-[46px] px-3 rounded-[12px] border border-[#CBD5E1] bg-[#FBF9F5] text-[12px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white transition text-start"
+                      className="w-full h-[46px] px-3 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 bg-[#FBF9F5] dark:bg-slate-800 text-[12px] font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-800/90 transition text-start"
                     >
                       <option value="">اختر الجامعة...</option>
-                      <option value="جامعة العلوم والتكنولوجيا">جامعة العلوم والتكنولوجيا</option>
-                      <option value="جامعة صنعاء">جامعة صنعاء</option>
-                      <option value="الجامعة اللبنانية الدولية">الجامعة اللبنانية الدولية</option>
-                      <option value="جامعة الرازي">جامعة الرازي</option>
-                      <option value="جامعة سبأ">جامعة سبأ</option>
-                      <option value="جامعة ذمار">جامعة ذمار</option>
-                      <option value="جامعة عدن">جامعة عدن</option>
+                      {YEMEN_UNIVERSITIES.map((uni) => (
+                        <option key={uni} value={uni}>
+                          {uni}
+                        </option>
+                      ))}
                       <option value="أخرى">جامعة أخرى</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[12px] font-bold text-[#0F172A] mb-1 text-start">
-                      التخصص
+                    <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1 text-start">
+                      التخصص *
                     </label>
                     <select
                       required
                       value={formData.major}
                       onChange={(e) => setFormData({ ...formData, major: e.target.value })}
-                      className="w-full h-[46px] px-3 rounded-[12px] border border-[#CBD5E1] bg-[#FBF9F5] text-[12px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white transition text-start"
+                      className="w-full h-[46px] px-3 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 bg-[#FBF9F5] dark:bg-slate-800 text-[12px] font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-800/90 transition text-start"
                     >
                       <option value="">اختر التخصص...</option>
                       {majorNames.map((m) => (
@@ -220,8 +236,8 @@ export const RegisterPage: React.FC = () => {
                 {/* Passwords Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[12px] font-bold text-[#0F172A] mb-1 text-start">
-                      كلمة المرور
+                    <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1 text-start">
+                      كلمة المرور *
                     </label>
                     <div className="relative">
                       <input
@@ -230,12 +246,12 @@ export const RegisterPage: React.FC = () => {
                         value={formData.password}
                         onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                         placeholder="••••••••••••"
-                        className="w-full h-[46px] px-4 pe-11 rounded-[12px] border border-[#CBD5E1] bg-[#FBF9F5] text-[14px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white transition text-start"
+                        className="w-full h-[46px] px-4 pe-11 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 bg-[#FBF9F5] dark:bg-slate-800 text-[14px] font-semibold text-[#0F172A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-800/90 transition text-start"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute end-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#0F172A] transition cursor-pointer p-0.5"
+                        className="absolute end-3 top-1/2 -translate-y-1/2 text-[#94A3B8] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white transition cursor-pointer p-0.5"
                         tabIndex={-1}
                         aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
                       >
@@ -253,8 +269,8 @@ export const RegisterPage: React.FC = () => {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[12px] font-bold text-[#0F172A] mb-1 text-start">
-                      تأكيد كلمة المرور
+                    <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1 text-start">
+                      تأكيد كلمة المرور *
                     </label>
                     <div className="relative">
                       <input
@@ -263,12 +279,12 @@ export const RegisterPage: React.FC = () => {
                         value={formData.confirmPassword}
                         onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                         placeholder="••••••••••••"
-                        className="w-full h-[46px] px-4 pe-11 rounded-[12px] border border-[#CBD5E1] bg-[#FBF9F5] text-[14px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white transition text-start"
+                        className="w-full h-[46px] px-4 pe-11 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 bg-[#FBF9F5] dark:bg-slate-800 text-[14px] font-semibold text-[#0F172A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-800/90 transition text-start"
                       />
                       <button
                         type="button"
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute end-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#0F172A] transition cursor-pointer p-0.5"
+                        className="absolute end-3 top-1/2 -translate-y-1/2 text-[#94A3B8] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white transition cursor-pointer p-0.5"
                         tabIndex={-1}
                         aria-label={showConfirmPassword ? 'إخفاء تأكيد كلمة المرور' : 'إظهار تأكيد كلمة المرور'}
                       >
@@ -317,7 +333,7 @@ export const RegisterPage: React.FC = () => {
                   className={`w-full h-[52px] rounded-[14px] transition-all duration-200 mt-2 flex items-center justify-center gap-2 text-[15px] font-black ${
                     isFormValid && !isLoading
                       ? 'bg-gradient-to-r from-[#0284C7] to-[#10B981] hover:from-[#0369A1] hover:to-[#059669] text-white cursor-pointer shadow-sm active:scale-[0.99]'
-                      : 'bg-[#E2E8F0] text-[#94A3B8] cursor-not-allowed opacity-75 shadow-none'
+                      : 'bg-[#E2E8F0] dark:bg-slate-800 text-[#94A3B8] dark:text-slate-500 cursor-not-allowed opacity-75 shadow-none'
                   }`}
                 >
                   {isLoading ? (
@@ -332,9 +348,9 @@ export const RegisterPage: React.FC = () => {
               </form>
 
               {/* Footer */}
-              <div className="text-center pt-2 text-[13px] text-[#64748B]">
+              <div className="text-center pt-2 text-[13px] text-[#64748B] dark:text-slate-400">
                 لديك حساب مسبقاً؟{' '}
-                <Link to="/login" className="text-[#0284C7] font-black hover:underline">
+                <Link to="/login" className="text-[#0284C7] dark:text-[#38BDF8] font-black hover:underline">
                   تسجيل الدخول
                 </Link>
               </div>

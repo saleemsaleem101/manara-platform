@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { BrandLogo } from '../components/BrandLogo'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useProfile } from '../context/ProfileContext'
+import { isUnverifiedAccountError, type LoginErrorShape } from '../utils/validators'
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate()
@@ -22,10 +23,9 @@ export const LoginPage: React.FC = () => {
     setIsLoading(true)
 
     const cleanEmail = email.trim()
-    const cleanPassword = password.trim()
 
     try {
-      await login(cleanEmail, cleanPassword)
+      await login(cleanEmail, password)
       const storedRole = localStorage.getItem('manarah_user_role') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('manarah_user_role') : null)
       if (storedRole === 'ADMIN') {
         navigate('/admin')
@@ -35,12 +35,12 @@ export const LoginPage: React.FC = () => {
         navigate('/profile')
       }
     } catch (err: unknown) {
-      const errorObj = err as { message?: string; status?: number } | undefined
+      const errorObj = err as LoginErrorShape | undefined
       const msg = errorObj?.message || 'بيانات الاعتماد غير صحيحة. يرجى التحقق من البريد وكلمة المرور.'
       setError(msg)
-      if (errorObj?.status === 403 || msg.includes('تأكيد بريدك') || msg.includes('تفعيل')) {
+      if (isUnverifiedAccountError(errorObj)) {
         setIsUnverified(true)
-        sessionStorage.setItem('manarah_registered_email', email)
+        sessionStorage.setItem('manarah_registered_email', errorObj?.data?.email || cleanEmail)
       }
     } finally {
       setIsLoading(false)
@@ -128,13 +128,13 @@ export const LoginPage: React.FC = () => {
 
               {/* Error Alert Banner */}
               {error && (
-                <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-[14px] text-xs font-bold leading-relaxed text-start space-y-2">
+                <div className="p-4 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 rounded-[14px] text-xs font-bold leading-relaxed text-start space-y-2">
                   <div className="flex items-center gap-2">
                     <span className="text-base">⚠️</span>
                     <span>{error}</span>
                   </div>
                   {isUnverified && (
-                    <div className="pt-2 border-t border-rose-200 flex justify-end">
+                    <div className="pt-2 border-t border-rose-200 dark:border-rose-800 flex justify-end">
                       <Link
                         to="/verify-email"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold text-xs hover:bg-rose-700 transition"
@@ -149,7 +149,7 @@ export const LoginPage: React.FC = () => {
               <form onSubmit={handleSubmit} className="space-y-4 pt-2">
                 {/* Email */}
                 <div>
-                  <label className="block text-[12px] font-bold text-[#0F172A] mb-1.5 text-start">
+                  <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1.5 text-start">
                     البريد الإلكتروني
                   </label>
                   <input
@@ -157,18 +157,18 @@ export const LoginPage: React.FC = () => {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder=""
-                    className="w-full h-[48px] px-4 rounded-[12px] border border-[#CBD5E1] bg-[#FBF9F5] text-[13px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white transition text-start"
+                    placeholder="name@example.com"
+                    className="w-full h-[48px] px-4 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 bg-[#FBF9F5] dark:bg-slate-800 text-[13px] font-semibold text-[#0F172A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-800/90 transition text-start"
                   />
                 </div>
 
                 {/* Password */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[12px] font-bold text-[#0F172A]">كلمة المرور</label>
+                    <label className="text-[12px] font-bold text-[#0F172A] dark:text-slate-200">كلمة المرور</label>
                     <Link
                       to="/forgot-password"
-                      className="text-[11px] font-bold text-[#0284C7] hover:underline transition"
+                      className="text-[11px] font-bold text-[#0284C7] dark:text-[#38BDF8] hover:underline transition"
                     >
                       نسيت كلمة المرور؟
                     </Link>
@@ -180,12 +180,12 @@ export const LoginPage: React.FC = () => {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className="w-full h-[48px] px-4 pe-11 rounded-[12px] border border-[#CBD5E1] bg-[#FBF9F5] text-[14px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white transition text-start"
+                      className="w-full h-[48px] px-4 pe-11 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 bg-[#FBF9F5] dark:bg-slate-800 text-[14px] font-semibold text-[#0F172A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-800/90 transition text-start"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute end-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#0F172A] transition cursor-pointer p-0.5"
+                      className="absolute end-3 top-1/2 -translate-y-1/2 text-[#94A3B8] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white transition cursor-pointer p-0.5"
                       tabIndex={-1}
                       aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
                     >
@@ -221,9 +221,9 @@ export const LoginPage: React.FC = () => {
               </form>
 
               {/* Footer */}
-              <div className="text-center pt-3 text-[13px] text-[#64748B]">
+              <div className="text-center pt-3 text-[13px] text-[#64748B] dark:text-slate-400">
                 ليس لديك حساب بعد؟{' '}
-                <Link to="/register" className="text-[#0284C7] font-black hover:underline">
+                <Link to="/register" className="text-[#0284C7] dark:text-[#38BDF8] font-black hover:underline">
                   إنشاء حساب جديد
                 </Link>
               </div>

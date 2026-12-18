@@ -1,24 +1,44 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { useProfile } from '../context/ProfileContext'
-import { api } from '../services/api'
-import type { BackendProfile } from '../types'
-import { getQualificationLabel } from '../utils/qualifications'
+import { calculatePortfolioCompletion, getQualificationLabel } from '../utils/qualifications'
 
 export const ProfileViewPage: React.FC = () => {
-  const { profile, isLoading, refreshProfile } = useProfile()
-  const [backendProfile, setBackendProfile] = useState<BackendProfile | null>(null)
+  const { profile, backendProfile, isLoading, refreshProfile } = useProfile()
 
   useEffect(() => {
     refreshProfile()
-    api.getGraduateProfile()
-      .then((res) => setBackendProfile(res))
-      .catch(() => {})
   }, [refreshProfile])
 
   const avatarUrl = backendProfile?.profile_image || profile.profileImage
   const cvLink = backendProfile?.cv_url || backendProfile?.cv_file_url || backendProfile?.cv_file || profile.cvUrl
+
+  const skills = backendProfile?.skills ?? []
+  const projects = backendProfile?.projects ?? []
+  const experiences = backendProfile?.experiences ?? []
+  const qualifications = backendProfile?.qualifications ?? []
+  const techSkillsCount = skills.filter((s) => !s.skill_category || s.skill_category === 'TECHNICAL').length
+  const verifiedProjectsCount = projects.filter(
+    (p) => Boolean(p.github_url?.trim() || p.project_url?.trim())
+  ).length
+
+  const completionPercent = calculatePortfolioCompletion({
+    name: profile.name,
+    university: profile.university,
+    major: profile.major,
+    qualificationLevel: profile.qualification_level,
+    bio: profile.bio,
+    cvUrl: cvLink,
+    techSkillsCount,
+    totalProjectsCount: projects.length,
+    verifiedProjectsCount,
+    experiencesCount: experiences.length,
+    totalExperienceMonths: profile.totalExperienceMonths ?? 0,
+    qualificationsCount: qualifications.length,
+    videoUrl: backendProfile?.video_cv_url || null,
+    videoVisibility: backendProfile?.video_visibility || null,
+  })
 
   const initials = profile.name
     ? profile.name
@@ -99,6 +119,52 @@ export const ProfileViewPage: React.FC = () => {
                 <span>✏️</span>
                 <span>تعديل البيانات الأساسية</span>
               </Link>
+            </div>
+          </div>
+
+          {/* Profile Completion Progress Bar (4.9.3) */}
+          <div className="relative z-10 mt-6 pt-5 border-t border-[#E8DEC8]/70 dark:border-slate-800 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[12px] font-black text-[#0F172A] dark:text-white">
+                  مؤشر اكتمال الملف المهني
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-black font-mono border ${
+                    completionPercent >= 80
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                      : completionPercent >= 50
+                        ? 'bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border-[#BAE6FD] dark:border-sky-800'
+                        : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                  }`}
+                >
+                  <bdi dir="ltr">{completionPercent}%</bdi>
+                </span>
+              </div>
+              <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
+                {completionPercent >= 100
+                  ? 'ملفك مكتمل وجاهز بالكامل للمطابقة الذكية مع الشواغر.'
+                  : 'أكمل النبذة والمهارات التقنية والمشاريع الموثقة لرفع نسبة مطابقتك مع الشركات.'}
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="نسبة اكتمال الملف المهني"
+              aria-valuenow={completionPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="w-full h-2.5 rounded-full bg-[#FAF7F2] dark:bg-slate-800 border border-[#E8DEC8] dark:border-slate-700 overflow-hidden"
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  completionPercent >= 80
+                    ? 'bg-gradient-to-l from-emerald-500 to-teal-400'
+                    : completionPercent >= 50
+                      ? 'bg-gradient-to-l from-[#0284C7] to-[#38BDF8]'
+                      : 'bg-gradient-to-l from-amber-500 to-amber-400'
+                }`}
+                style={{ width: `${completionPercent}%` }}
+              />
             </div>
           </div>
         </div>
@@ -311,7 +377,7 @@ export const ProfileViewPage: React.FC = () => {
 
               {/* Privacy Note */}
               <div className="text-[11px] font-medium text-[#64748B] dark:text-slate-400 text-start pt-2 border-t border-[#E8DEC8]/60 dark:border-slate-800">
-                🔒 تظهر بيانات التواصل فقط للشركات والمؤسسات المعتمدة في منصة منارة
+                🔒 تظل بيانات التواصل محجوبة عن الشركات ولا تُكشف إلا بعد قبول طلبك رسمياً (ACCEPTED / HIRED)
               </div>
             </div>
 

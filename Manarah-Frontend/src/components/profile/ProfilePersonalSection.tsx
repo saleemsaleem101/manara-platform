@@ -1,4 +1,5 @@
 import React from 'react'
+import { YEMEN_CITIES, isCustomOptionValue } from '../../utils/universities'
 
 interface ProfilePersonalSectionProps {
   name: string
@@ -110,15 +111,15 @@ export const ProfilePersonalSection: React.FC<ProfilePersonalSectionProps> = ({
             className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-[13px] font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] transition"
           >
             <option value="">اختر المدينة</option>
-            <option value="صنعاء">صنعاء</option>
-            <option value="عدن">عدن</option>
-            <option value="تعز">تعز</option>
-            <option value="الحديدة">الحديدة</option>
-            <option value="حضرموت (المكلا)">حضرموت (المكلا)</option>
-            <option value="إب">إب</option>
-            <option value="ذمار">ذمار</option>
-            <option value="مأرب">مأرب</option>
+            {YEMEN_CITIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
             <option value="أخرى">أخرى</option>
+            {isCustomOptionValue(city, YEMEN_CITIES) && (
+              <option value={city}>{city}</option>
+            )}
           </select>
         </div>
       </div>

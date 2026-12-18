@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
-import type { GraduateProfile, AuthUser, CompanyProfile } from '../types'
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
+import type { GraduateProfile, AuthUser, CompanyProfile, BackendProfile } from '../types'
 import { api } from '../services/api'
 
 const defaultProfile: GraduateProfile = {
@@ -20,8 +20,54 @@ const defaultProfile: GraduateProfile = {
   isVerified: false,
 }
 
+export function mergeBackendProfileToGraduate(
+  be: BackendProfile,
+  prev: GraduateProfile
+): GraduateProfile {
+  const resolvedName =
+    be.full_name ||
+    (be.first_name || be.last_name
+      ? `${be.first_name || ''} ${be.last_name || ''}`.trim()
+      : be.user_name) ||
+    prev.name
+
+  const hasCvField =
+    be.cv_url !== undefined ||
+    be.cv_file_url !== undefined ||
+    be.cv_file !== undefined
+  const resolvedCvUrl = hasCvField
+    ? be.cv_url || be.cv_file_url || be.cv_file || null
+    : (prev.cvUrl ?? null)
+
+  return {
+    ...prev,
+    name: resolvedName,
+    email: be.email ?? prev.email,
+    phone: be.phone ?? prev.phone,
+    city: be.city ?? prev.city,
+    university: be.university ?? prev.university,
+    major: be.specialization ?? prev.major,
+    qualification_level: be.qualification_level || prev.qualification_level || 'BACHELOR',
+    graduationYear: be.graduation_year ?? prev.graduationYear,
+    gpa: be.gpa ?? prev.gpa,
+    experienceYears: be.years_of_experience ?? prev.experienceYears,
+    workExperienceMonths: be.work_experience_months ?? prev.workExperienceMonths ?? 0,
+    internshipMonths: be.internship_months ?? prev.internshipMonths ?? 0,
+    totalExperienceMonths: be.total_experience_months ?? prev.totalExperienceMonths ?? 0,
+    bio: be.bio ?? prev.bio,
+    profileImage:
+      be.profile_image !== undefined
+        ? be.profile_image || null
+        : (prev.profileImage ?? null),
+    cvUrl: resolvedCvUrl,
+    isVerified:
+      be.email_verified !== undefined ? Boolean(be.email_verified) : prev.isVerified,
+  }
+}
+
 interface ProfileContextType {
   profile: GraduateProfile
+  backendProfile: BackendProfile | null
   role: 'GRADUATE' | 'COMPANY' | 'ADMIN' | null
   companyStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | null
   updateProfile: (updated: Partial<GraduateProfile>) => Promise<void>
@@ -44,6 +90,9 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return defaultProfile
     }
   })
+
+  const [backendProfile, setBackendProfile] = useState<BackendProfile | null>(null)
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null)
 
   const [role, setRole] = useState<'GRADUATE' | 'COMPANY' | 'ADMIN' | null>(() => {
     return (
@@ -78,70 +127,60 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return
     }
 
+    if (inFlightRefreshRef.current && !overrideRole) {
+      return inFlightRefreshRef.current
+    }
+
     const currentRole =
       overrideRole ||
       role ||
       (localStorage.getItem('manarah_user_role') as AuthUser['role'] | null) ||
       (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('manarah_user_role') as AuthUser['role'] | null) : null)
 
-    try {
-      if (currentRole === 'COMPANY') {
-        const comp = await api.getCompanyProfile()
-        setCompanyStatus(comp.verification_status || 'PENDING')
-        localStorage.setItem('manarah_company_status', comp.verification_status || 'PENDING')
-        setProfile((prev) => ({
-          ...prev,
-          name: comp.company_name || prev.name,
-          city: comp.location || prev.city,
-          bio: comp.description || prev.bio,
-          isVerified: comp.verification_status === 'APPROVED',
-        }))
-        setIsAuthenticated(true)
-      } else if (currentRole === 'ADMIN') {
-        setIsAuthenticated(true)
-      } else {
-        const be = await api.getGraduateProfile()
-        setProfile((prev) => {
-          const updated: GraduateProfile = {
+    const task = (async () => {
+      try {
+        if (currentRole === 'COMPANY') {
+          const comp = await api.getCompanyProfile()
+          setCompanyStatus(comp.verification_status || 'PENDING')
+          localStorage.setItem('manarah_company_status', comp.verification_status || 'PENDING')
+          setProfile((prev) => ({
             ...prev,
-            name: be.full_name || (be.first_name || be.last_name ? `${be.first_name} ${be.last_name}`.trim() : be.user_name || prev.name),
-            email: be.email || prev.email,
-            phone: be.phone || prev.phone,
-            city: be.city || prev.city,
-            university: be.university || prev.university,
-            major: be.specialization || prev.major,
-            qualification_level: be.qualification_level || prev.qualification_level || 'BACHELOR',
-            graduationYear: be.graduation_year || prev.graduationYear,
-            gpa: be.gpa || prev.gpa,
-            experienceYears: be.years_of_experience || prev.experienceYears,
-            workExperienceMonths: be.work_experience_months ?? prev.workExperienceMonths ?? 0,
-            internshipMonths: be.internship_months ?? prev.internshipMonths ?? 0,
-            totalExperienceMonths: be.total_experience_months ?? prev.totalExperienceMonths ?? 0,
-            bio: be.bio || prev.bio,
-            profileImage: be.profile_image ?? prev.profileImage ?? null,
-            cvUrl: be.cv_url || be.cv_file_url || be.cv_file || prev.cvUrl || null,
-            isVerified: Boolean(be.email_verified),
-          }
-          return updated
-        })
-        setIsAuthenticated(true)
+            name: comp.company_name ?? prev.name,
+            city: comp.location ?? prev.city,
+            bio: comp.description ?? prev.bio,
+            isVerified: comp.verification_status === 'APPROVED',
+          }))
+          setIsAuthenticated(true)
+        } else if (currentRole === 'ADMIN') {
+          setIsAuthenticated(true)
+        } else {
+          const be = await api.getGraduateProfile()
+          setBackendProfile(be)
+          setProfile((prev) => mergeBackendProfileToGraduate(be, prev))
+          setIsAuthenticated(true)
+        }
+      } catch (err: unknown) {
+        console.warn('Could not fetch backend profile:', err)
+        const errorObj = err as { status?: number; message?: string } | undefined
+        if (errorObj?.status === 401 || errorObj?.status === 403 || errorObj?.message?.includes('401') || errorObj?.message?.includes('403')) {
+          localStorage.removeItem('manarah_token')
+          sessionStorage.removeItem('manarah_token')
+          localStorage.removeItem('manarah_user_role')
+          sessionStorage.removeItem('manarah_user_role')
+          localStorage.removeItem('manarah_company_status')
+          sessionStorage.removeItem('manarah_company_status')
+          setBackendProfile(null)
+          setIsAuthenticated(false)
+          setRole(null)
+        }
+      } finally {
+        setIsLoading(false)
+        inFlightRefreshRef.current = null
       }
-    } catch (err: unknown) {
-      console.warn('Could not fetch backend profile:', err)
-      const errorObj = err as { status?: number; message?: string } | undefined
-      if (errorObj?.status === 401 || errorObj?.status === 403 || errorObj?.message?.includes('401') || errorObj?.message?.includes('403')) {
-        localStorage.removeItem('manarah_token')
-        sessionStorage.removeItem('manarah_token')
-        localStorage.removeItem('manarah_user_role')
-        sessionStorage.removeItem('manarah_user_role')
-        localStorage.removeItem('manarah_company_status')
-        sessionStorage.removeItem('manarah_company_status')
-        setIsAuthenticated(false)
-        setRole(null)
-      }
-    } finally {
-      setIsLoading(false)
-    }
+    })()
+
+    inFlightRefreshRef.current = task
+    return task
   }, [role])
 
   useEffect(() => {
@@ -172,27 +211,8 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
         bio: updated.bio !== undefined ? updated.bio : profile.bio,
       })
       if (res) {
-        setProfile((prev) => {
-          const fresh: GraduateProfile = {
-            ...prev,
-            name: res.full_name || prev.name,
-            phone: res.phone || prev.phone,
-            city: res.city || prev.city,
-            university: res.university || prev.university,
-            major: res.specialization || prev.major,
-            qualification_level: res.qualification_level || prev.qualification_level || 'BACHELOR',
-            graduationYear: res.graduation_year || prev.graduationYear,
-            gpa: res.gpa || prev.gpa,
-            experienceYears: res.years_of_experience || prev.experienceYears,
-            workExperienceMonths: res.work_experience_months ?? prev.workExperienceMonths ?? 0,
-            internshipMonths: res.internship_months ?? prev.internshipMonths ?? 0,
-            totalExperienceMonths: res.total_experience_months ?? prev.totalExperienceMonths ?? 0,
-            bio: res.bio || prev.bio,
-            profileImage: res.profile_image ?? prev.profileImage ?? null,
-            cvUrl: res.cv_url || res.cv_file_url || res.cv_file || prev.cvUrl || null,
-          }
-          return fresh
-        })
+        setBackendProfile((prevBe) => (prevBe ? { ...prevBe, ...res } : res))
+        setProfile((prev) => mergeBackendProfileToGraduate(res, prev))
       }
     }
   }
@@ -210,7 +230,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ...(userData ? {
         name: userData.name || prev.name,
         email: userData.email || prev.email,
-        phone: userData.phone || prev.phone,
+        phone: userData.phone ?? prev.phone,
       } : {}),
     }))
 
@@ -224,24 +244,23 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     const res = await api.login({ email, password })
     setIsAuthenticated(true)
+    let resolvedRole: AuthUser['role'] | null = null
     if (res.user?.role) {
       const uRole = res.user.role as 'GRADUATE' | 'COMPANY' | 'ADMIN'
+      resolvedRole = uRole
       setRole(uRole)
       localStorage.setItem('manarah_user_role', uRole)
     }
     if (res.user) {
-      setProfile((prev) => {
-        const updated = {
-          ...prev,
-          name: res.user.name || prev.name,
-          email: res.user.email || prev.email,
-          phone: res.user.phone || prev.phone,
-          isVerified: Boolean(res.user.email_verified),
-        }
-        return updated
-      })
+      setProfile((prev) => ({
+        ...prev,
+        name: res.user.name || prev.name,
+        email: res.user.email || prev.email,
+        phone: res.user.phone ?? prev.phone,
+        isVerified: Boolean(res.user.email_verified),
+      }))
     }
-    await refreshProfile()
+    await refreshProfile(resolvedRole)
   }
 
   const logout = async () => {
@@ -256,11 +275,12 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setIsAuthenticated(false)
     setRole(null)
     setCompanyStatus(null)
+    setBackendProfile(null)
     setProfile(defaultProfile)
   }
 
   return (
-    <ProfileContext.Provider value={{ profile, role, companyStatus, updateProfile, isAuthenticated, isLoading, login, logout, verifyEmail, refreshProfile }}>
+    <ProfileContext.Provider value={{ profile, backendProfile, role, companyStatus, updateProfile, isAuthenticated, isLoading, login, logout, verifyEmail, refreshProfile }}>
       {children}
     </ProfileContext.Provider>
   )

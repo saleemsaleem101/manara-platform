@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import type { MajorItem, QualificationItem, QualificationLevel } from '../../types'
 import { QUALIFICATION_OPTIONS, getQualificationLabel } from '../../utils/qualifications'
+import { YEMEN_UNIVERSITIES, isCustomOptionValue } from '../../utils/universities'
 
 interface ProfileQualificationsSectionProps {
   university: string
@@ -108,16 +109,15 @@ export const ProfileQualificationsSection: React.FC<ProfileQualificationsSection
             className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-[13px] font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] transition"
           >
             <option value="">اختر الجامعة</option>
-            <option value="جامعة صنعاء">جامعة صنعاء</option>
-            <option value="جامعة عدن">جامعة عدن</option>
-            <option value="جامعة تعز">جامعة تعز</option>
-            <option value="جامعة ذمار">جامعة ذمار</option>
-            <option value="جامعة العلوم والتكنولوجيا">جامعة العلوم والتكنولوجيا</option>
-            <option value="الجامعة اللبنانية الدولية">الجامعة اللبنانية الدولية</option>
-            <option value="جامعة سبأ">جامعة سبأ</option>
-            <option value="جامعة إب">جامعة إب</option>
-            <option value="جامعة حضرموت">جامعة حضرموت</option>
+            {YEMEN_UNIVERSITIES.map((uni) => (
+              <option key={uni} value={uni}>
+                {uni}
+              </option>
+            ))}
             <option value="أخرى">جامعة أخرى</option>
+            {isCustomOptionValue(university, YEMEN_UNIVERSITIES) && (
+              <option value={university}>{university}</option>
+            )}
           </select>
         </div>
 
