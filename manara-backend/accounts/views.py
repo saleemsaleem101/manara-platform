@@ -3,7 +3,7 @@ import re
 from urllib.parse import quote, unquote, urlparse
 
 from django.conf import settings
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, logout as django_logout
 from django.contrib.auth.password_validation import validate_password as django_validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
@@ -78,8 +78,8 @@ def send_verification_email(user: User, otp: str, is_resend: bool = False, reque
     ورمز التحقق الرقمي OTP (6 أرقام) لضمان سهولة الاستخدام وتوافق جميع المتطلبات.
     """
     frontend_url = _resolve_safe_frontend_url(request)
-    verify_link = f"{frontend_url}/verify-email?email={user.email}&code={otp}"
-    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "منصة منارة <jalalmatluq@gmail.com>")
+    verify_link = f"{frontend_url}/verify-email?email={quote(user.email, safe='')}&code={quote(str(otp), safe='')}"
+    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "منصة منارة <noreply@manarah-platform.ye>")
 
     subject = (
         "منصة منارة - رابط تفعيل الحساب ورمز التحقق"
@@ -265,26 +265,17 @@ class LoginView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # 1. Try standard authenticate
+        # 1. Try standard authenticate (strict password match without stripping whitespace)
         user = authenticate(username=email, password=password)
 
         # 2. Case-insensitive email fallback
         if not user and email != email.lower():
             user = authenticate(username=email.lower(), password=password)
 
-        # 3. Trimmed password fallback (handles copy-paste spaces)
-        if not user and password.strip() != password:
-            user = authenticate(username=email, password=password.strip())
-            if not user and email != email.lower():
-                user = authenticate(username=email.lower(), password=password.strip())
-
-        # 4. Direct case-insensitive User lookup fallback
+        # 3. Direct case-insensitive User lookup fallback (exact password check)
         if not user:
-            from accounts.models import User
             matched_user = User.objects.filter(email__iexact=email).first()
-            if matched_user and (
-                matched_user.check_password(password) or matched_user.check_password(password.strip())
-            ):
+            if matched_user and matched_user.check_password(password):
                 user = matched_user
 
         if user:
@@ -329,6 +320,7 @@ class LogoutView(APIView):
     def post(self, request):
         if hasattr(request.user, "auth_token") and request.user.auth_token:
             request.user.auth_token.delete()
+        django_logout(request)
         return Response(
             {"message": "تم تسجيل الخروج بنجاح وإبطال الجلسة."},
             status=status.HTTP_200_OK,
@@ -367,6 +359,15 @@ class VerifyEmailView(APIView):
             return Response(
                 {"error": "لم يتم العثور على أي حساب مسجل بهذا البريد الإلكتروني."},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if not user.is_active:
+            return Response(
+                {
+                    "error": "تم تعطيل هذا الحساب من قِبل إدارة المنصة.",
+                    "is_active": False,
+                },
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         if user.email_verified:
