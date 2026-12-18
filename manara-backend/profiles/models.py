@@ -1,9 +1,31 @@
+from urllib.parse import urlparse
 from django.db import models
 
 from django.conf import settings
 
-from django.core.validators import MinValueValidator, MaxValueValidator, RegexValidator
+from django.core.validators import MinValueValidator, MaxValueValidator, RegexValidator, URLValidator
 from django.core.exceptions import ValidationError
+
+
+def validate_safe_url_or_media_path(value):
+    """التحقق من أن الرابط هو رابط ويب صالح (http/https) أو مسار وسائط/بث محلي آمن."""
+    if not value:
+        return
+    raw = str(value).strip()
+    lower = raw.lower()
+    if lower.startswith(('javascript:', 'data:', 'vbscript:')):
+        raise ValidationError('البروتوكولات غير الآمنة مرفوضة تماماً.')
+    if raw.startswith(('/media/', 'media/', '/api/profiles/graduate/video/stream/')) and '..' not in raw:
+        return
+    parsed = urlparse(raw)
+    if (
+        parsed.scheme in ('http', 'https')
+        and parsed.hostname in ('localhost', '127.0.0.1', 'testserver')
+        and parsed.path.startswith(('/media/', '/api/profiles/graduate/video/stream/'))
+        and '..' not in raw
+    ):
+        return
+    URLValidator(schemes=['http', 'https'])(raw)
 
 gpa_validator = RegexValidator(
     regex=r'^(?:(?:\d{1,3}(?:\.\d{1,2})?%?|\d(?:\.\d{1,2})?/(?:4|5))(?:\s*[\(\[].*?[\)\]])?)?$',
@@ -248,7 +270,9 @@ class GraduateProfile(models.Model):
 
     cv_file = models.CharField(max_length=255, blank=True, null=True)
 
-    video_cv_url = models.URLField(blank=True, null=True)
+    video_cv_url = models.CharField(
+        max_length=500, blank=True, null=True, validators=[validate_safe_url_or_media_path]
+    )
 
     linkedin_url = models.URLField(blank=True, null=True)
 
@@ -790,11 +814,8 @@ class Qualification(models.Model):
     graduation_year = models.IntegerField()
 
     gpa = models.DecimalField(
-
-        max_digits=4, decimal_places=2, null=True, blank=True,
-
-        validators=[MinValueValidator(Decimal('0.0')), MaxValueValidator(Decimal('5.0'))]
-
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal('0.0')), MaxValueValidator(Decimal('100.0'))]
     )
 
     class Meta:
@@ -938,7 +959,9 @@ class Project(models.Model):
 
     github_url = models.URLField(blank=True, null=True)
 
-    image_url = models.URLField(blank=True, null=True)
+    image_url = models.CharField(
+        max_length=500, blank=True, null=True, validators=[validate_safe_url_or_media_path]
+    )
 
     is_graduation_project = models.BooleanField(default=False)
 
@@ -1088,12 +1111,17 @@ class Company(models.Model):
 
     website = models.URLField(blank=True, null=True)
 
-    logo_url = models.URLField(blank=True, null=True)
+    logo_url = models.CharField(
+        max_length=500, blank=True, null=True, validators=[validate_safe_url_or_media_path]
+    )
 
     description = models.TextField(blank=True, default='')
 
     company_size = models.CharField(max_length=30, blank=True, default='')
-    cr_document_url = models.URLField(blank=True, null=True, verbose_name='رابط وثيقة السجل التجاري المرفقة')
+    cr_document_url = models.CharField(
+        max_length=500, blank=True, null=True, validators=[validate_safe_url_or_media_path],
+        verbose_name='رابط وثيقة السجل التجاري المرفقة'
+    )
 
     verification_status = models.CharField(
 
@@ -1232,11 +1260,11 @@ class Company(models.Model):
 
         reg = self.commercial_reg
 
-        if not reg or not self.description:
+        if not reg:
 
             from django.core.exceptions import ValidationError
 
-            raise ValidationError('يجب إكمال بيانات السجل التجاري ووصف الشركة قبل تقديم طلب التحقق.')
+            raise ValidationError('يجب توفير رقم السجل التجاري قبل تقديم طلب التحقق.')
 
         self.verification_status = 'PENDING'
 
