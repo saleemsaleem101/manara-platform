@@ -726,19 +726,56 @@ class VideoUploadView(APIView):
         video_file.seek(0)
         profile, _ = GraduateProfile.objects.get_or_create(user=request.user)
 
-        # حفظ محتوى الفيديو مباشرة عبر FileField في نموذج VideoCV (P82 + VideoCV model)
-        video_cv, _ = VideoCV.objects.get_or_create(graduate=profile)
-        video_cv.upload(
-            video_file=video_file,
-            file_name=video_file.name,
-            content_type=video_file.content_type,
-            duration_seconds=duration_seconds,
+        from .cloud_storage import (
+            MediaStorageUnavailableError,
+            is_cloud_storage_configured,
+            upload_bytes_to_supabase,
         )
 
-        stream_url = request.build_absolute_uri(
-            reverse("graduate-video-stream", kwargs={"graduate_id": profile.id})
-        )
-        video_cv.file_url = stream_url
+        # حفظ محتوى الفيديو في Supabase Storage عند توفره، أو عبر FileField محلياً
+        video_cv, _ = VideoCV.objects.get_or_create(graduate=profile)
+        if is_cloud_storage_configured():
+            vid_ext = os.path.splitext(video_file.name)[1].lower() or ".mp4"
+            cloud_path = f"video_cv_{profile.id}_{uuid.uuid4().hex[:8]}{vid_ext}"
+            try:
+                stream_url = upload_bytes_to_supabase(
+                    file_bytes,
+                    cloud_path,
+                    content_type=video_file.content_type or "video/mp4",
+                )
+            except MediaStorageUnavailableError as exc:
+                return Response(
+                    {"error": str(exc)},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            video_cv.file_name = video_file.name
+            video_cv.content_type = video_file.content_type or "video/mp4"
+            video_cv.file_size = getattr(video_file, "size", len(file_bytes))
+            if duration_seconds > 0:
+                video_cv.duration_seconds = duration_seconds
+            video_cv.file_url = stream_url
+        else:
+            try:
+                video_cv.upload(
+                    video_file=video_file,
+                    file_name=video_file.name,
+                    content_type=video_file.content_type,
+                    duration_seconds=duration_seconds,
+                )
+            except OSError:
+                return Response(
+                    {
+                        "error": (
+                            "خدمة تخزين الفيديو السحابية غير مفعّلة على الخادم حالياً. "
+                            "يرجى ضبط متغيرات Supabase Storage في إعدادات النشر."
+                        )
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            stream_url = request.build_absolute_uri(
+                reverse("graduate-video-stream", kwargs={"graduate_id": profile.id})
+            )
+            video_cv.file_url = stream_url
 
         visibility = request.data.get("video_visibility") or request.data.get(
             "visibility"
@@ -748,7 +785,16 @@ class VideoUploadView(APIView):
             video_cv.privacy_level = visibility
         else:
             video_cv.privacy_level = profile.video_visibility or "COMPANIES_ONLY"
-        video_cv.save(update_fields=["file_url", "privacy_level"])
+        video_cv.save(
+            update_fields=[
+                "file_name",
+                "content_type",
+                "file_size",
+                "duration_seconds",
+                "file_url",
+                "privacy_level",
+            ]
+        )
 
         profile.video_url = stream_url
         profile.video_cv_url = stream_url
@@ -938,23 +984,28 @@ class CVUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from django.core.files.storage import default_storage
+        from .cloud_storage import (
+            MediaStorageUnavailableError,
+            safe_delete_local_media,
+            save_uploaded_media,
+        )
 
         profile, _ = GraduateProfile.objects.get_or_create(user=request.user)
 
         # حذف الملف القديم لتجنب تراكم الملفات المهجورة
-        if profile.cv_file and "/media/" in profile.cv_file:
-            old_rel = profile.cv_file.split("/media/", 1)[-1]
-            if default_storage.exists(old_rel):
-                try:
-                    default_storage.delete(old_rel)
-                except Exception:
-                    pass
+        safe_delete_local_media(profile.cv_file)
 
         ext = os.path.splitext(cv_file.name)[1].lower()
         clean_name = f"cvs/cv_{profile.id}_{uuid.uuid4().hex[:8]}{ext}"
-        saved_path = default_storage.save(clean_name, cv_file)
-        file_url = default_storage.url(saved_path)
+        try:
+            file_url = save_uploaded_media(
+                cv_file, clean_name, request=request, absolute_local_url=False
+            )
+        except MediaStorageUnavailableError as exc:
+            return Response(
+                {"error": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
         profile.cv_file = file_url
         profile.cv_file_url = file_url
@@ -1067,9 +1118,9 @@ class ImageUploadView(APIView):
         raw_url = str(request.data.get("image_url") or "").strip()
 
         if not image_file and raw_url:
-            if len(raw_url) > 255:
+            if len(raw_url) > 500:
                 return Response(
-                    {"error": "طول رابط الصورة يتجاوز الحد المسموح به (255 حرفاً)."},
+                    {"error": "طول رابط الصورة يتجاوز الحد المسموح به (500 حرف)."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             if raw_url.lower().startswith(("javascript:", "data:", "vbscript:")):
@@ -1156,68 +1207,52 @@ class ImageUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from django.core.files.storage import default_storage
+        from .cloud_storage import (
+            MediaStorageUnavailableError,
+            safe_delete_local_media,
+            save_uploaded_media,
+        )
 
         ext = os.path.splitext(image_file.name)[1].lower()
 
-        if upload_type == "logo" and hasattr(request.user, "company_profile"):
-            old_logo = getattr(request.user.company_profile, "logo_url", "")
-            if old_logo and "/media/" in old_logo:
-                old_rel = old_logo.split("/media/", 1)[-1]
-                if default_storage.exists(old_rel):
-                    try:
-                        default_storage.delete(old_rel)
-                    except Exception:
-                        pass
-            clean_name = f"logos/logo_{request.user.id}_{uuid.uuid4().hex[:8]}{ext}"
-            saved_path = default_storage.save(clean_name, image_file)
-            raw_url = default_storage.url(saved_path)
-            file_url = (
-                request.build_absolute_uri(raw_url)
-                if raw_url.startswith("/")
-                else raw_url
-            )
-            request.user.company_profile.logo_url = file_url
-            request.user.company_profile.logo = file_url
-            request.user.company_profile.save(update_fields=["logo_url"])
-        elif upload_type == "profile" and hasattr(request.user, "graduate_profile"):
-            old_img = getattr(request.user.graduate_profile, "profile_image", "")
-            if old_img and "/media/" in old_img:
-                old_rel = old_img.split("/media/", 1)[-1]
-                if default_storage.exists(old_rel):
-                    try:
-                        default_storage.delete(old_rel)
-                    except Exception:
-                        pass
-            clean_name = f"profiles/img_{request.user.id}_{uuid.uuid4().hex[:8]}{ext}"
-            saved_path = default_storage.save(clean_name, image_file)
-            raw_url = default_storage.url(saved_path)
-            file_url = (
-                request.build_absolute_uri(raw_url)
-                if raw_url.startswith("/")
-                else raw_url
-            )
-            request.user.graduate_profile.profile_image = file_url
-            request.user.graduate_profile.save(update_fields=["profile_image"])
-        elif upload_type in ["project", "projects"]:
-            clean_name = f"projects/proj_{request.user.id}_{uuid.uuid4().hex[:8]}{ext}"
-            saved_path = default_storage.save(clean_name, image_file)
-            raw_url = default_storage.url(saved_path)
-            file_url = (
-                request.build_absolute_uri(raw_url)
-                if raw_url.startswith("/")
-                else raw_url
-            )
-        else:
-            clean_name = (
-                f"uploads/{upload_type}_{request.user.id}_{uuid.uuid4().hex[:8]}{ext}"
-            )
-            saved_path = default_storage.save(clean_name, image_file)
-            raw_url = default_storage.url(saved_path)
-            file_url = (
-                request.build_absolute_uri(raw_url)
-                if raw_url.startswith("/")
-                else raw_url
+        try:
+            if upload_type == "logo" and hasattr(request.user, "company_profile"):
+                safe_delete_local_media(
+                    getattr(request.user.company_profile, "logo_url", "")
+                )
+                clean_name = f"logos/logo_{request.user.id}_{uuid.uuid4().hex[:8]}{ext}"
+                file_url = save_uploaded_media(
+                    image_file, clean_name, request=request, absolute_local_url=True
+                )
+                request.user.company_profile.logo_url = file_url
+                request.user.company_profile.logo = file_url
+                request.user.company_profile.save(update_fields=["logo_url"])
+            elif upload_type == "profile" and hasattr(request.user, "graduate_profile"):
+                safe_delete_local_media(
+                    getattr(request.user.graduate_profile, "profile_image", "")
+                )
+                clean_name = f"profiles/img_{request.user.id}_{uuid.uuid4().hex[:8]}{ext}"
+                file_url = save_uploaded_media(
+                    image_file, clean_name, request=request, absolute_local_url=True
+                )
+                request.user.graduate_profile.profile_image = file_url
+                request.user.graduate_profile.save(update_fields=["profile_image"])
+            elif upload_type in ["project", "projects"]:
+                clean_name = f"projects/proj_{request.user.id}_{uuid.uuid4().hex[:8]}{ext}"
+                file_url = save_uploaded_media(
+                    image_file, clean_name, request=request, absolute_local_url=True
+                )
+            else:
+                clean_name = (
+                    f"uploads/{upload_type}_{request.user.id}_{uuid.uuid4().hex[:8]}{ext}"
+                )
+                file_url = save_uploaded_media(
+                    image_file, clean_name, request=request, absolute_local_url=True
+                )
+        except MediaStorageUnavailableError as exc:
+            return Response(
+                {"error": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
         return Response(

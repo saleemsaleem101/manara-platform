@@ -164,6 +164,24 @@ STATIC_ROOT = BASE_DIR / 'staticfiles_build' / 'static'
 MEDIA_URL  = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# إعدادات التخزين السحابي الدائم عبر Supabase Storage (للنشر على Vercel Serverless)
+SUPABASE_URL = config(
+    'SUPABASE_URL', default=config('VITE_SUPABASE_URL', default='')
+).strip()
+SUPABASE_STORAGE_KEY = (
+    config('SUPABASE_SERVICE_ROLE_KEY', default='').strip()
+    or config('SUPABASE_KEY', default='').strip()
+    or config('SUPABASE_ANON_KEY', default='').strip()
+    or config('VITE_SUPABASE_ANON_KEY', default='').strip()
+)
+SUPABASE_ASSETS_BUCKET = (
+    config(
+        'SUPABASE_ASSETS_BUCKET',
+        default=config('VITE_SUPABASE_ASSETS_BUCKET', default='videos'),
+    ).strip()
+    or 'videos'
+)
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Custom User Model

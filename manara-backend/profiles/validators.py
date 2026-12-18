@@ -132,10 +132,10 @@ def validateFile(file, max_size_mb: int = 20, allowed_content_types: set[str] | 
 
 
 def store_cr_document_file(company, uploaded_file) -> tuple[bool, str]:
-    """التحقق من ملف السجل التجاري وحفظه وربطه بحساب المنشأة (FR-02, FR-27)."""
+    """التحقق من ملف السجل التجاري وحفظه (سحابياً أو محلياً) وربطه بحساب المنشأة (FR-02, FR-27)."""
     import os
     import uuid
-    from django.core.files.storage import default_storage
+    from .cloud_storage import MediaStorageUnavailableError, save_uploaded_media
 
     allowed_types = ALLOWED_DOCUMENT_TYPES | ALLOWED_IMAGE_TYPES
     is_valid, err = validate_file(
@@ -148,8 +148,12 @@ def store_cr_document_file(company, uploaded_file) -> tuple[bool, str]:
 
     ext = os.path.splitext(uploaded_file.name)[1].lower()
     clean_name = f"cr_docs/cr_{company.id}_{uuid.uuid4().hex[:8]}{ext}"
-    saved_path = default_storage.save(clean_name, uploaded_file)
-    doc_url = default_storage.url(saved_path)
+    try:
+        doc_url = save_uploaded_media(
+            uploaded_file, clean_name, absolute_local_url=False
+        )
+    except MediaStorageUnavailableError as exc:
+        return False, str(exc)
 
     company.cr_document_url = doc_url
     # الحفاظ على حالة REJECTED حتى تؤكد الشركة إعادة التقديم مع رقم السجل المصحح (P1-6)
