@@ -553,8 +553,8 @@ class Application(models.Model):
         return self
 
     ALLOWED_TRANSITIONS = {
-        "SUBMITTED": frozenset({"UNDER_REVIEW", "SHORTLISTED", "ACCEPTED", "HIRED", "REJECTED"}),
-        "UNDER_REVIEW": frozenset({"SHORTLISTED", "ACCEPTED", "HIRED", "REJECTED"}),
+        "SUBMITTED": frozenset({"UNDER_REVIEW", "SHORTLISTED", "REJECTED"}),
+        "UNDER_REVIEW": frozenset({"SHORTLISTED", "REJECTED"}),
         "SHORTLISTED": frozenset({"UNDER_REVIEW", "ACCEPTED", "HIRED", "REJECTED"}),
         "ACCEPTED": frozenset({"HIRED"}),
         "HIRED": frozenset(),
