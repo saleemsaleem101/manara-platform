@@ -209,23 +209,30 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
                     data['years_of_experience'] = f'{int(months_val)} أشهر'
                 else:
                     data['years_of_experience'] = f'{round(months_val, 1)} أشهر'
-        name_val = data.get('full_name') or data.get('name')
-        if name_val:
-            parts = str(name_val).strip().split(' ', 1)
-            data['first_name'] = parts[0]
-            data['last_name'] = parts[1] if len(parts) > 1 else ''
+        has_name_input = 'full_name' in data or 'name' in data
+        if has_name_input:
+            raw_name = data.get('full_name') if 'full_name' in data else data.get('name')
+            if raw_name is not None:
+                parts = [p for p in str(raw_name).strip().split() if p]
+                if len(parts) < 4:
+                    raise serializers.ValidationError({
+                        'full_name': 'يجب إدخال الاسم الرباعي كاملاً.'
+                    })
+                data['first_name'] = parts[0]
+                data['last_name'] = ' '.join(parts[1:])
         return super().to_internal_value(data)
 
     def update(self, instance, validated_data):
         request = self.context.get('request')
         name_val = self.initial_data.get('full_name') or self.initial_data.get('name')
+        clean_name = ' '.join(str(name_val).strip().split()) if name_val else None
         phone_val = self.initial_data.get('phone')
         clean_phone = str(phone_val).strip() if phone_val is not None else None
         user = getattr(instance, 'user', None) or (request.user if request else None)
-        if user and (name_val or clean_phone is not None):
+        if user and (clean_name or clean_phone is not None):
             update_fields = []
-            if name_val and user.name != str(name_val).strip():
-                user.name = str(name_val).strip()
+            if clean_name and user.name != clean_name:
+                user.name = clean_name
                 update_fields.append('name')
             if clean_phone is not None and user.phone != clean_phone:
                 user.phone = clean_phone

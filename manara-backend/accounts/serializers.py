@@ -78,6 +78,16 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'privacy_accepted': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإتمام التسجيل.'
             })
+        if role == 'GRADUATE':
+            uni = str(attrs.get('university') or '').strip()
+            spec = str(attrs.get('specialization') or attrs.get('major') or '').strip()
+            missing_grad_fields = {}
+            if not uni:
+                missing_grad_fields['university'] = 'يرجى تحديد الجامعة.'
+            if not spec:
+                missing_grad_fields['major'] = 'يرجى تحديد التخصص الأكاديمي.'
+            if missing_grad_fields:
+                raise serializers.ValidationError(missing_grad_fields)
         return attrs
 
     @transaction.atomic
