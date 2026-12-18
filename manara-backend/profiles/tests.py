@@ -1197,6 +1197,85 @@ class GraduateProfileSyncCompatibilityTests(TestCase):
         self.assertEqual(self.profile.first_name, 'أحمد')
         self.assertEqual(self.profile.last_name, 'محمد علي السالمي')
 
+    def test_company_logo_cloud_storage_readonly_fs_guard_and_500_char_url(self):
+        """دعم الرفع السحابي للشعار عبر Supabase، ومنع 500 عند قرص للقراءة فقط، وقبول رابط حتى 500 حرف."""
+        from unittest.mock import MagicMock, patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from profiles.models import Company
+
+        co_user = User.objects.create_user(
+            email='logo_cloud_co@manara.edu.ye',
+            name='شركة الشعار السحابي',
+            role='COMPANY',
+            password='SecurePassword@2026',
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        company = Company.objects.create(
+            user=co_user,
+            company_name='شركة الشعار السحابي',
+            commercial_reg='CR-LOGO-CLOUD-01',
+            verification_status='APPROVED',
+        )
+        co_client = APIClient()
+        co_client.force_authenticate(user=co_user)
+        png_bytes = b'\x89PNG\r\n\x1a\n' + b'\x00' * 32
+
+        # 1. الرفع السحابي عبر Supabase Storage يحفظ رابط HTTPS دائم دون لمس القرص المحلي
+        fake_resp = MagicMock()
+        fake_resp.status = 200
+        fake_resp.__enter__.return_value = fake_resp
+        fake_resp.__exit__.return_value = False
+
+        with override_settings(
+            SUPABASE_URL='https://demo.supabase.co',
+            SUPABASE_STORAGE_KEY='sb_test_key',
+            SUPABASE_ASSETS_BUCKET='videos',
+        ), patch('profiles.cloud_storage.urllib.request.urlopen', return_value=fake_resp):
+            logo_file = SimpleUploadedFile('logo.png', png_bytes, content_type='image/png')
+            res_cloud = co_client.post(
+                '/api/profiles/upload/image/',
+                {'image': logo_file, 'type': 'logo'},
+                format='multipart',
+            )
+        self.assertEqual(res_cloud.status_code, 201)
+        self.assertTrue(
+            res_cloud.data['image_url'].startswith(
+                'https://demo.supabase.co/storage/v1/object/public/videos/logos/'
+            )
+        )
+        company.refresh_from_db()
+        self.assertEqual(company.logo_url, res_cloud.data['image_url'])
+
+        # 2. عند تعذر الكتابة على قرص للقراءة فقط (Vercel بدون مفاتيح سحابة) يعيد 503 لا 500
+        with override_settings(
+            SUPABASE_URL='',
+            SUPABASE_STORAGE_KEY='',
+        ), patch(
+            'profiles.cloud_storage.default_storage.save',
+            side_effect=OSError(30, 'Read-only file system'),
+        ):
+            logo_file_ro = SimpleUploadedFile('logo2.png', png_bytes, content_type='image/png')
+            res_ro = co_client.post(
+                '/api/profiles/upload/image/',
+                {'image': logo_file_ro, 'type': 'logo'},
+                format='multipart',
+            )
+        self.assertEqual(res_ro.status_code, 503)
+        self.assertIn('Supabase Storage', res_ro.data.get('error', ''))
+
+        # 3. قبول رابط JSON بطول 320 حرفاً (أكبر من 255 وأقل من 500)
+        long_url = 'https://cdn.manarah.ye/logos/' + ('a' * 280) + '.png'
+        res_long = co_client.post(
+            '/api/profiles/upload/image/',
+            {'image_url': long_url, 'type': 'logo'},
+            format='json',
+        )
+        self.assertEqual(res_long.status_code, 201)
+        company.refresh_from_db()
+        self.assertEqual(company.logo_url, long_url)
+
 
 
 

@@ -1785,6 +1785,37 @@ class JobsPhase1FiveSprintsFixTests(TestCase):
         )
         self.assertEqual(res_add_soft.status_code, 201)
 
+    def test_job_detail_and_company_mine_both_return_active_applicants_count(self):
+        """توحيد عداد المتقدمين النشطين (باستثناء WITHDRAWN) في /api/jobs/mine/ و/api/jobs/<id>/."""
+        grad2_user = User.objects.create_user(
+            email="p1_grad2_cnt@manara.com",
+            name="P1 Grad Two Count",
+            role="GRADUATE",
+            password="Password123!",
+            email_verified=True,
+        )
+        gp1 = GraduateProfile.objects.get(user=self.grad_user)
+        gp2 = GraduateProfile.objects.create(
+            user=grad2_user,
+            specialization="Computer Science",
+            qualification_level="BACHELOR",
+        )
+        Application.objects.create(job=self.job, profile=gp1, status="SUBMITTED")
+        Application.objects.create(job=self.job, profile=gp2, status="WITHDRAWN")
+
+        self.client.force_authenticate(user=self.owner_user)
+        res_detail = self.client.get(f"/api/jobs/{self.job.id}/")
+        self.assertEqual(res_detail.status_code, 200)
+        self.assertEqual(res_detail.data["applicants_count"], 1)
+        self.assertEqual(res_detail.data["applications_count"], 1)
+
+        res_mine = self.client.get("/api/jobs/mine/")
+        self.assertEqual(res_mine.status_code, 200)
+        rows = res_mine.data["results"] if isinstance(res_mine.data, dict) else res_mine.data
+        job_row = next(r for r in rows if r["id"] == self.job.id)
+        self.assertEqual(job_row["applicants_count"], 1)
+        self.assertEqual(job_row["applications_count"], 1)
+
 
 
 
