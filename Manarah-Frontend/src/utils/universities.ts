@@ -26,6 +26,16 @@ export const YEMEN_CITIES: readonly string[] = [
   'مأرب',
 ] as const
 
+export const COMPANY_INDUSTRIES: readonly string[] = [
+  'تقنية المعلومات والبرمجيات',
+  'الاتصالات وتقنية الشبكات',
+  'الخدمات المالية والمصرفية',
+  'التجارة الإلكترونية واللوجستيات',
+  'الاستشارات والحلول المؤسسية',
+  'التسويق والإعلام الرقمي',
+  'التعليم والتدريب',
+] as const
+
 export function isCustomOptionValue(
   value: string | undefined | null,
   options: readonly string[]

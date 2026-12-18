@@ -5,6 +5,7 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { TermsPrivacyModal } from '../components/TermsPrivacyModal'
 import { api } from '../services/api'
 import { validatePassword } from '../utils/validators'
+import { COMPANY_INDUSTRIES, YEMEN_CITIES } from '../utils/universities'
 
 export const CompanyRegisterPage: React.FC = () => {
   const navigate = useNavigate()
@@ -20,11 +21,11 @@ export const CompanyRegisterPage: React.FC = () => {
   const [companyName, setCompanyName] = useState('')
   const [representativeName, setRepresentativeName] = useState('')
   const [commercialReg, setCommercialReg] = useState('')
-  const [website, setWebsite] = useState('https://www.yemen-tech.ye')
+  const [website, setWebsite] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
-  const [industry, setIndustry] = useState('تكنولوجيا المعلومات والبرمجيات')
-  const [location, setLocation] = useState('اليمن - صنعاء (حدة)')
+  const [industry, setIndustry] = useState('')
+  const [location, setLocation] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [agreeTerms, setAgreeTerms] = useState(false)
@@ -45,8 +46,10 @@ export const CompanyRegisterPage: React.FC = () => {
     commercialReg.trim() &&
     email.trim() &&
     phone.trim() &&
-    password.trim() &&
-    confirmPassword.trim() &&
+    industry.trim() &&
+    location.trim() &&
+    password.length > 0 &&
+    confirmPassword.length > 0 &&
     agreeTerms
   )
 
@@ -288,7 +291,7 @@ export const CompanyRegisterPage: React.FC = () => {
                       type="url"
                       value={website}
                       onChange={(e) => setWebsite(e.target.value)}
-                      placeholder=""
+                      placeholder="https://example.com"
                       className="w-full px-4 py-3 rounded-xl border border-[#E8DEC8] dark:border-slate-700 focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 text-sm font-mono bg-[#FAF7F2] dark:bg-slate-800 text-[#0F172A] dark:text-white text-start transition shadow-xs"
                       dir="ltr"
                     />
@@ -353,16 +356,18 @@ export const CompanyRegisterPage: React.FC = () => {
                     مجال عمل الشركة / القطاع <span className="text-rose-500">*</span>
                   </label>
                   <select
+                    required
                     value={industry}
                     onChange={(e) => setIndustry(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl border border-[#E8DEC8] dark:border-slate-700 focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 text-sm bg-[#FAF7F2] dark:bg-slate-800 text-[#0F172A] dark:text-white font-bold transition shadow-xs cursor-pointer"
                   >
-                    <option value="تكنولوجيا المعلومات والبرمجيات">تكنولوجيا المعلومات والبرمجيات</option>
-                    <option value="المصارف والبنوك والتمويل">المصارف والبنوك والتمويل</option>
-                    <option value="الاتصالات وتقنية الشبكات">الاتصالات وتقنية الشبكات</option>
-                    <option value="التجارة الإلكترونية والتوزيع">التجارة الإلكترونية والتوزيع</option>
-                    <option value="الاستشارات والحلول المؤسسية">الاستشارات والحلول المؤسسية</option>
-                    <option value="التعليم والتدريب">التعليم والتدريب</option>
+                    <option value="">اختر مجال العمل...</option>
+                    {COMPANY_INDUSTRIES.map((sector) => (
+                      <option key={sector} value={sector}>
+                        {sector}
+                      </option>
+                    ))}
+                    <option value="أخرى">أخرى</option>
                   </select>
                 </div>
 
@@ -370,14 +375,20 @@ export const CompanyRegisterPage: React.FC = () => {
                   <label className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-2">
                     المدينة والمقر الرئيسي <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="text"
+                  <select
                     required
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    placeholder=""
-                    className="w-full px-4 py-3 rounded-xl border border-[#E8DEC8] dark:border-slate-700 focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 text-sm bg-[#FAF7F2] dark:bg-slate-800 text-[#0F172A] dark:text-white transition shadow-xs"
-                  />
+                    className="w-full px-4 py-3 rounded-xl border border-[#E8DEC8] dark:border-slate-700 focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 text-sm bg-[#FAF7F2] dark:bg-slate-800 text-[#0F172A] dark:text-white font-bold transition shadow-xs cursor-pointer"
+                  >
+                    <option value="">اختر المدينة...</option>
+                    {YEMEN_CITIES.map((city) => (
+                      <option key={city} value={city}>
+                        {city}
+                      </option>
+                    ))}
+                    <option value="أخرى">أخرى</option>
+                  </select>
                 </div>
               </div>
 

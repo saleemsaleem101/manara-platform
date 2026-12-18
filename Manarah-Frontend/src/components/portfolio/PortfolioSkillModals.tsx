@@ -1,5 +1,5 @@
 import React from 'react'
-import type { GraduateSkill } from '../../types'
+import type { GraduateSkill, Skill } from '../../types'
 import { TAXONOMY_TRACKS } from '../../constants/skillsTaxonomy'
 
 export interface BatchSkillItem {
@@ -15,10 +15,14 @@ interface PortfolioSkillAddModalProps {
   modalSelectedTrack: string | null
   batchDefaultProficiency: string
   isSubmittingSkills: boolean
+  skillSearchQuery?: string
+  skillSearchResults?: Skill[]
+  isSearchingSkills?: boolean
+  onSkillSearchChange?: (query: string) => void
   onClose: () => void
   onSubmit: (e: React.FormEvent) => void
   onSelectTrack: (trackId: string | null) => void
-  onToggleSkillInBatch: (skName: string) => void
+  onToggleSkillInBatch: (skName: string, explicitId?: number) => void
   onToggleAllTrackSkills: (trackSkills: string[]) => void
   onSetSkillProficiencyInBatch: (skName: string, level: string) => void
   onRemoveSkillFromBatch: (skName: string) => void
@@ -33,6 +37,10 @@ export const PortfolioSkillAddModal: React.FC<PortfolioSkillAddModalProps> = ({
   modalSelectedTrack,
   batchDefaultProficiency,
   isSubmittingSkills,
+  skillSearchQuery = '',
+  skillSearchResults = [],
+  isSearchingSkills = false,
+  onSkillSearchChange,
   onClose,
   onSubmit,
   onSelectTrack,
@@ -127,6 +135,75 @@ export const PortfolioSkillAddModal: React.FC<PortfolioSkillAddModalProps> = ({
                 </span>
               </div>
             )}
+
+            <div className="p-3 rounded-2xl bg-white dark:bg-slate-800/80 border border-[#E8DEC8] dark:border-slate-700 space-y-2.5">
+              <div className="relative">
+                <input
+                  type="search"
+                  value={skillSearchQuery}
+                  onChange={(e) => onSkillSearchChange?.(e.target.value)}
+                  placeholder="ابحث بالاسم أو المترادف (مثل: JS، K8s، React، أو مهارات مضافة من الإدارة)..."
+                  aria-label="البحث في دليل المهارات والمترادفات"
+                  className="w-full h-10 px-3.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-900 text-[12px] font-semibold text-[#0F172A] dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0284C7] transition"
+                />
+                {skillSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => onSkillSearchChange?.('')}
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                    aria-label="مسح البحث"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              {skillSearchQuery.trim() && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-[#64748B] dark:text-slate-400">
+                    {isSearchingSkills
+                      ? 'جاري البحث في الدليل والمترادفات...'
+                      : `نتائج البحث من القاموس المعتمد (${skillSearchResults.length}):`}
+                  </div>
+                  {!isSearchingSkills && skillSearchResults.length === 0 ? (
+                    <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                      لم يُعثر على مهارة مطابقة في القاموس أو المترادفات لـ «{skillSearchQuery}».
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1">
+                      {skillSearchResults.map((sk) => {
+                        const isSelected = selectedSkillsBatch.some(
+                          (s) => s.name.toLowerCase() === sk.name.toLowerCase()
+                        )
+                        const alreadyInProfile = graduateSkills.some(
+                          (gs) => (gs.skill_name || '').toLowerCase() === sk.name.toLowerCase()
+                        )
+                        return (
+                          <button
+                            key={sk.id}
+                            type="button"
+                            onClick={() => onToggleSkillInBatch(sk.name, sk.id)}
+                            className={`px-3 py-1.5 rounded-xl text-[11.5px] font-bold transition cursor-pointer border flex items-center gap-1.5 ${
+                              isSelected
+                                ? 'bg-[#0284C7] text-white border-[#0284C7] font-black ring-2 ring-sky-300 dark:ring-sky-600'
+                                : alreadyInProfile
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 hover:border-[#0284C7]'
+                                  : 'bg-[#FAF7F2] dark:bg-slate-900 text-[#0F172A] dark:text-slate-200 border-[#E8DEC8] dark:border-slate-700 hover:border-[#0284C7]'
+                            }`}
+                          >
+                            <span>{sk.name}</span>
+                            <span className="text-[9.5px] opacity-75">
+                              ({sk.category === 'SOFT' ? 'شخصية' : 'تقنية'})
+                            </span>
+                            <span>{isSelected ? '✓' : '+'}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/80 border border-[#E8DEC8] dark:border-slate-700">
               {modalSelectedTrack === null ? (

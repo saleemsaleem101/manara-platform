@@ -241,11 +241,13 @@ export const api = {
     return (result as { profile?: BackendProfile }).profile || (result as BackendProfile)
   },
 
-  // 7. استرجاع دليل المهارات المعتمدة (Screen 07 / FR-06)
-  async getSkills(category?: string): Promise<Skill[]> {
-    const endpoint = category
-      ? `/profiles/skills/?category=${category}`
-      : '/profiles/skills/'
+  // 7. استرجاع دليل المهارات المعتمدة والبحث بالمترادفات SKILL_ALIASES (Screen 07 / FR-06)
+  async getSkills(category?: string, search?: string): Promise<Skill[]> {
+    const params = new URLSearchParams()
+    if (category) params.set('category', category)
+    if (search && search.trim()) params.set('search', search.trim())
+    const qs = params.toString()
+    const endpoint = qs ? `/profiles/skills/?${qs}` : '/profiles/skills/'
     const data = await request<Skill[] | { results: Skill[] }>(endpoint)
     return Array.isArray(data) ? data : data.results || []
   },

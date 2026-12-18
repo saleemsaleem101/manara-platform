@@ -16,6 +16,7 @@ export const CompanyVerificationStatusPage: React.FC = () => {
   // Resubmission State for REJECTED status
   const [resubmitCR, setResubmitCR] = useState('')
   const [resubmitDocUrl, setResubmitDocUrl] = useState('')
+  const [pendingCrFile, setPendingCrFile] = useState<File | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
@@ -41,23 +42,46 @@ export const CompanyVerificationStatusPage: React.FC = () => {
 
   const handleResubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!resubmitCR) return
+    const cleanCR = resubmitCR.trim()
+    if (!cleanCR) return
 
     try {
       setIsSubmitting(true)
+      let docUrlToSubmit = resubmitDocUrl
+      if (pendingCrFile) {
+        const upRes = await api.uploadCRDocumentWithCloudFallback(pendingCrFile)
+        if (upRes.cr_document_url) {
+          docUrlToSubmit = upRes.cr_document_url
+          setResubmitDocUrl(upRes.cr_document_url)
+        }
+      }
       await api.submitCompanyVerification({
-        commercial_reg: resubmitCR,
-        cr_document_url: resubmitDocUrl || undefined,
+        commercial_reg: cleanCR,
+        cr_document_url: docUrlToSubmit || undefined,
       })
+      setPendingCrFile(null)
       setFeedback({ text: 'تمت إعادة تقديم وثائق السجل التجاري للمراجعة بنجاح ✓', type: 'success' })
       await refreshProfile()
-      fetchStatus()
+      await fetchStatus()
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
       setFeedback({ text: msg || 'فشل إعادة إرسال طلب الاعتماد', type: 'error' })
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  const handleRejectedFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    if (file.size > 10 * 1024 * 1024) {
+      setFeedback({ text: 'حجم الوثيقة يتجاوز الحد المسموح به: 10 ميجابايت كحد أقصى.', type: 'error' })
+      return
+    }
+    setPendingCrFile(file)
+    setFeedback({ text: `تم اختيار الملف "${file.name}" — اضغط «إعادة تقديم طلب الاعتماد» لإرسال الملف ورقم السجل معاً.`, type: 'success' })
   }
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -366,10 +390,15 @@ export const CompanyVerificationStatusPage: React.FC = () => {
                       </label>
                       <input
                         type="file"
-                        accept="image/jpeg,image/png,application/pdf"
-                        onChange={handleFileUpload}
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        onChange={handleRejectedFileSelect}
                         className="w-full text-xs text-[#6C4F3D] dark:text-slate-400 file:ms-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-[11px] file:font-black file:bg-[#0284C7] dark:file:bg-[#0284C7] file:text-white hover:file:bg-[#0369A1] transition cursor-pointer"
                       />
+                      {pendingCrFile && (
+                        <p className="mt-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                          ✓ ملف جاهز للإرسال: {pendingCrFile.name}
+                        </p>
+                      )}
                     </div>
                   </div>
 

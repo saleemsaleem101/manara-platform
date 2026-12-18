@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import type { GraduateSkill } from '../../types'
-import { TAXONOMY_TRACKS } from '../../constants/skillsTaxonomy'
+import { TAXONOMY_TRACKS, TOTAL_TAXONOMY_SKILLS } from '../../constants/skillsTaxonomy'
 
 interface PortfolioSkillsSectionProps {
   graduateSkills: GraduateSkill[]
@@ -87,8 +87,16 @@ export const PortfolioSkillsSection: React.FC<PortfolioSkillsSectionProps> = ({
             1. المهارات المعتمدة (التقنية والشخصية)
           </h2>
         </div>
-        <span className="px-3.5 py-1 rounded-full text-[11px] font-bold bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-[#BAE6FD] dark:border-sky-800">
-          بيانات المهارات مكتملة ✓
+        <span
+          className={`px-3.5 py-1 rounded-full text-[11px] font-bold border ${
+            techSkills.length > 0
+              ? 'bg-[#E0F2FE] dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border-[#BAE6FD] dark:border-sky-800'
+              : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+          }`}
+        >
+          {techSkills.length > 0
+            ? `مهاراتك المسجلة (${techSkills.length} / 15 تقنية) ✓`
+            : 'لم تُضف مهارات تقنية بعد'}
         </span>
       </div>
 
@@ -102,7 +110,7 @@ export const PortfolioSkillsSection: React.FC<PortfolioSkillsSectionProps> = ({
                 دليل المهارات المهيكلة المعتمد لكلية الحاسبات والهندسة (Predefined Taxonomy)
               </h4>
               <p className="text-[11px] text-[#0284C7] dark:text-sky-400 font-semibold">
-                149 مهارة ولغة برمجية معتمدة تغطي كافة مسارات وأقسام كلية الحاسبات والهندسة بالكامل
+                {TOTAL_TAXONOMY_SKILLS} مهارة ولغة برمجية معتمدة تغطي كافة مسارات وأقسام كلية الحاسبات والهندسة بالكامل
               </p>
             </div>
           </div>
@@ -111,12 +119,17 @@ export const PortfolioSkillsSection: React.FC<PortfolioSkillsSectionProps> = ({
             onClick={() => setShowFullTaxonomyExplorer(!showFullTaxonomyExplorer)}
             className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 text-[11px] font-bold text-[#0284C7] dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-slate-700 transition cursor-pointer flex items-center gap-1.5 shadow-xs"
           >
-            <span>{showFullTaxonomyExplorer ? 'إخفاء تفاصيل الدليل ▲' : 'استعراض تصنيفات الدليل الشامل (149 مهارة) ▼'}</span>
+            <span>
+              {showFullTaxonomyExplorer
+                ? 'إخفاء تفاصيل الدليل ▲'
+                : `استعراض تصنيفات الدليل الشامل (${TOTAL_TAXONOMY_SKILLS} مهارة) ▼`}
+            </span>
           </button>
         </div>
 
         <p className="text-[#475569] dark:text-slate-300 text-[11.5px] leading-relaxed mt-2.5">
-          تعتمد المنصة دليلاً مهيكلاً شاملاً لكافة أقسام كلية الحاسبات والهندسة يمنع تباين المسميات اللغوية العشوائية ويوفر مدخلات قياسية ذات معرفات فريدة لخوارزمية المطابقة الموزونة (معامل تغطية المهارات التقنية غير المتماثل بدون عقوبة للإضافات وبسقف أقصى 15 مهارة تقنية). يشمل الدليل: 22 لغة برمجة وأنظمة أساسية، 23 تقنية لهندسة البرمجيات والويب، 12 مجالاً للذكاء الاصطناعي وعلم البيانات، 14 تخصصاً للأمن السيبراني والشبكات، 11 مجالاً لهندسة الحاسوب والأنظمة المدمجة و IoT، 22 أداة لقواعد البيانات والسحابة و DevOps، و 10 مهارات قيادية وهندسية.
+          تعتمد المنصة دليلاً مهيكلاً شاملاً لكافة أقسام كلية الحاسبات والهندسة يمنع تباين المسميات اللغوية العشوائية ويوفر مدخلات قياسية ذات معرفات فريدة لخوارزمية المطابقة الموزونة (معامل تغطية المهارات التقنية غير المتماثل بدون عقوبة للإضافات وبسقف أقصى 15 مهارة تقنية). يشمل الدليل ({TOTAL_TAXONOMY_SKILLS} مهارة):{' '}
+          {TAXONOMY_TRACKS.map((t) => `${t.skills.length} في ${t.name}`).join('، ')}.
         </p>
 
         {showFullTaxonomyExplorer && (

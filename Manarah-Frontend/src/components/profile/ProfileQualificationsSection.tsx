@@ -3,6 +3,29 @@ import type { MajorItem, QualificationItem, QualificationLevel } from '../../typ
 import { QUALIFICATION_OPTIONS, getQualificationLabel } from '../../utils/qualifications'
 import { YEMEN_UNIVERSITIES, isCustomOptionValue } from '../../utils/universities'
 
+/**
+ * تطبيع قيمة الخبرة النصية/الرقمية (مثل "18 أشهر" أو "2 سنة" أو "حديث التخرج") إلى رقم سنوات
+ * صالح لحقل <input type="number"> حتى لا يُفرغ المتصفح القيمة ويعطّل الحفظ.
+ */
+export function normalizeExperienceYearsForInput(raw: string | number | undefined | null): string {
+  if (raw === undefined || raw === null) return '0'
+  const text = String(raw).trim()
+  if (!text) return ''
+  if (/^\d+(?:\.\d+)?$/.test(text)) return text
+  if (text.includes('حديث') || text.includes('بدون') || text.includes('لا يوجد') || text.includes('صفر')) {
+    return '0'
+  }
+  const numMatch = text.match(/\d+(?:\.\d+)?/)
+  if (!numMatch) return '0'
+  const num = parseFloat(numMatch[0])
+  if (!Number.isFinite(num) || num < 0) return '0'
+  if (text.includes('شهر') || text.includes('أشهر') || text.includes('شهور')) {
+    const years = Math.round((num / 12) * 10) / 10
+    return String(years)
+  }
+  return String(num)
+}
+
 interface ProfileQualificationsSectionProps {
   university: string
   major: string
@@ -206,11 +229,12 @@ export const ProfileQualificationsSection: React.FC<ProfileQualificationsSection
           <input
             type="number"
             min="0"
-            max="20"
+            max="50"
+            step="0.1"
             required
             id="input-experience"
             placeholder="0 للحديث التخرج"
-            value={experienceYears}
+            value={normalizeExperienceYearsForInput(experienceYears)}
             onChange={(e) => onFieldChange('experienceYears', e.target.value)}
             className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-[13px] font-semibold text-[#0F172A] dark:text-white font-mono focus:outline-none focus:border-[#38BDF8] transition"
           />

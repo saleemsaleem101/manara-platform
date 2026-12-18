@@ -31,8 +31,20 @@ export const PortfolioVideoSidebarCard: React.FC<PortfolioVideoSidebarCardProps>
       <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl p-6 border border-[#E8DEC8] dark:border-slate-800 shadow-sm transition-all">
         <div className="flex items-center justify-between pb-3.5 border-b border-[#E8DEC8]/60 dark:border-slate-800 mb-4">
           <h2 className="text-[15px] font-black text-[#0F172A] dark:text-white">3. الفيديو التعريفي المهني</h2>
-          <span className="text-[11px] font-bold text-[#0284C7] dark:text-sky-300 bg-[#E0F2FE] dark:bg-sky-950/60 px-2.5 py-0.5 rounded-full border border-[#BAE6FD] dark:border-sky-800">
-            معتمد وموثق ✓
+          <span
+            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+              hasUploadedVideo && videoInfo.video_verified
+                ? 'text-[#0284C7] dark:text-sky-300 bg-[#E0F2FE] dark:bg-sky-950/60 border-[#BAE6FD] dark:border-sky-800'
+                : hasUploadedVideo
+                  ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800'
+                  : 'text-[#64748B] dark:text-slate-400 bg-[#FAF7F2] dark:bg-slate-800 border-[#E8DEC8] dark:border-slate-700'
+            }`}
+          >
+            {hasUploadedVideo && videoInfo.video_verified
+              ? 'معتمد وموثق ✓'
+              : hasUploadedVideo
+                ? 'مرفق (رابط خارجي)'
+                : 'اختياري — لم يُرفق بعد'}
           </span>
         </div>
 

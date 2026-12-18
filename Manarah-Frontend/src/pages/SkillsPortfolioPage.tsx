@@ -18,7 +18,7 @@ import {
   uploadVideoToSupabase,
   MAX_VIDEO_SIZE_BYTES,
 } from '../utils/supabaseStorage'
-import { TAXONOMY_TRACKS } from '../constants/skillsTaxonomy'
+import { TAXONOMY_TRACKS, findExactSkillByName } from '../constants/skillsTaxonomy'
 import { calculatePortfolioCompletion } from '../utils/qualifications'
 
 export const SkillsPortfolioPage: React.FC = () => {
@@ -38,9 +38,9 @@ export const SkillsPortfolioPage: React.FC = () => {
   const [qualificationsCount, setQualificationsCount] = useState(0)
   const [videoInfo, setVideoInfo] = useState<VideoCVInfo>({
     video_cv_url: '',
-    video_duration_seconds: 90,
+    video_duration_seconds: 0,
     video_visibility: 'COMPANIES_ONLY',
-    video_verified: true,
+    video_verified: false,
   })
 
   const [isLoading, setIsLoading] = useState(true)
@@ -57,6 +57,9 @@ export const SkillsPortfolioPage: React.FC = () => {
   const [batchDefaultProficiency, setBatchDefaultProficiency] = useState<string>('ADVANCED')
   const [isSubmittingSkills, setIsSubmittingSkills] = useState(false)
   const [modalSelectedTrack, setModalSelectedTrack] = useState<string | null>(null)
+  const [skillSearchQuery, setSkillSearchQuery] = useState('')
+  const [skillSearchResults, setSkillSearchResults] = useState<Skill[]>([])
+  const [isSearchingSkills, setIsSearchingSkills] = useState(false)
   const [projectModalTrack, setProjectModalTrack] = useState<string | null>(null)
   const [projectTechsList, setProjectTechsList] = useState<string[]>([])
 
@@ -115,17 +118,55 @@ export const SkillsPortfolioPage: React.FC = () => {
     fetchData()
   }, [])
 
-  const toggleSkillInBatch = (skName: string) => {
+  // البحث الحي في دليل المهارات والمترادفات (SKILL_ALIASES) والمهارات المضافة من الإدارة
+  useEffect(() => {
+    const q = skillSearchQuery.trim()
+    if (!showSkillModal || !q) {
+      setSkillSearchResults([])
+      setIsSearchingSkills(false)
+      return
+    }
+    let cancelled = false
+    setIsSearchingSkills(true)
+    const timer = setTimeout(async () => {
+      try {
+        const results = await api.getSkills(undefined, q)
+        if (!cancelled) {
+          setSkillSearchResults(results)
+        }
+      } catch {
+        if (!cancelled) {
+          const lower = q.toLowerCase()
+          setSkillSearchResults(availableSkills.filter((s) => s.name.toLowerCase().includes(lower)))
+        }
+      } finally {
+        if (!cancelled) setIsSearchingSkills(false)
+      }
+    }, 220)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [showSkillModal, skillSearchQuery, availableSkills])
+
+  const resolveSkillId = (skName: string, explicitId?: number): number | string => {
+    if (explicitId !== undefined) return explicitId
+    const found =
+      findExactSkillByName(skillSearchResults, skName) ||
+      findExactSkillByName(availableSkills, skName)
+    return found ? found.id : skName
+  }
+
+  const toggleSkillInBatch = (skName: string, explicitId?: number) => {
     setSelectedSkillsBatch((prev) => {
       const exists = prev.find((s) => s.name.toLowerCase() === skName.toLowerCase())
       if (exists) {
         return prev.filter((s) => s.name.toLowerCase() !== skName.toLowerCase())
       }
-      const found = availableSkills.find((s) => s.name.toLowerCase() === skName.toLowerCase() || s.name.includes(skName))
       return [
         ...prev,
         {
-          id: found ? found.id : skName,
+          id: resolveSkillId(skName, explicitId),
           name: skName,
           proficiency_level: batchDefaultProficiency,
         },
@@ -156,9 +197,8 @@ export const SkillsPortfolioPage: React.FC = () => {
         const result = [...prev]
         for (const sk of trackSkills) {
           if (!result.some((s) => s.name.toLowerCase() === sk.toLowerCase())) {
-            const found = availableSkills.find((s) => s.name.toLowerCase() === sk.toLowerCase() || s.name.includes(sk))
             result.push({
-              id: found ? found.id : sk,
+              id: resolveSkillId(sk),
               name: sk,
               proficiency_level: batchDefaultProficiency,
             })
@@ -170,13 +210,12 @@ export const SkillsPortfolioPage: React.FC = () => {
   }
 
   const openAddSkill = (presetSkillName?: string) => {
+    setSkillSearchQuery('')
+    setSkillSearchResults([])
     if (presetSkillName) {
-      const found = availableSkills.find(
-        (s) => s.name.toLowerCase() === presetSkillName.toLowerCase() || s.name.includes(presetSkillName)
-      )
       setSelectedSkillsBatch([
         {
-          id: found ? found.id : presetSkillName,
+          id: resolveSkillId(presetSkillName),
           name: presetSkillName,
           proficiency_level: batchDefaultProficiency,
         },
@@ -405,7 +444,7 @@ export const SkillsPortfolioPage: React.FC = () => {
     }
     const allowedTypes = ['video/mp4', 'video/webm', 'video/quicktime']
     if (!allowedTypes.includes(file.type)) {
-      setVideoFileError('صيغة الفيديو غير مدعومة. الصيغ المعتمدة: MP4, WebM فقط.')
+      setVideoFileError('صيغة الفيديو غير مدعومة. الصيغ المعتمدة: MP4, WebM, MOV.')
       setSelectedVideoFile(null)
       e.target.value = ''
       return
@@ -439,8 +478,10 @@ export const SkillsPortfolioPage: React.FC = () => {
           return
         }
 
+        const safeDuration = Math.min(180, Math.max(0, Number(videoDurationSecondsInput) || 0))
         let publicVideoUrl: string | null = null
-        if (isSupabaseStorageConfigured()) {
+        // لحماية الخصوصية (FR-09)، يُوجَّه الفيديو الخاص PRIVATE مباشرة عبر بوابة الخادم المحمية وليس الحاوية العامة
+        if (isSupabaseStorageConfigured() && videoVisibilityInput !== 'PRIVATE') {
           try {
             publicVideoUrl = await uploadVideoToSupabase(
               selectedVideoFile,
@@ -456,7 +497,7 @@ export const SkillsPortfolioPage: React.FC = () => {
           const res = await api.updateGraduateVideo({
             video_cv_url: publicVideoUrl,
             video_visibility: videoVisibilityInput,
-            video_duration_seconds: videoDurationSecondsInput || 90,
+            video_duration_seconds: safeDuration,
           })
           setVideoInfo(res)
           showNotification('تم رفع وتخزين الفيديو التعريفي السحابي بنجاح ✓')
@@ -464,7 +505,7 @@ export const SkillsPortfolioPage: React.FC = () => {
           setUploadProgress(40)
           const djangoRes = await api.uploadGraduateVideo(
             selectedVideoFile,
-            videoDurationSecondsInput || 90,
+            safeDuration,
             videoVisibilityInput
           )
           setUploadProgress(100)
@@ -475,22 +516,24 @@ export const SkillsPortfolioPage: React.FC = () => {
               (djangoRes.video_visibility as VideoCVInfo['video_visibility']) || videoVisibilityInput,
             video_verified: Boolean(djangoRes.video_verified ?? true),
           })
-          showNotification('تم رفع وتخزين الفيديو التعريفي عبر الخادم بنجاح ✓')
+          showNotification('تم رفع وتخزين الفيديو التعريفي عبر الخادم المحمي بنجاح ✓')
         }
       } else if (videoUploadTab === 'URL' && videoUrlInput.trim()) {
         const cleanUrl = videoUrlInput.trim()
+        const safeDuration = Math.min(180, Math.max(0, Number(videoDurationSecondsInput) || 0))
         const res = await api.updateGraduateVideo({
           video_cv_url: cleanUrl,
           video_visibility: videoVisibilityInput,
-          video_duration_seconds: videoDurationSecondsInput || 90,
+          video_duration_seconds: safeDuration,
         })
         setVideoInfo(res)
         showNotification('تم حفظ واعتماد رابط الفيديو التعريفي بنجاح ✓')
       } else {
+        const safeDuration = Math.min(180, Math.max(0, Number(videoDurationSecondsInput) || 0))
         const res = await api.updateGraduateVideo({
           video_cv_url: videoInfo.video_cv_url || undefined,
           video_visibility: videoVisibilityInput,
-          video_duration_seconds: videoDurationSecondsInput || 90,
+          video_duration_seconds: safeDuration,
         })
         setVideoInfo(res)
         showNotification('تم تحديث إعدادات وخصوصية الفيديو التعريفي بنجاح ✓')
@@ -653,7 +696,7 @@ export const SkillsPortfolioPage: React.FC = () => {
               const currentUrl = videoInfo.video_cv_url || ''
               setVideoUrlInput(currentUrl)
               setVideoVisibilityInput(videoInfo.video_visibility || 'COMPANIES_ONLY')
-              setVideoDurationSecondsInput(videoInfo.video_duration_seconds || 90)
+              setVideoDurationSecondsInput(videoInfo.video_duration_seconds || 0)
               setSelectedVideoFile(null)
               setVideoFileError(null)
               setUploadProgress(0)
@@ -672,7 +715,15 @@ export const SkillsPortfolioPage: React.FC = () => {
         modalSelectedTrack={modalSelectedTrack}
         batchDefaultProficiency={batchDefaultProficiency}
         isSubmittingSkills={isSubmittingSkills}
-        onClose={() => setShowSkillModal(false)}
+        skillSearchQuery={skillSearchQuery}
+        skillSearchResults={skillSearchResults}
+        isSearchingSkills={isSearchingSkills}
+        onSkillSearchChange={setSkillSearchQuery}
+        onClose={() => {
+          setShowSkillModal(false)
+          setSkillSearchQuery('')
+          setSkillSearchResults([])
+        }}
         onSubmit={handleAddSkill}
         onSelectTrack={setModalSelectedTrack}
         onToggleSkillInBatch={toggleSkillInBatch}

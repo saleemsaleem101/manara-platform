@@ -93,7 +93,7 @@ export const TAXONOMY_TRACKS: SkillTaxonomyTrack[] = [
   {
     id: 'DATABASES_CLOUD',
     name: 'قواعد البيانات والحوسبة السحابية و DevOps',
-    badge: '23 أداة',
+    badge: '24 أداة',
     icon: '☁️',
     desc: 'إدارة قواعد البيانات ونظم الكاش والحاويات والحوسبة السحابية وأتمتة النشر والتطبيقات الهجينة',
     skills: [
@@ -103,7 +103,7 @@ export const TAXONOMY_TRACKS: SkillTaxonomyTrack[] = [
       'Kubernetes (K8s)', 'CI/CD Pipelines (GitHub Actions / GitLab CI)', 'Linux System Administration',
       'AWS Cloud Services', 'Microsoft Azure', 'Google Cloud Platform (GCP)',
       'Infrastructure as Code (Terraform)', 'Nginx & Reverse Proxy Architecture', 'Flutter & Dart',
-      'React Native', 'Android Native (Kotlin)', 'iOS Native (Swift)',
+      'React Native', 'Android Native (Kotlin)', 'iOS Native (Swift)', 'Mobile UI/UX Design & Figma',
     ],
   },
   {
@@ -121,6 +121,20 @@ export const TAXONOMY_TRACKS: SkillTaxonomyTrack[] = [
     ],
   },
 ]
+
+export const TOTAL_TAXONOMY_SKILLS: number = TAXONOMY_TRACKS.reduce(
+  (sum, track) => sum + track.skills.length,
+  0
+)
+
+export function findExactSkillByName<T extends { name: string }>(
+  skills: readonly T[],
+  targetName: string
+): T | undefined {
+  const normalized = targetName.trim().toLowerCase()
+  if (!normalized) return undefined
+  return skills.find((s) => s.name.trim().toLowerCase() === normalized)
+}
 
 export const DEFAULT_CANONICAL_MAJORS: string[] = [
   'علوم الحاسوب',

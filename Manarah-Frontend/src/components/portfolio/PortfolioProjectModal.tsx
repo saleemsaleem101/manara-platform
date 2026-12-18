@@ -283,7 +283,7 @@ export const PortfolioProjectModal: React.FC<PortfolioProjectModalProps> = ({
 
           <div>
             <label className="block text-[12px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">
-              صورة توضيحية للمشروع (اختياري - JPG/PNG/WEBP بحد 5MB)
+              صورة توضيحية للمشروع (اختياري - JPG/PNG/WEBP/GIF بحد 5MB)
             </label>
             <input
               type="file"

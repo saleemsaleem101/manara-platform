@@ -4,6 +4,7 @@ import { Navbar } from '../components/Navbar'
 import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
 import { api } from '../services/api'
+import { COMPANY_INDUSTRIES, YEMEN_CITIES, isCustomOptionValue } from '../utils/universities'
 import type { CompanyProfile } from '../types'
 
 export const CompanyProfilePage: React.FC = () => {
@@ -272,13 +273,15 @@ export const CompanyProfilePage: React.FC = () => {
                     className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-[13px] font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
                   >
                     <option value="">اختر مجال العمل</option>
-                    <option value="تقنية المعلومات والبرمجيات">تقنية المعلومات والبرمجيات</option>
-                    <option value="الاتصالات والشبكات">الاتصالات والشبكات</option>
-                    <option value="الخدمات المالية والمصرفية">الخدمات المالية والمصرفية</option>
-                    <option value="التجارة الإلكترونية واللوجستيات">التجارة الإلكترونية واللوجستيات</option>
-                    <option value="التسويق والإعلام الرقمي">التسويق والإعلام الرقمي</option>
-                    <option value="التعليم والتدريب">التعليم والتدريب</option>
+                    {COMPANY_INDUSTRIES.map((sector) => (
+                      <option key={sector} value={sector}>
+                        {sector}
+                      </option>
+                    ))}
                     <option value="أخرى">أخرى</option>
+                    {isCustomOptionValue(form.industry, COMPANY_INDUSTRIES) && (
+                      <option value={form.industry}>{form.industry}</option>
+                    )}
                   </select>
                 </div>
 
@@ -294,14 +297,15 @@ export const CompanyProfilePage: React.FC = () => {
                     className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-[13px] font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
                   >
                     <option value="">اختر المدينة</option>
-                    <option value="صنعاء">صنعاء</option>
-                    <option value="عدن">عدن</option>
-                    <option value="تعز">تعز</option>
-                    <option value="حضرموت (المكلا)">حضرموت (المكلا)</option>
-                    <option value="الحديدة">الحديدة</option>
-                    <option value="إب">إب</option>
-                    <option value="مأرب">مأرب</option>
+                    {YEMEN_CITIES.map((city) => (
+                      <option key={city} value={city}>
+                        {city}
+                      </option>
+                    ))}
                     <option value="أخرى">أخرى</option>
+                    {isCustomOptionValue(form.location, YEMEN_CITIES) && (
+                      <option value={form.location}>{form.location}</option>
+                    )}
                   </select>
                 </div>
 

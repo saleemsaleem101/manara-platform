@@ -377,7 +377,7 @@ export const ProfileViewPage: React.FC = () => {
 
               {/* Privacy Note */}
               <div className="text-[11px] font-medium text-[#64748B] dark:text-slate-400 text-start pt-2 border-t border-[#E8DEC8]/60 dark:border-slate-800">
-                🔒 تظل بيانات التواصل محجوبة عن الشركات ولا تُكشف إلا بعد قبول طلبك رسمياً (ACCEPTED / HIRED)
+                🔒 تظل بيانات التواصل محجوبة عن الشركات ولا تُكشف إلا بعد قبول طلبك أو التعيين الرسمي
               </div>
             </div>
 

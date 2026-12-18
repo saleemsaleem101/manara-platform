@@ -101,22 +101,124 @@ export function isSupabaseStorageConfigured(): boolean {
   return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && typeof XMLHttpRequest !== 'undefined')
 }
 
+function bytesStartWith(bytes: Uint8Array, prefix: readonly number[]): boolean {
+  if (bytes.length < prefix.length) return false
+  for (let i = 0; i < prefix.length; i += 1) {
+    if (bytes[i] !== prefix[i]) return false
+  }
+  return true
+}
+
+function isImageMagicBytes(bytes: Uint8Array): boolean {
+  const isJpeg = bytesStartWith(bytes, [0xff, 0xd8, 0xff])
+  const isPng = bytesStartWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const isGif87 = bytesStartWith(bytes, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61])
+  const isGif89 = bytesStartWith(bytes, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61])
+  const isRiff = bytesStartWith(bytes, [0x52, 0x49, 0x46, 0x46])
+  const isWebp =
+    isRiff &&
+    bytes.length >= 12 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  return isJpeg || isPng || isGif87 || isGif89 || isWebp
+}
+
+function isPdfMagicBytes(bytes: Uint8Array): boolean {
+  return bytesStartWith(bytes, [0x25, 0x50, 0x44, 0x46]) // %PDF
+}
+
+function isOfficeDocMagicBytes(bytes: Uint8Array): boolean {
+  const isZipDocx = bytesStartWith(bytes, [0x50, 0x4b, 0x03, 0x04]) // PK\x03\x04
+  const isOleDoc = bytesStartWith(bytes, [0xd0, 0xcf, 0x11, 0xe0]) // DOC
+  return isZipDocx || isOleDoc
+}
+
+function isVideoMagicBytes(bytes: Uint8Array): boolean {
+  const isMp4OrMov =
+    bytes.length >= 8 &&
+    bytes[4] === 0x66 && // f
+    bytes[5] === 0x74 && // t
+    bytes[6] === 0x79 && // y
+    bytes[7] === 0x70 // p
+  const isWebmOrMkv = bytesStartWith(bytes, [0x1a, 0x45, 0xdf, 0xa3])
+  const isAvi =
+    bytesStartWith(bytes, [0x52, 0x49, 0x46, 0x46]) &&
+    bytes.length >= 12 &&
+    bytes[8] === 0x41 &&
+    bytes[9] === 0x56 &&
+    bytes[10] === 0x49 &&
+    bytes[11] === 0x20
+  return isMp4OrMov || isWebmOrMkv || isAvi
+}
+
+export function validateMagicBytes(bytes: Uint8Array, category: SupabaseAssetCategory): boolean {
+  switch (category) {
+    case 'profile_image':
+    case 'project_image':
+    case 'company_logo':
+      return isImageMagicBytes(bytes)
+    case 'cv_file':
+      return isPdfMagicBytes(bytes) || isOfficeDocMagicBytes(bytes)
+    case 'cr_document':
+      return isPdfMagicBytes(bytes) || isImageMagicBytes(bytes)
+    case 'video_cv':
+      return isVideoMagicBytes(bytes)
+  }
+}
+
+export async function validateFileForSupabaseUpload(
+  file: File,
+  category: SupabaseAssetCategory
+): Promise<{ ok: boolean; ext?: string; error?: string }> {
+  const rule = ASSET_RULES[category]
+  if (file.size > rule.maxSizeBytes) {
+    const limitMb = Math.round(rule.maxSizeBytes / (1024 * 1024))
+    return { ok: false, error: `حجم الملف يتجاوز الحد الأقصى المسموح (${limitMb} MB).` }
+  }
+
+  const parts = file.name.split('.')
+  const rawExt = parts.length > 1 ? (parts.pop()?.toLowerCase() || '') : ''
+  if (!rawExt || !rule.allowedExtensions.includes(rawExt)) {
+    return {
+      ok: false,
+      error: `امتداد الملف غير مدعوم. الامتدادات المسموحة: ${rule.allowedExtensions.join(', ').toUpperCase()}.`,
+    }
+  }
+
+  try {
+    const headerBuffer = await file.slice(0, 16).arrayBuffer()
+    const headerBytes = new Uint8Array(headerBuffer)
+    if (!validateMagicBytes(headerBytes, category)) {
+      return {
+        ok: false,
+        error: 'التوقيع الرقمي لمحتوى الملف لا يطابق نوع الملف المسموح به (FR-27).',
+      }
+    }
+  } catch {
+    return { ok: false, error: 'تعذر قراءة الملف والتحقق من سلامته الرقمية.' }
+  }
+
+  return { ok: true, ext: rawExt }
+}
+
 async function uploadToSupabaseObject(
   file: File,
-  rule: AssetRule,
+  category: SupabaseAssetCategory,
   userId?: number | string,
   onProgress?: UploadProgressCallback
 ): Promise<string> {
   if (!isSupabaseStorageConfigured()) {
     throw new Error('إعدادات التخزين السحابي غير مفعلة في هذه البيئة.')
   }
-  if (file.size > rule.maxSizeBytes) {
-    const limitMb = Math.round(rule.maxSizeBytes / (1024 * 1024))
-    throw new Error(`حجم الملف يتجاوز الحد الأقصى المسموح (${limitMb} MB).`)
+  const rule = ASSET_RULES[category]
+  const validation = await validateFileForSupabaseUpload(file, category)
+  if (!validation.ok || !validation.ext) {
+    throw new Error(validation.error || 'الملف غير صالح للرفع السحابي.')
   }
 
-  const rawExt = file.name.split('.').pop()?.toLowerCase() || ''
-  const cleanExt = rule.allowedExtensions.includes(rawExt) ? rawExt : rule.defaultExtension
+  const cleanExt = validation.ext
   const uniqueSlug = `${rule.prefix}_${userId || 'usr'}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${cleanExt}`
   const objectPath = rule.folder ? `${rule.folder}/${uniqueSlug}` : uniqueSlug
   const baseUrl = SUPABASE_URL.replace(/\/+$/, '')
@@ -168,7 +270,7 @@ export async function uploadAssetToSupabase(
   userId?: number | string,
   onProgress?: UploadProgressCallback
 ): Promise<string> {
-  return uploadToSupabaseObject(file, ASSET_RULES[category], userId, onProgress)
+  return uploadToSupabaseObject(file, category, userId, onProgress)
 }
 
 /**
@@ -179,5 +281,5 @@ export async function uploadVideoToSupabase(
   userId?: number | string,
   onProgress?: UploadProgressCallback
 ): Promise<string> {
-  return uploadToSupabaseObject(file, ASSET_RULES.video_cv, userId, onProgress)
+  return uploadToSupabaseObject(file, 'video_cv', userId, onProgress)
 }
