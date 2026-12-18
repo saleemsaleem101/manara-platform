@@ -199,7 +199,7 @@ class JobDetailView(ProtectedJobDestroyMixin, GraduateMatchScoreMixin, generics.
             )
         else:
             qs = Job.objects.filter(status='OPEN')
-        return qs.select_related("company", "major").prefetch_related("required_skills__skill")
+        return _prepare_job_listing_queryset(qs)
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
