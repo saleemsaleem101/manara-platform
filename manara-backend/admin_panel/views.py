@@ -1,5 +1,6 @@
 from django.db import models, transaction
 from django.db.models import Count, Avg
+from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 from django.http import HttpResponse
 
@@ -59,6 +60,33 @@ class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = UserManagementSerializer
     permission_classes = [IsAdminRole]
     queryset = User.objects.all()
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        serializer = self.get_serializer(
+            instance, data=request.data, partial=partial
+        )
+        serializer.is_valid(raise_exception=True)
+        if (
+            instance.pk == request.user.pk
+            and serializer.validated_data.get("is_active") is False
+        ):
+            return Response(
+                {"error": "لا يمكنك تعطيل حسابك الشخصي كمدير للنظام."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        self.perform_update(serializer)
+        return Response(serializer.data)
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if instance.pk == request.user.pk:
+            return Response(
+                {"error": "لا يمكنك حذف حسابك الشخصي كمدير للنظام."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().destroy(request, *args, **kwargs)
 
     @transaction.atomic
     def perform_destroy(self, instance):
@@ -214,7 +242,15 @@ class JobAdminListView(generics.ListAPIView):
         if company_id:
             qs = qs.filter(company_id=company_id)
         if search:
-            qs = qs.filter(title__icontains=search)
+            search_clean = search.strip()
+            if search_clean:
+                qs = qs.filter(
+                    models.Q(title__icontains=search_clean)
+                    | models.Q(company__company_name__icontains=search_clean)
+                    | models.Q(required_major__icontains=search_clean)
+                    | models.Q(location__icontains=search_clean)
+                    | models.Q(description__icontains=search_clean)
+                )
         return qs
 
 
@@ -265,6 +301,7 @@ class DashboardStatsView(APIView):
                 "open": Job.objects.filter(status="OPEN").count(),
                 "closed": Job.objects.filter(status="CLOSED").count(),
                 "draft": Job.objects.filter(status="DRAFT").count(),
+                "hidden": Job.objects.filter(status="HIDDEN").count(),
             },
             "applications": {
                 "total": Application.objects.count(),
@@ -565,7 +602,14 @@ class AdminSkillListCreateView(generics.ListCreateAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        qs = Skill.objects.prefetch_related('aliases').all().order_by('name')
+        qs = (
+            Skill.objects.prefetch_related('aliases')
+            .annotate(
+                _graduates_count=Count('graduateskill', distinct=True),
+                _jobs_count=Count('jobskill', distinct=True),
+            )
+            .order_by('name')
+        )
         search = str(self.request.query_params.get('search') or '').strip()
         category = str(self.request.query_params.get('category') or '').strip().upper()
         if category in ('TECHNICAL', 'SOFT'):
@@ -578,10 +622,33 @@ class AdminSkillListCreateView(generics.ListCreateAPIView):
 
 
 class AdminSkillDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """تعديل أو حذف مهارة من القاموس الموحد لمدير النظام."""
+    """تعديل أو حذف مهارة من القاموس الموحد لمدير النظام مع الحماية من ProtectedError."""
     serializer_class = SkillAdminSerializer
     permission_classes = [IsAdminRole]
-    queryset = Skill.objects.prefetch_related('aliases').all()
+
+    def get_queryset(self):
+        return Skill.objects.prefetch_related('aliases').annotate(
+            _graduates_count=Count('graduateskill', distinct=True),
+            _jobs_count=Count('jobskill', distinct=True),
+        )
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        try:
+            self.perform_destroy(instance)
+        except ProtectedError:
+            jobs_count = JobSkill.objects.filter(skill=instance).count()
+            return Response(
+                {
+                    "error": (
+                        f'لا يمكن حذف المهارة "{instance.name}" لأنها مرتبطة حالياً '
+                        f"بـ {jobs_count} شاغر وظيفي. يرجى إزالتها من الوظائف أولاً "
+                        "أو تعديل بياناتها بدلاً من حذفها."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class AdminSkillAliasListCreateView(generics.ListCreateAPIView):
@@ -633,8 +700,24 @@ class AdminMajorListCreateView(generics.ListCreateAPIView):
 
 
 class AdminMajorDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """تعديل أو حذف تخصص أكاديمي لمدير النظام."""
+    """تعديل أو حذف تخصص أكاديمي لمدير النظام مع الحماية من ProtectedError."""
     serializer_class = MajorAdminSerializer
     permission_classes = [IsAdminRole]
     queryset = Major.objects.select_related('parent_major').all()
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        try:
+            self.perform_destroy(instance)
+        except ProtectedError:
+            return Response(
+                {
+                    "error": (
+                        f'لا يمكن حذف التخصص "{instance.major_name}" لارتباطه '
+                        "بسجلات نشطة في المنصة."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 

@@ -164,7 +164,12 @@ def generate_pdf_report(report_type: str, data: Any) -> bytes:
             for idx, r in enumerate(items, 1):
                 created = str(r.get("created_at", ""))[:10]
                 status_raw = r.get("status", "OPEN")
-                status_ar = "مفتوحة" if status_raw == "OPEN" else "مغلقة" if status_raw == "CLOSED" else "مسودة"
+                status_ar = {
+                    "OPEN": "مفتوحة",
+                    "CLOSED": "مغلقة",
+                    "HIDDEN": "مخفية",
+                    "DRAFT": "مسودة",
+                }.get(status_raw, "مسودة")
                 company = r.get("company__company_name") or r.get("company_name") or "منشأة شريكة"
                 title = r.get("title", "")
                 apps = str(r.get("application_count", 0))
@@ -469,7 +474,11 @@ def generate_excel_report(report_type: str, data: Any) -> bytes:
 
     ws.merge_cells("A2:F2")
     sub_cell = ws["A2"]
-    sub_cell.value = f"تاريخ ووقت استخراج التقرير: {timezone.localtime().strftime('%Y-%m-%d %H:%M:%S')} • نظام منارة للذكاء الاصطناعي"
+    ts_str = timezone.localtime().strftime("%Y-%m-%d %H:%M:%S")
+    sub_cell.value = (
+        f"تاريخ ووقت استخراج التقرير: {ts_str} • "
+        "منصة منارة للمطابقة الوظيفية الموزونة"
+    )
     sub_cell.font = font_sub
     sub_cell.alignment = align_center
     ws.row_dimensions[2].height = 20
@@ -491,7 +500,12 @@ def generate_excel_report(report_type: str, data: Any) -> bytes:
             row_idx = start_row + idx
             created = str(r.get("created_at", ""))[:10]
             status_raw = r.get("status", "OPEN")
-            status_ar = "مفتوحة" if status_raw == "OPEN" else "مغلقة" if status_raw == "CLOSED" else "مسودة"
+            status_ar = {
+                "OPEN": "مفتوحة",
+                "CLOSED": "مغلقة",
+                "HIDDEN": "مخفية",
+                "DRAFT": "مسودة",
+            }.get(status_raw, "مسودة")
             company = r.get("company__company_name") or r.get("company_name") or "منشأة شريكة"
             title = r.get("title", "")
             apps = r.get("application_count", 0)
@@ -714,7 +728,12 @@ def generate_csv_report(report_type: str, data: Any) -> str:
         for idx, r in enumerate(items, 1):
             created = str(r.get("created_at", ""))[:10]
             status_raw = r.get("status", "OPEN")
-            status_ar = "مفتوحة" if status_raw == "OPEN" else "مغلقة" if status_raw == "CLOSED" else "مسودة"
+            status_ar = {
+                "OPEN": "مفتوحة",
+                "CLOSED": "مغلقة",
+                "HIDDEN": "مخفية",
+                "DRAFT": "مسودة",
+            }.get(status_raw, "مسودة")
             company = r.get("company__company_name") or r.get("company_name") or "منشأة شريكة"
             title = r.get("title", "")
             apps = r.get("application_count", 0)

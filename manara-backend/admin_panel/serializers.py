@@ -83,14 +83,32 @@ class JobAdminSerializer(serializers.ModelSerializer):
 
 class SkillAdminSerializer(serializers.ModelSerializer):
     """سيريالايزر إدارة المهارات المعيارية لمدير النظام (الشكل 3-1 / الشكل 3-8)."""
-    aliases_count = serializers.IntegerField(source='aliases.count', read_only=True)
-    graduates_count = serializers.IntegerField(source='graduate_holders.count', read_only=True)
-    jobs_count = serializers.IntegerField(source='job_requirements.count', read_only=True)
+    aliases_count = serializers.SerializerMethodField()
+    graduates_count = serializers.SerializerMethodField()
+    jobs_count = serializers.SerializerMethodField()
     aliases_preview = serializers.SerializerMethodField()
 
     class Meta:
         model = Skill
-        fields = ('id', 'name', 'category', 'aliases_count', 'graduates_count', 'jobs_count', 'aliases_preview')
+        fields = (
+            'id', 'name', 'category', 'aliases_count',
+            'graduates_count', 'jobs_count', 'aliases_preview',
+        )
+
+    def get_aliases_count(self, obj):
+        return len(obj.aliases.all())
+
+    def get_graduates_count(self, obj):
+        annotated = getattr(obj, '_graduates_count', None)
+        if annotated is not None:
+            return int(annotated)
+        return obj.graduateskill_set.count()
+
+    def get_jobs_count(self, obj):
+        annotated = getattr(obj, '_jobs_count', None)
+        if annotated is not None:
+            return int(annotated)
+        return obj.jobskill_set.count()
 
     def get_aliases_preview(self, obj):
         return [a.alias_name for a in obj.aliases.all()[:6]]
