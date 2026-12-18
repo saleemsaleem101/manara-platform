@@ -1174,6 +1174,29 @@ class GraduateProfileSyncCompatibilityTests(TestCase):
         self.assertEqual(company.verification_status, 'PENDING')
         self.assertEqual(company.commercial_reg, 'CR-FIXED-2026')
 
+    def test_p3_graduate_profile_update_enforces_four_part_full_name(self):
+        """P3-3أ: فرض الاسم الرباعي عند تحديث full_name عبر /api/profiles/graduate/me/."""
+        for short_name in ('أحمد علي', 'أحمد علي صالح', '   '):
+            res_bad = self.client.patch(
+                '/api/profiles/graduate/me/',
+                {'full_name': short_name},
+                format='json',
+            )
+            self.assertEqual(res_bad.status_code, 400)
+            self.assertIn('full_name', res_bad.data)
+
+        res_ok = self.client.patch(
+            '/api/profiles/graduate/me/',
+            {'full_name': 'أحمد   محمد  علي  السالمي'},
+            format='json',
+        )
+        self.assertEqual(res_ok.status_code, 200)
+        self.user.refresh_from_db()
+        self.profile.refresh_from_db()
+        self.assertEqual(self.user.name, 'أحمد محمد علي السالمي')
+        self.assertEqual(self.profile.first_name, 'أحمد')
+        self.assertEqual(self.profile.last_name, 'محمد علي السالمي')
+
 
 
 

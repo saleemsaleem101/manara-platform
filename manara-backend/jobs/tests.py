@@ -719,16 +719,20 @@ class GraduationDocRequirementsTestCase(TestCase):
         app.update_status('UNDER_REVIEW', changed_by=self.company_user)
         self.assertEqual(app.status, 'UNDER_REVIEW')
 
-        # تحديث الحالة إلى ACCEPTED
+        # الترشح للقائمة المختصرة أولاً ثم القبول الرسمي وفق مسار FR-14
+        app.update_status('SHORTLISTED', changed_by=self.company_user)
+        self.assertEqual(app.status, 'SHORTLISTED')
+
         app.update_status('ACCEPTED', changed_by=self.company_user)
         self.assertEqual(app.status, 'ACCEPTED')
 
         history_records = list(app.status_history.order_by('changed_at'))
-        self.assertEqual(len(history_records), 3)
+        self.assertEqual(len(history_records), 4)
         self.assertEqual(history_records[1].previous_status, 'SUBMITTED')
         self.assertEqual(history_records[1].new_status, 'UNDER_REVIEW')
         self.assertEqual(history_records[1].changed_by, self.company_user)
-        self.assertEqual(history_records[2].new_status, 'ACCEPTED')
+        self.assertEqual(history_records[2].new_status, 'SHORTLISTED')
+        self.assertEqual(history_records[3].new_status, 'ACCEPTED')
 
     def test_application_history_api_endpoint(self):
         """التحقق من نقطة النهاية API لسجل الحالات /api/jobs/applications/<id>/history/."""
@@ -1222,6 +1226,37 @@ class JobsBatch3StatusesMessagesFunnelTests(TestCase):
         self.company.verification_status = 'APPROVED'
         self.company.save(update_fields=['verification_status'])
         self.client.force_authenticate(user=self.comp_user)
+
+        # FR-14: منع القفز المباشر من SUBMITTED أو UNDER_REVIEW إلى HIRED/ACCEPTED قبل SHORTLISTED
+        for premature in ('ACCEPTED', 'HIRED'):
+            res_premature = self.client.patch(
+                f'/api/jobs/applications/{self.application.id}/status/',
+                {'status': premature},
+            )
+            self.assertEqual(res_premature.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.assertEqual(
+            self.client.patch(
+                f'/api/jobs/applications/{self.application.id}/status/',
+                {'status': 'UNDER_REVIEW'},
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        for premature in ('ACCEPTED', 'HIRED'):
+            res_premature = self.client.patch(
+                f'/api/jobs/applications/{self.application.id}/status/',
+                {'status': premature},
+            )
+            self.assertEqual(res_premature.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # الانتقال الصحيح إلى SHORTLISTED ثم ACCEPTED
+        self.assertEqual(
+            self.client.patch(
+                f'/api/jobs/applications/{self.application.id}/status/',
+                {'status': 'SHORTLISTED'},
+            ).status_code,
+            status.HTTP_200_OK,
+        )
 
         # ACCEPTED لا ينتقل إلى UNDER_REVIEW أو SHORTLISTED أو REJECTED، ويُسمح بـ HIRED فقط
         self.assertEqual(

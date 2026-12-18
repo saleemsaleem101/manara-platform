@@ -12,6 +12,8 @@ import { YEMEN_CITIES } from '../utils/universities'
 import { JobDetailsFormFields } from '../components/jobs/JobDetailsFormFields'
 import { JobsBrowsePage } from '../pages/JobsBrowsePage'
 import { AdminDashboardReportsPage } from '../pages/AdminDashboardReportsPage'
+import { isCurrentAdminUser } from '../pages/AdminUsersManagementPage'
+import { calculatePortfolioCompletion } from '../utils/qualifications'
 import { ThemeProvider } from '../context/ThemeContext'
 import { ProfileProvider } from '../context/ProfileContext'
 import { api } from '../services/api'
@@ -210,5 +212,32 @@ describe('Phase 3 (5-Sprints Audit) Frontend Fixes', () => {
     expect(html).toContain('تصدير PDF')
     expect(html).toContain('تصدير Excel')
     expect(html).toContain('تصدير CSV')
+    expect(html).toContain('مفتوحة:')
+    expect(html).toContain('مخفية:')
+  })
+
+  it('detects current admin account reliably and reaches 100% completion without optional video (P3-1, P3-3c)', () => {
+    expect(isCurrentAdminUser('Admin@Manarah.ye', ' admin@manarah.ye ')).toBe(true)
+    expect(isCurrentAdminUser('other@manarah.ye', 'admin@manarah.ye')).toBe(false)
+    expect(isCurrentAdminUser('', 'admin@manarah.ye')).toBe(false)
+    expect(isCurrentAdminUser('admin@manarah.ye', '')).toBe(false)
+
+    const pctNoVideo = calculatePortfolioCompletion({
+      name: 'سليم شايف سليمان الحربي',
+      university: 'جامعة صنعاء',
+      major: 'هندسة البرمجيات',
+      qualificationLevel: 'BACHELOR',
+      bio: 'مهندس برمجيات متكامل',
+      cvUrl: '',
+      techSkillsCount: 5,
+      totalProjectsCount: 1,
+      verifiedProjectsCount: 1,
+      experiencesCount: 1,
+      totalExperienceMonths: 6,
+      qualificationsCount: 0,
+      videoUrl: null,
+      videoVisibility: null,
+    })
+    expect(pctNoVideo).toBe(100)
   })
 })

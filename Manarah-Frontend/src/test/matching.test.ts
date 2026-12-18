@@ -322,6 +322,24 @@ describe('Candidate Matching & Ranking Logic', () => {
     })
     expect(emptyPct).toBe(0)
 
+    const fullWithoutVideoPct = calculatePortfolioCompletion({
+      name: 'سالم',
+      university: 'جامعة صنعاء',
+      major: 'علوم الحاسوب',
+      qualificationLevel: 'BACHELOR',
+      bio: 'مطور نظم خلفية',
+      cvUrl: 'https://cdn.example.com/cv.pdf',
+      techSkillsCount: 5,
+      totalProjectsCount: 2,
+      verifiedProjectsCount: 1,
+      experiencesCount: 1,
+      totalExperienceMonths: 6,
+      qualificationsCount: 1,
+      videoUrl: '',
+      videoVisibility: 'COMPANIES_ONLY',
+    })
+    expect(fullWithoutVideoPct).toBe(100)
+
     const fullPct = calculatePortfolioCompletion({
       name: 'سالم',
       university: 'جامعة صنعاء',

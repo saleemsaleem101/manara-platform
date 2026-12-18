@@ -31,6 +31,8 @@ class AccountsSprint1TestCase(TestCase):
             "email": "salim_test@manara.edu.ye",
             "phone": "+967 770 000 001",
             "role": "GRADUATE",
+            "university": "جامعة صنعاء",
+            "major": "علوم الحاسوب",
             "password": "SecurePassword@2026",
             "privacy_accepted": True,
         }
@@ -516,6 +518,8 @@ class AccountsSprint1TestCase(TestCase):
             "name": "سالم شايف علي سليمان",
             "email": "privacy_ok@manara.edu.ye",
             "role": "GRADUATE",
+            "university": "جامعة صنعاء",
+            "major": "هندسة البرمجيات",
             "password": "SecurePassword@2026",
             "privacy_accepted": True,
         }, format="json")
@@ -545,6 +549,8 @@ class AccountsSprint1TestCase(TestCase):
             "name": "خريج اختبار توكن أحمد",
             "email": "no_pretoken@manara.edu.ye",
             "role": "GRADUATE",
+            "university": "جامعة صنعاء",
+            "major": "تقنية المعلومات",
             "password": "SecurePassword@2026",
             "privacy_accepted": True,
         }, format="json")
@@ -822,6 +828,8 @@ class AccountsSprint1TestCase(TestCase):
                 "name": "سالم أحمد علي سعيد",
                 "email": "smtp_reg_warn@manara.edu.ye",
                 "role": "GRADUATE",
+                "university": "جامعة صنعاء",
+                "major": "علوم الحاسوب",
                 "password": "SecurePassword@2026",
                 "privacy_accepted": True,
             }, format="json")
@@ -899,6 +907,8 @@ class AccountsSprint1TestCase(TestCase):
                     "name": "سالم عبد الله علي قاسم",
                     "email": "grad+plus@manara.edu.ye",
                     "role": "GRADUATE",
+                    "university": "جامعة صنعاء",
+                    "major": "هندسة البرمجيات",
                     "password": "SecurePassword@2026",
                     "privacy_accepted": True,
                 },
@@ -1080,6 +1090,41 @@ class AccountsSprint1TestCase(TestCase):
         self.assertEqual(res.status_code, 201)
         co = Company.objects.get(user__email="company_website_test@manara.edu.ye")
         self.assertEqual(co.website, "https://manarah-tech.ye")
+
+    def test_p3_graduate_registration_requires_university_and_major(self):
+        """P3-3ب: إلزامية الجامعة والتخصص عند تسجيل حساب خريج جديد ومطابقة الواجهة."""
+        res_missing = self.client.post(
+            "/api/auth/register/",
+            {
+                "name": "علي محمد ناصر الحربي",
+                "email": "missing_uni_major@manara.edu.ye",
+                "role": "GRADUATE",
+                "password": "SecurePassword@2026",
+                "privacy_accepted": True,
+            },
+            format="json",
+        )
+        self.assertEqual(res_missing.status_code, 400)
+        self.assertIn("university", res_missing.data)
+        self.assertIn("major", res_missing.data)
+
+        res_spec_alias = self.client.post(
+            "/api/auth/register/",
+            {
+                "name": "علي محمد ناصر الحربي",
+                "email": "ok_spec_alias@manara.edu.ye",
+                "role": "GRADUATE",
+                "university": "جامعة عدن",
+                "specialization": "الأمن السيبراني",
+                "password": "SecurePassword@2026",
+                "privacy_accepted": True,
+            },
+            format="json",
+        )
+        self.assertEqual(res_spec_alias.status_code, 201)
+        u = User.objects.get(email="ok_spec_alias@manara.edu.ye")
+        self.assertEqual(u.graduate_profile.university, "جامعة عدن")
+        self.assertEqual(u.graduate_profile.specialization, "الأمن السيبراني")
 
 
 
