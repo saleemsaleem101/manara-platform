@@ -143,7 +143,7 @@ class JobCandidateRankView(APIView):
             ranked_apps = MatchingService.rank_candidates(
                 job, min_score=min_score, enforce_min_score=True
             )
-        elif range_param in ("BELOW", "OTHER"):
+        elif range_param in ("BELOW", "BELOW_RECOMMENDED", "OTHER"):
             ranked_apps = MatchingService.rank_candidates(job).filter(
                 matching_result__final_score__lt=min_score
             )

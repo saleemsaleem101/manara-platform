@@ -4,6 +4,8 @@ from rest_framework import serializers
 from profiles.models import Skill, SkillAlias
 from .models import Job, JobSkill, Application, Message
 
+MAX_JOB_TECHNICAL_SKILLS = 15
+
 
 class JobSkillSerializer(serializers.ModelSerializer):
     skill_name = serializers.ReadOnlyField(source="skill.name")
@@ -172,6 +174,13 @@ class JobSerializer(serializers.ModelSerializer):
         for erd_key, model_key in mapping.items():
             if erd_key in data and model_key not in data:
                 data[model_key] = data[erd_key]
+
+        if (
+            "required_skills" in data
+            and "skills" not in data
+            and isinstance(data["required_skills"], list)
+        ):
+            data["skills"] = data["required_skills"]
 
         # تحويل قيم top_k_limit المفتوحة ("ALL" / "" / 0) إلى None لعرض جميع المتقدمين
         if "top_k_limit" in data:
@@ -353,6 +362,10 @@ class JobSerializer(serializers.ModelSerializer):
                 }
             )
 
+        skills_data = attrs.get("skills")
+        if skills_data is not None:
+            attrs["_resolved_skills"] = self._resolve_job_skills_entries(skills_data)
+
         return attrs
 
     @staticmethod
@@ -368,14 +381,15 @@ class JobSerializer(serializers.ModelSerializer):
             }
         )
 
-    def _sync_job_skills(self, job, skills_data):
+    def _resolve_job_skills_entries(self, skills_data):
+        """حل قائمة المهارات المرسلة والتحقق من عدم تجاوز سقف 15 مهارة تقنية للوظيفة."""
+        resolved_by_id = {}
         for item in skills_data:
             if isinstance(item, str):
                 skill = self._resolve_or_create_skill(item)
-                JobSkill.objects.update_or_create(
-                    job=job,
-                    skill=skill,
-                    defaults={
+                resolved_by_id[skill.id] = (
+                    skill,
+                    {
                         "is_required": True,
                         "required_level": "INTERMEDIATE",
                         "weight": 1.0,
@@ -384,19 +398,26 @@ class JobSerializer(serializers.ModelSerializer):
             elif isinstance(item, dict):
                 skill_id = item.get("skill") or item.get("skill_id")
                 skill_name = item.get("name") or item.get("skill_name")
+                skill = None
                 if not skill_id and skill_name:
-                    skill_id = self._resolve_or_create_skill(skill_name).id
+                    skill = self._resolve_or_create_skill(skill_name)
                 elif isinstance(skill_id, str) and not skill_id.isdigit():
-                    skill_id = self._resolve_or_create_skill(skill_id).id
-                if skill_id:
-                    if not Skill.objects.filter(pk=skill_id).exists():
+                    skill = self._resolve_or_create_skill(skill_id)
+                elif skill_id:
+                    skill = Skill.objects.filter(pk=skill_id).first()
+                    if not skill:
                         raise serializers.ValidationError(
-                            {"skills": f'المعرف المرجعي للمهارة ({skill_id}) غير موجود في قاموس المهارات.'}
+                            {
+                                "skills": (
+                                    f"المعرف المرجعي للمهارة ({skill_id}) "
+                                    "غير موجود في قاموس المهارات."
+                                )
+                            }
                         )
-                    JobSkill.objects.update_or_create(
-                        job=job,
-                        skill_id=skill_id,
-                        defaults={
+                if skill is not None:
+                    resolved_by_id[skill.id] = (
+                        skill,
+                        {
                             "is_required": item.get("is_required", True),
                             "required_level": item.get("required_level")
                             or item.get("min_proficiency", "INTERMEDIATE"),
@@ -404,22 +425,59 @@ class JobSerializer(serializers.ModelSerializer):
                         },
                     )
 
+        technical_count = sum(
+            1
+            for skill_obj, _ in resolved_by_id.values()
+            if getattr(skill_obj, "category", "") != "SOFT"
+        )
+        if technical_count > MAX_JOB_TECHNICAL_SKILLS:
+            raise serializers.ValidationError(
+                {
+                    "skills": (
+                        f"الحد الأقصى للمهارات التقنية المطلوبة للوظيفة هو "
+                        f"{MAX_JOB_TECHNICAL_SKILLS} مهارة تقنية فقط "
+                        f"(المُرسل: {technical_count})."
+                    )
+                }
+            )
+        return list(resolved_by_id.values())
+
+    @staticmethod
+    def _write_job_skills(job, resolved_entries):
+        for skill_obj, defaults in resolved_entries:
+            JobSkill.objects.update_or_create(
+                job=job,
+                skill=skill_obj,
+                defaults=defaults,
+            )
+
+    def _sync_job_skills(self, job, skills_data):
+        resolved_entries = self._resolve_job_skills_entries(skills_data)
+        self._write_job_skills(job, resolved_entries)
+
     def create(self, validated_data):
         skills_data = validated_data.pop("skills", None)
+        resolved_skills = validated_data.pop("_resolved_skills", None)
         with cast(Any, transaction.atomic()):  # type: ignore
             job = Job.objects.create(**validated_data)
-            if skills_data:
+            if resolved_skills is not None:
+                self._write_job_skills(job, resolved_skills)
+            elif skills_data:
                 self._sync_job_skills(job, skills_data)
         return job
 
     def update(self, instance, validated_data):
         skills_data = validated_data.pop("skills", None)
+        resolved_skills = validated_data.pop("_resolved_skills", None)
         with cast(Any, transaction.atomic()):  # type: ignore
             for attr, value in validated_data.items():
                 setattr(instance, attr, value)
             instance.save()
 
-            if skills_data is not None:
+            if resolved_skills is not None:
+                instance.required_skills.all().delete()
+                self._write_job_skills(instance, resolved_skills)
+            elif skills_data is not None:
                 instance.required_skills.all().delete()
                 self._sync_job_skills(instance, skills_data)
         return instance

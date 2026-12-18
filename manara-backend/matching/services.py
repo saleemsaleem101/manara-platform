@@ -397,7 +397,7 @@ class MatchingService:
     def _evaluate_major_with_breakdown(cls, profile, job, qual_records=None):
         """
         حساب مطابقة التخصص الأكاديمي الهرمي Sm وفق الفقرة (12.2.2) وجدول (2-1):
-        - 1.0 للتطابق التام (أو عبر المرادفات المعتمدة/معرف التخصص).
+        - 1.0 عند عدم اشتراط تخصص محدد للوظيفة (NOT_REQUIRED) أو عند التطابق التام.
         - 0.5 لتخصص حاسوبي متقارب عند تفعيل allow_related_majors.
         - 0.0 لغير ذلك.
         """
@@ -431,13 +431,13 @@ class MatchingService:
         )
 
         if not job_major_obj and not job_norm:
-            return 0.0, {
-                "score": 0.0,
+            return 1.0, {
+                "score": 1.0,
                 "required_major": job_spec_raw,
                 "graduate_major": grad_major_display,
                 "allow_related_majors": allow_related,
-                "match_type": "NOT_SPECIFIED",
-                "status": "MISSING",
+                "match_type": "NOT_REQUIRED",
+                "status": "MET",
             }
 
         best_score = 0.0
@@ -571,20 +571,27 @@ class MatchingService:
         """
         حساب توافق المؤهل العلمي الثنائي Sq وفق الشكل (3-5) والفقرة (12.2.2):
         1.0 إذا استوفى أو تجاوز السلم الترتيبي المطلوب (ثانوية عامة=0..دكتوراه=4)، و 0.0 خلاف ذلك.
+        يأخذ أعلى مؤهل بين qualification_level الأساسي في الملف الشخصي وسجلات جدول المؤهلات.
         """
         if qual_records is None:
             qual_records = list(profile.qualifications.all())
 
-        if qual_records:
-            resolved_records = [cls._resolve_qualification_level(q.degree) for q in qual_records]
+        resolved_candidates = [
+            cls._resolve_qualification_level(q.degree) for q in qual_records
+        ]
+        profile_qual_raw = getattr(profile, "qualification_level", None)
+        if profile_qual_raw is not None and str(profile_qual_raw).strip():
+            resolved_candidates.append(
+                cls._resolve_qualification_level(profile_qual_raw)
+            )
+
+        if resolved_candidates:
             grad_code, grad_lvl = max(
-                resolved_records,
+                resolved_candidates,
                 key=lambda item: (item[1], item[0] in cls.QUALIFICATION_LEVELS),
             )
         else:
-            grad_code, grad_lvl = cls._resolve_qualification_level(
-                getattr(profile, "qualification_level", None)
-            )
+            grad_code, grad_lvl = cls._resolve_qualification_level(None)
 
         job_code_raw = getattr(job, "qualification_required", None) or getattr(
             job, "required_qualification", None
@@ -819,6 +826,7 @@ class MatchingService:
 
         if applications is None:
             applications = Application.objects.filter(job=job)
+        applications = applications.exclude(status="WITHDRAWN")
         qs = (
             applications.select_related("profile", "profile__user", "matching_result")
             .prefetch_related(

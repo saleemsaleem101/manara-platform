@@ -18,6 +18,7 @@ from .serializers import (
     JobSkillSerializer,
     CandidateApplicationProfileSerializer,
     MessageSerializer,
+    MAX_JOB_TECHNICAL_SKILLS,
 )
 from profiles.models import GraduateProfile
 from matching.services import calculate_application_match
@@ -230,32 +231,76 @@ class JobSkillListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         job_id = self.kwargs["job_id"]
-        return JobSkill.objects.filter(job_id=job_id).select_related("skill")
+        return (
+            JobSkill.objects.filter(job_id=job_id)
+            .select_related("skill")
+            .order_by("id")
+        )
 
-    def list(self, request, *args, **kwargs):
-        queryset = self.filter_queryset(self.get_queryset())
-        page = self.paginate_queryset(queryset)
-        if page is not None:
-            self._attach_graduate_scores(page)
-            serializer = self.get_serializer(page, many=True)
-            return self.get_paginated_response(serializer.data)
-        items = list(queryset)
-        self._attach_graduate_scores(items)
-        serializer = self.get_serializer(items, many=True)
-        return Response(serializer.data)
-
-    def perform_create(self, serializer):
+    def create(self, request, *args, **kwargs):
         job_id = self.kwargs["job_id"]
-        job = Job.objects.filter(pk=job_id).first()
+        job = Job.objects.select_related("company").filter(pk=job_id).first()
         if not job:
             raise NotFound("الوظيفة غير موجودة.")
-        if job.company.user_id != self.request.user.id:
-            raise ValidationError(
-                {"detail": "لا تملك صلاحية إضافة مهارات لهذه الوظيفة."}
+        if job.company.user_id != request.user.id:
+            raise PermissionDenied("لا تملك صلاحية إضافة مهارات لهذه الوظيفة.")
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        skill_obj = serializer.validated_data["skill"]
+        existing = JobSkill.objects.filter(job=job, skill=skill_obj).first()
+
+        if existing is None and getattr(skill_obj, "category", "") != "SOFT":
+            current_tech_count = (
+                JobSkill.objects.filter(job=job)
+                .exclude(skill__category="SOFT")
+                .count()
             )
-        serializer.save(job=job)
+            if current_tech_count >= MAX_JOB_TECHNICAL_SKILLS:
+                raise ValidationError(
+                    {
+                        "skills": (
+                            f"الحد الأقصى للمهارات التقنية المطلوبة للوظيفة هو "
+                            f"{MAX_JOB_TECHNICAL_SKILLS} مهارة تقنية فقط."
+                        )
+                    }
+                )
+
+        defaults = {}
+        if "is_required" in serializer.validated_data:
+            defaults["is_required"] = serializer.validated_data["is_required"]
+        elif existing is None:
+            defaults["is_required"] = True
+
+        if "required_level" in serializer.validated_data:
+            defaults["required_level"] = serializer.validated_data["required_level"]
+        elif existing is None:
+            defaults["required_level"] = "INTERMEDIATE"
+
+        if "weight" in serializer.validated_data:
+            defaults["weight"] = serializer.validated_data["weight"]
+        elif existing is None:
+            defaults["weight"] = 1.0
+
+        job_skill, created = JobSkill.objects.update_or_create(
+            job=job,
+            skill=skill_obj,
+            defaults=defaults,
+        )
+
         from matching.services import MatchingService
+
         MatchingService.recalculate_for_job(job)
+
+        out_serializer = self.get_serializer(job_skill)
+        response_status = (
+            status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        )
+        headers = self.get_success_headers(out_serializer.data) if created else {}
+        return Response(
+            out_serializer.data, status=response_status, headers=headers
+        )
 
 
 class JobSkillDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -288,18 +333,6 @@ class JobSkillDetailView(generics.RetrieveUpdateDestroyAPIView):
 class ApplyJobView(generics.CreateAPIView):
     serializer_class = ApplicationSerializer
     permission_classes = [IsGraduate]
-
-    def list(self, request, *args, **kwargs):
-        queryset = self.filter_queryset(self.get_queryset())
-        page = self.paginate_queryset(queryset)
-        if page is not None:
-            self._attach_graduate_scores(page)
-            serializer = self.get_serializer(page, many=True)
-            return self.get_paginated_response(serializer.data)
-        items = list(queryset)
-        self._attach_graduate_scores(items)
-        serializer = self.get_serializer(items, many=True)
-        return Response(serializer.data)
 
     def perform_create(self, serializer):
         profile, _ = GraduateProfile.objects.get_or_create(user=self.request.user)
