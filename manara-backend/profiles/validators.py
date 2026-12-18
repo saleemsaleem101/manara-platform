@@ -152,7 +152,8 @@ def store_cr_document_file(company, uploaded_file) -> tuple[bool, str]:
     doc_url = default_storage.url(saved_path)
 
     company.cr_document_url = doc_url
-    if company.verification_status != "APPROVED":
+    # الحفاظ على حالة REJECTED حتى تؤكد الشركة إعادة التقديم مع رقم السجل المصحح (P1-6)
+    if not company.verification_status:
         company.verification_status = "PENDING"
         company.save(update_fields=["cr_document_url", "verification_status"])
     else:

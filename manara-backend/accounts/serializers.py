@@ -32,8 +32,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     commercial_reg = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
     industry = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
     location = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
+    website = serializers.URLField(
+        max_length=200, required=False, allow_null=True, allow_blank=True, default='', write_only=True
+    )
     description = serializers.CharField(required=False, allow_blank=True, default='', write_only=True)
-    cr_document_url = serializers.URLField(required=False, allow_null=True, allow_blank=True, default=None, write_only=True)
+    cr_document_url = serializers.URLField(
+        max_length=500, required=False, allow_null=True, allow_blank=True, default=None, write_only=True
+    )
     privacy_accepted = serializers.BooleanField(required=False, write_only=True)
     terms_accepted = serializers.BooleanField(required=False, write_only=True)
 
@@ -42,7 +47,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'name', 'email', 'phone', 'role', 'password',
             'university', 'major', 'specialization',
-            'company_name', 'commercial_reg', 'industry', 'location',
+            'company_name', 'commercial_reg', 'industry', 'location', 'website',
             'description', 'cr_document_url', 'privacy_accepted', 'terms_accepted',
         )
 
@@ -84,6 +89,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         commercial_reg = validated_data.pop('commercial_reg', '').strip()
         industry = validated_data.pop('industry', '').strip()
         location = validated_data.pop('location', '').strip()
+        website = (validated_data.pop('website', None) or '').strip() or None
         description = validated_data.pop('description', '').strip()
         cr_document_url = validated_data.pop('cr_document_url', None)
         validated_data.pop('privacy_accepted', None)
@@ -124,6 +130,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
                     'commercial_reg': commercial_reg,
                     'industry': industry,
                     'location': location,
+                    'website': website,
                     'description': description,
                     'cr_document_url': cr_document_url or '',
                     'verification_status': 'PENDING',

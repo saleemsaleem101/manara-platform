@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import logging
 import re
 from urllib.parse import quote, unquote, urlparse
@@ -22,6 +24,11 @@ from .serializers import UserRegistrationSerializer, UserSerializer, ChangePassw
 logger = logging.getLogger(__name__)
 
 PASSWORD_RESET_MAX_AGE_SECONDS = 1800  # 30 دقيقة (FR-25 — متوافق مع الواجهة الأمامية)
+
+
+def _password_reset_fingerprint(user: User) -> str:
+    """بصمة فريدة لكلمة المرور الحالية تبطل رمز الاستعادة تلقائياً فور استخدامه لمرة واحدة (FR-25)."""
+    return hashlib.sha256(str(user.password).encode("utf-8")).hexdigest()[:24]
 
 
 def _is_allowed_frontend_origin(candidate: str, parsed) -> bool:
@@ -79,7 +86,7 @@ def send_verification_email(user: User, otp: str, is_resend: bool = False, reque
     """
     frontend_url = _resolve_safe_frontend_url(request)
     verify_link = f"{frontend_url}/verify-email?email={quote(user.email, safe='')}&code={quote(str(otp), safe='')}"
-    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "منصة منارة <noreply@manarah-platform.ye>")
+    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "") or "منصة منارة <noreply@manarah-platform.ye>"
 
     subject = (
         "منصة منارة - رابط تفعيل الحساب ورمز التحقق"
@@ -475,12 +482,19 @@ class ResendOTPView(APIView):
         return Response(resp_data, status=status.HTTP_200_OK)
 
 
+class PasswordResetRateThrottle(AnonRateThrottle):
+    """تقييد طلبات استعادة كلمة المرور إلى 5 طلبات في الساعة لحماية خادم البريد (FR-25 / NFR-01)."""
+    rate = '5/hour'
+    scope = 'password_reset'
+
+
 class PasswordResetRequestView(APIView):
     """
     طلب استعادة كلمة المرور عند نسيانها (FR-25).
-    يُرسل رابط مشفر ومؤقت لمرة واحدة (TimestampSigner) مربوط بـ password hash إلى البريد المسجل.
+    يُرسل رابط مشفر ومؤقت لمرة واحدة (TimestampSigner) مربوط ببصمة SHA-256 لكلمة المرور الحالية.
     """
     permission_classes = [AllowAny]
+    throttle_classes = [PasswordResetRateThrottle]
 
     def post(self, request):
         email = str(request.data.get("email", "")).strip()
@@ -491,15 +505,15 @@ class PasswordResetRequestView(APIView):
             )
 
         user = User.objects.filter(email__iexact=email).first()
-        if user:
+        if user and user.is_active:
             signer = TimestampSigner(salt="password-reset-salt")
-            pw_hash = user.password[:16]
+            pw_hash = _password_reset_fingerprint(user)
             token = signer.sign(f"{user.id}:{user.email}:{pw_hash}")
 
             frontend_url = _resolve_safe_frontend_url(request)
 
             reset_url = f"{frontend_url}/password-reset?token={quote(token)}"
-            from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "منصة منارة <noreply@manara.edu.ye>")
+            from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "") or "منصة منارة <noreply@manarah-platform.ye>"
 
             msg_body = (
                 f"مرحباً {user.name}،\n\n"
@@ -615,20 +629,16 @@ class PasswordResetConfirmView(APIView):
         try:
             value = signer.unsign(token, max_age=PASSWORD_RESET_MAX_AGE_SECONDS)
             parts = value.split(":")
-            if len(parts) == 3:
-                user_id, email, pw_hash = parts
-            elif len(parts) == 2:
-                user_id, email = parts
-                pw_hash = None
-            else:
+            if len(parts) != 3:
                 raise BadSignature()
+            user_id, email, pw_hash = parts
 
             user = User.objects.filter(id=user_id, email=email).first()
             if not user:
                 raise BadSignature()
 
-            # التحقق من أن التوكن لم يُستخدم مسبقاً (ربط بـ password hash الحالي)
-            if pw_hash and user.password[:16] != pw_hash:
+            # التحقق الصارم من أن التوكن لم يُستخدم مسبقاً عبر بصمة SHA-256 لكلمة المرور الحالية
+            if not pw_hash or not hmac.compare_digest(pw_hash, _password_reset_fingerprint(user)):
                 raise BadSignature()
         except SignatureExpired:
             return Response(
@@ -639,6 +649,15 @@ class PasswordResetConfirmView(APIView):
             return Response(
                 {"error": "رمز استعادة كلمة المرور غير صالح أو تم استخدامه مسبقاً."},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not user.is_active:
+            return Response(
+                {
+                    "error": "تم تعطيل هذا الحساب من قِبل إدارة المنصة.",
+                    "is_active": False,
+                },
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         try:

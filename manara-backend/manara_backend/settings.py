@@ -206,6 +206,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '30/minute',
         'user': '120/minute',
+        'video_upload': '10/hour',
+        'password_reset': '5/hour',
     },
 }
 
