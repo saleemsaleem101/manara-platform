@@ -549,7 +549,13 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                     )
                   })()}
                   <p className="text-[11px] text-[#6C4F3D] dark:text-slate-400 mt-2">
-                    المدة: <bdi dir="ltr">{candidate.video_duration_seconds || 60} ثانية</bdi> • متاح للمنشآت المعتمدة
+                    المدة:{' '}
+                    {candidate.video_duration_seconds && candidate.video_duration_seconds > 0 ? (
+                      <bdi dir="ltr">{candidate.video_duration_seconds} ثانية</bdi>
+                    ) : (
+                      <span>غير محددة</span>
+                    )}{' '}
+                    • متاح للمنشآت المعتمدة
                   </p>
                 </div>
               ) : (
@@ -620,7 +626,7 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                       : 'bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E8DEC8]/30 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white border border-[#E8DEC8] dark:border-slate-700'
                   }`}
                 >
-                  <span>{candidate.status === 'ACCEPTED' ? '✓ مقبول (التواصل مفتوح)' : 'قبول الطلب (توافق عكسي)'}</span>
+                  <span>{candidate.status === 'ACCEPTED' ? '✓ مقبول (التواصل مفتوح)' : 'قبول الطلب وفتح التواصل المباشر'}</span>
                 </button>
 
                 <button

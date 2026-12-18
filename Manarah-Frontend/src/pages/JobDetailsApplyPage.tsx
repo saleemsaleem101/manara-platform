@@ -11,6 +11,12 @@ import { useProfile } from '../context/ProfileContext'
 import { api } from '../services/api'
 import type { Job, JobApplication, MatchDetailsBreakdown } from '../types'
 import { getQualificationLabel } from '../utils/qualifications'
+import {
+  getJobTypeLabel,
+  getSkillLevelLabel,
+  getJobStatusLabel,
+  canApplyToJob,
+} from '../utils/jobLabels'
 
 export const JobDetailsApplyPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -146,6 +152,13 @@ export const JobDetailsApplyPage: React.FC = () => {
   const matchPct = effectiveMatchScore !== undefined && effectiveMatchScore !== null
     ? Math.round(effectiveMatchScore * 100)
     : null
+  const applyEligibility = canApplyToJob({
+    jobStatus: job.status,
+    deadline: job.deadline,
+    isAuthenticated,
+    role,
+    hasExistingApplication: Boolean(existingApplication),
+  })
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] dark:bg-[#0B1120] flex flex-col font-['Cairo'] text-start text-[#0F172A] dark:text-slate-100 transition-colors duration-300" dir="rtl">
@@ -200,11 +213,11 @@ export const JobDetailsApplyPage: React.FC = () => {
                 <span>📍 {job.location}</span>
                 <span>•</span>
                 <span className="px-2.5 py-0.5 rounded-full bg-[#FAF7F2] dark:bg-slate-800 font-bold text-[#475569] dark:text-slate-300 border border-[#E8DEC8] dark:border-slate-700">
-                  {job.job_type === 'FULL_TIME' ? 'دوام كامل' : job.job_type === 'HYBRID' ? 'عمل هجين' : 'عن بعد'}
+                  {getJobTypeLabel(job.job_type)}
                 </span>
                 <span>•</span>
                 <span className="text-[#64748B] dark:text-slate-400 font-semibold">
-                  حالة الشاغر: {job.status === 'OPEN' ? 'مفتوح للتقديم' : 'مغلق'}
+                  حالة الشاغر: {getJobStatusLabel(job.status)}
                 </span>
               </div>
             </div>
@@ -263,7 +276,7 @@ export const JobDetailsApplyPage: React.FC = () => {
                       <div>
                         <span className="text-[13px] font-bold text-[#0F172A] dark:text-white block">{sk.skill_name}</span>
                         <span className="text-[11px] text-[#64748B] dark:text-slate-400 font-semibold">
-                          المستوى المطلوب: {sk.required_level || 'متقدم'}
+                          المستوى المطلوب: {getSkillLevelLabel(sk.required_level)}
                         </span>
                       </div>
                       {sk.is_required && (
@@ -362,8 +375,15 @@ export const JobDetailsApplyPage: React.FC = () => {
                     )}
                   </div>
                 </div>
+              ) : !applyEligibility.allowed ? (
+                /* Closed / Expired / Non-graduate guard */
+                <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700 space-y-2 text-center">
+                  <p className="text-[12px] font-bold text-[#475569] dark:text-slate-300 leading-relaxed">
+                    {applyEligibility.label}
+                  </p>
+                </div>
               ) : (
-                /* Not yet applied */
+                /* Not yet applied and eligible */
                 <div className="space-y-4">
                   <p className="text-[12px] text-[#475569] dark:text-slate-300 leading-relaxed">
                     بالضغط على زر التقديم سيتم إرفاق ملفك المهني المعتمد والمشاريع والمهارات تلقائياً إلى إدارة توظيف الشركة.
@@ -380,7 +400,7 @@ export const JobDetailsApplyPage: React.FC = () => {
                     }}
                     className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-[13px] font-black transition flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-[0.99]"
                   >
-                    <span>تأكيد وإرسال طلب التوظيف</span>
+                    <span>{isAuthenticated ? 'تأكيد وإرسال طلب التوظيف' : 'تسجيل الدخول للتقديم على الوظيفة'}</span>
                     <span>✓</span>
                   </button>
                 </div>
@@ -393,8 +413,9 @@ export const JobDetailsApplyPage: React.FC = () => {
               <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
                 <span className="text-[#64748B] dark:text-slate-400">التخصص المطلوب:</span>
                 <span className="font-bold text-[#0F172A] dark:text-slate-200">
-                  {job.required_major}
-                  {job.allow_related_majors !== false ? ' (يقبل الحاسوب المتقارب)' : ' (تطابق صارم)'}
+                  {job.required_major
+                    ? `${job.required_major}${job.allow_related_majors !== false ? ' (يقبل الحاسوب المتقارب)' : ' (تطابق صارم)'}`
+                    : 'أي تخصص (غير مشروط)'}
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-[#E8DEC8]/60 dark:border-slate-800">
@@ -429,7 +450,7 @@ export const JobDetailsApplyPage: React.FC = () => {
         onConfirm={handleConfirmApply}
         jobTitle={job.title}
         companyName={job.company_name}
-        matchScore={job.match_score}
+        matchScore={effectiveMatchScore}
         isApplying={isApplying}
       />
 

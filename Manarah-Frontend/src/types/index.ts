@@ -508,6 +508,7 @@ export interface AdminDashboardStats {
     open: number
     closed: number
     draft: number
+    hidden?: number
   }
   applications: {
     total: number

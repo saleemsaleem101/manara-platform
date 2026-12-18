@@ -1,11 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
+import { ApplicationMessagesModal } from '../components/ApplicationMessagesModal'
+import { useProfile } from '../context/ProfileContext'
 import { api } from '../services/api'
 import type { AppNotification } from '../types'
 
 export const NotificationsCenterPage: React.FC = () => {
+  const { role } = useProfile()
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [activeChat, setActiveChat] = useState<{ applicationId: number; title: string } | null>(null)
 
   useEffect(() => {
     return () => {
@@ -27,10 +31,11 @@ export const NotificationsCenterPage: React.FC = () => {
   const fetchNotifications = async () => {
     try {
       const data = await api.getNotifications().catch(() => [])
-      const validNotifications = (data || [])
-        .filter((n: AppNotification) => !n.title.includes('فرصة وظيفية جديدة'))
-        .sort((a: AppNotification, b: AppNotification) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      setNotifications(validNotifications)
+      const sortedNotifications = [...(data || [])].sort(
+        (a: AppNotification, b: AppNotification) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      )
+      setNotifications(sortedNotifications)
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
       showNotification(msg || 'فشل تحميل قائمة الإشعارات', 'error')
@@ -91,7 +96,10 @@ export const NotificationsCenterPage: React.FC = () => {
           {/* Header Breadcrumbs & Title */}
           <div className="mb-8">
             <div className="flex items-center gap-2 text-xs text-[#6C4F3D] dark:text-slate-400 mb-2 font-semibold">
-              <Link to="/profile" className="hover:text-[#0284C7] dark:hover:text-[#38BDF8] transition">
+              <Link
+                to={role === 'ADMIN' ? '/admin' : role === 'COMPANY' ? '/company/jobs' : '/profile'}
+                className="hover:text-[#0284C7] dark:hover:text-[#38BDF8] transition"
+              >
                 الرئيسية
               </Link>
               <span>/</span>
@@ -291,11 +299,47 @@ export const NotificationsCenterPage: React.FC = () => {
                           </Link>
                         ) : item.type === 'NEW_APPLICATION' ? (
                           <Link
-                            to="/company/jobs"
+                            to={
+                              item.related_application_id
+                                ? `/company/applications/${item.related_application_id}`
+                                : '/company/jobs'
+                            }
                             className="text-[#0284C7] dark:text-[#38BDF8] hover:underline font-bold flex items-center gap-1"
                           >
                             <span>مراجعة طلبات التوظيف ➔</span>
                           </Link>
+                        ) : item.type === 'NEW_MESSAGE' ? (
+                          <div className="flex items-center gap-3">
+                            {item.related_application_id ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleMarkAsRead(item.id)
+                                  setActiveChat({
+                                    applicationId: item.related_application_id as number,
+                                    title: item.title,
+                                  })
+                                }}
+                                className="px-3 py-1 rounded-lg bg-[#E0F2FE] dark:bg-sky-950/70 text-[#0284C7] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-sky-800 hover:bg-[#BAE6FD]/60 font-bold transition cursor-pointer flex items-center gap-1"
+                              >
+                                <span>💬 فتح المحادثة</span>
+                              </button>
+                            ) : null}
+                            <Link
+                              to={
+                                role === 'COMPANY'
+                                  ? item.related_application_id
+                                    ? `/company/applications/${item.related_application_id}`
+                                    : '/company/jobs'
+                                  : '/applications'
+                              }
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-[#0284C7] dark:text-[#38BDF8] hover:underline font-bold flex items-center gap-1"
+                            >
+                              <span>{role === 'COMPANY' ? 'ملف المتقدم ➔' : 'سجل طلباتي ➔'}</span>
+                            </Link>
+                          </div>
                         ) : item.type === 'COMPANY_VERIFIED' ? (
                           <Link
                             to="/company/status"
@@ -322,6 +366,15 @@ export const NotificationsCenterPage: React.FC = () => {
           </div>
         </main>
       </div>
+      {activeChat && (
+        <ApplicationMessagesModal
+          isOpen={Boolean(activeChat)}
+          onClose={() => setActiveChat(null)}
+          applicationId={activeChat.applicationId}
+          jobTitle={activeChat.title}
+          viewerRole={role || 'GRADUATE'}
+        />
+      )}
     </div>
   )
 }

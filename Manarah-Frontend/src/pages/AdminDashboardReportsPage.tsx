@@ -402,7 +402,7 @@ export const AdminDashboardReportsPage: React.FC = () => {
             </div>
 
             <div className="space-y-4">
-              {/* Report 1 */}
+              {/* Report 1: Jobs & Applications */}
               <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-5 shadow-sm space-y-2 hover:border-[#38BDF8] transition">
                 <h3 className="text-sm font-black text-[#0F172A] dark:text-white">
                   تقرير توظيف الخريجين ومعدلات القبول
@@ -410,17 +410,33 @@ export const AdminDashboardReportsPage: React.FC = () => {
                 <p className="text-xs text-[#6C4F3D] dark:text-slate-400 leading-relaxed">
                   إحصائيات كاملة لطلبات التوظيف ونسب المطابقة والقبول
                 </p>
-                <div className="pt-1">
+                <div className="pt-1 flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={Boolean(isExporting)}
                     onClick={() => handleExportReport('jobs', 'pdf', 'تقرير توظيف الخريجين ومعدلات القبول')}
-                    className="py-2.5 px-6 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-xs transition shadow-md hover:shadow-sky-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-2.5 px-5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-xs transition shadow-md hover:shadow-sky-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     {isExporting === 'jobs' ? (
                       <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : null}
                     <span>تصدير PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('jobs', 'excel', 'تقرير توظيف الخريجين ومعدلات القبول')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
+                  >
+                    Excel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('jobs', 'csv', 'تقرير توظيف الخريجين ومعدلات القبول')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
+                  >
+                    CSV
                   </button>
                 </div>
               </div>
@@ -453,6 +469,14 @@ export const AdminDashboardReportsPage: React.FC = () => {
                   >
                     PDF
                   </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('match_scores', 'csv', 'تقرير كفاءة خوارزمية المطابقة الموزونة')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
+                  >
+                    CSV
+                  </button>
                 </div>
               </div>
 
@@ -484,6 +508,14 @@ export const AdminDashboardReportsPage: React.FC = () => {
                   >
                     Excel
                   </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('specializations', 'pdf', 'تقرير الجامعات والتخصصات الأكثر طلباً')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
+                  >
+                    PDF
+                  </button>
                 </div>
               </div>
 
@@ -511,6 +543,53 @@ export const AdminDashboardReportsPage: React.FC = () => {
                     type="button"
                     disabled={Boolean(isExporting)}
                     onClick={() => handleExportReport('skills', 'csv', 'تقرير المهارات المطلوبة وتغطية السوق')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
+                  >
+                    CSV
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('skills', 'pdf', 'تقرير المهارات المطلوبة وتغطية السوق')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
+                  >
+                    PDF
+                  </button>
+                </div>
+              </div>
+
+              {/* Report 5: Companies Verification & Job Counts */}
+              <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-5 shadow-sm space-y-2 hover:border-[#38BDF8] transition">
+                <h3 className="text-sm font-black text-[#0F172A] dark:text-white">
+                  تقرير المنشآت والشركات وسجلات الاعتماد
+                </h3>
+                <p className="text-xs text-[#6C4F3D] dark:text-slate-400 leading-relaxed">
+                  حالة السجلات التجارية للشركات المسجلة وعدد الشواغر المنشورة لكل منشأة
+                </p>
+                <div className="pt-1 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('companies', 'excel', 'تقرير المنشآت والشركات وسجلات الاعتماد')}
+                    className="py-2.5 px-5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-black text-xs transition shadow-md hover:shadow-sky-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {isExporting === 'companies' ? (
+                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    ) : null}
+                    <span>تصدير Excel</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('companies', 'pdf', 'تقرير المنشآت والشركات وسجلات الاعتماد')}
+                    className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
+                  >
+                    PDF
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(isExporting)}
+                    onClick={() => handleExportReport('companies', 'csv', 'تقرير المنشآت والشركات وسجلات الاعتماد')}
                     className="py-2.5 px-4 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[#0F172A] dark:text-white font-black text-xs transition cursor-pointer"
                   >
                     CSV

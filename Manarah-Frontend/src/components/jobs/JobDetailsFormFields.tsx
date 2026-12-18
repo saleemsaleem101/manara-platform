@@ -1,6 +1,9 @@
 import React, { useId } from 'react'
 import type { QualificationLevel } from '../../types'
 import { QUALIFICATION_OPTIONS } from '../../utils/qualifications'
+import { YEMEN_CITIES, isCustomOptionValue } from '../../utils/universities'
+
+const JOB_LOCATION_OPTIONS: readonly string[] = [...YEMEN_CITIES, 'عن بُعد']
 
 interface JobDetailsFormFieldsProps {
   title: string
@@ -190,14 +193,22 @@ export const JobDetailsFormFields: React.FC<JobDetailsFormFieldsProps> = ({
           <label htmlFor={locationInputId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
             المدينة / مقر العمل
           </label>
-          <input
+          <select
             id={locationInputId}
-            type="text"
             value={location}
             onChange={(e) => onLocationChange(e.target.value)}
-            placeholder=""
-            className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
-          />
+            className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs cursor-pointer"
+          >
+            <option value="">اختر المدينة أو مقر العمل</option>
+            {JOB_LOCATION_OPTIONS.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
+            ))}
+            {isCustomOptionValue(location, JOB_LOCATION_OPTIONS) && (
+              <option value={location}>{location}</option>
+            )}
+          </select>
         </div>
 
         <div>

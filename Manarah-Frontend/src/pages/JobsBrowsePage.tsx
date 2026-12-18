@@ -5,7 +5,9 @@ import { api } from '../services/api'
 import { useProfile } from '../context/ProfileContext'
 import { useMajors } from '../hooks/useMajors'
 import { resolveJobMatchBadgeState } from '../utils/jobMatchBadge'
-import type { Job, JobApplication } from '../types'
+import { YEMEN_CITIES } from '../utils/universities'
+import { getJobTypeLabel } from '../utils/jobLabels'
+import type { Job, JobApplication, Skill } from '../types'
 
 export const JobsBrowsePage: React.FC = () => {
   const { isAuthenticated, isLoading: authLoading, role } = useProfile()
@@ -26,10 +28,16 @@ export const JobsBrowsePage: React.FC = () => {
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedSkill, setSelectedSkill] = useState('')
+  const [skillCatalog, setSkillCatalog] = useState<Skill[]>([])
   const [selectedMajor, setSelectedMajor] = useState('الكل')
   const [selectedExp, setSelectedExp] = useState('الكل')
   const [selectedCity, setSelectedCity] = useState('الكل')
   const [sortBy, setSortBy] = useState('-created_at')
+
+  useEffect(() => {
+    api.getSkills().then((items) => setSkillCatalog(items || [])).catch(() => {})
+  }, [])
 
   const showNotification = (text: string, type: 'success' | 'error' = 'success') => {
     setFeedbackMsg({ text, type })
@@ -43,6 +51,7 @@ export const JobsBrowsePage: React.FC = () => {
       const [jobsData, appsData] = await Promise.all([
         api.getJobs({
           search: searchQuery,
+          skill: selectedSkill,
           specialization: selectedMajor,
           location: selectedCity,
           experience: selectedExp,
@@ -61,7 +70,7 @@ export const JobsBrowsePage: React.FC = () => {
     } finally {
       setIsLoading(false)
     }
-  }, [searchQuery, selectedMajor, selectedCity, selectedExp, sortBy, isGraduate])
+  }, [searchQuery, selectedSkill, selectedMajor, selectedCity, selectedExp, sortBy, isGraduate])
 
   useEffect(() => {
     fetchData(false)
@@ -170,10 +179,10 @@ export const JobsBrowsePage: React.FC = () => {
         {/* Filter and Search Bar */}
         <form
           onSubmit={handleSearchSubmit}
-          className="glass-silk-card mb-8 p-3 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl border border-[#E8DEC8] dark:border-slate-800 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center transition-all"
+          className="glass-silk-card mb-8 p-3.5 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl border border-[#E8DEC8] dark:border-slate-800 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center transition-all"
         >
           {/* Keyword Search (4 cols) */}
-          <div className="lg:col-span-4 relative">
+          <div className="sm:col-span-2 lg:col-span-4 relative">
             <input
               type="text"
               value={searchQuery}
@@ -186,6 +195,24 @@ export const JobsBrowsePage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
+          </div>
+
+          {/* Skill Filter (3 cols) — supports canonical names & aliases (?skill=) */}
+          <div className="lg:col-span-3">
+            <input
+              type="text"
+              list="manarah-job-skill-filter-options"
+              value={selectedSkill}
+              onChange={(e) => setSelectedSkill(e.target.value)}
+              placeholder="المهارة (مثل: Python أو React أو JS)"
+              aria-label="تصفية الوظائف حسب المهارة"
+              className="w-full px-3 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 text-xs font-bold focus:outline-none focus:border-[#38BDF8] bg-[#FAF7F2] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 text-[#0F172A] dark:text-white"
+            />
+            <datalist id="manarah-job-skill-filter-options">
+              {skillCatalog.map((sk) => (
+                <option key={sk.id} value={sk.name} />
+              ))}
+            </datalist>
           </div>
 
           {/* Specialization Filter (2 cols) */}
@@ -204,8 +231,8 @@ export const JobsBrowsePage: React.FC = () => {
             </select>
           </div>
 
-          {/* Experience Filter (2 cols) */}
-          <div className="lg:col-span-2">
+          {/* Experience Filter (3 cols) */}
+          <div className="lg:col-span-3">
             <select
               value={selectedExp}
               onChange={(e) => setSelectedExp(e.target.value)}
@@ -218,23 +245,42 @@ export const JobsBrowsePage: React.FC = () => {
             </select>
           </div>
 
-          {/* City Filter (2 cols) */}
-          <div className="lg:col-span-2">
+          {/* City Filter (4 cols) */}
+          <div className="lg:col-span-4">
             <select
               value={selectedCity}
               onChange={(e) => setSelectedCity(e.target.value)}
               className="w-full px-3 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 text-xs font-bold bg-[#FAF7F2] dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:border-[#38BDF8] text-[#0F172A] dark:text-white"
             >
               <option value="الكل">المدينة: الكل</option>
-              <option value="صنعاء">صنعاء</option>
-              <option value="عدن">عدن</option>
-              <option value="تعز">تعز</option>
-              <option value="حضرموت">حضرموت</option>
+              {YEMEN_CITIES.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+              <option value="عن بُعد">عن بُعد</option>
             </select>
           </div>
 
-          {/* Search Button (2 cols) */}
-          <div className="lg:col-span-2">
+          {/* Reset Filters Button (4 cols) */}
+          <div className="lg:col-span-4">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('')
+                setSelectedSkill('')
+                setSelectedMajor('الكل')
+                setSelectedExp('الكل')
+                setSelectedCity('الكل')
+              }}
+              className="w-full py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 hover:bg-[#E8DEC8]/40 dark:hover:bg-slate-700 text-[#475569] dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+            >
+              إعادة ضبط الفلاتر
+            </button>
+          </div>
+
+          {/* Search Button (4 cols) */}
+          <div className="sm:col-span-2 lg:col-span-4">
             <button
               type="submit"
               className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
@@ -308,7 +354,7 @@ export const JobsBrowsePage: React.FC = () => {
                             <span>📍 {job.location}</span>
                             <span>•</span>
                             <span className="px-2 py-0.5 rounded-full bg-[#FAF7F2] dark:bg-slate-800 text-[#475569] dark:text-slate-300 font-medium border border-[#E8DEC8] dark:border-slate-700">
-                              {job.job_type === 'FULL_TIME' ? 'دوام كامل' : job.job_type === 'HYBRID' ? 'هجين' : 'عن بعد'}
+                              {getJobTypeLabel(job.job_type)}
                             </span>
                           </div>
                         </div>

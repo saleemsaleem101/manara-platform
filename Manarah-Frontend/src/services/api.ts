@@ -584,13 +584,14 @@ export const api = {
   },
 
   // 15. الشواغر والفرص الوظيفية وتتبع الطلبات (Screen 09 / FR-10, FR-12, FR-13, FR-14, FR-30)
-  async getJobs(params?: { search?: string; specialization?: string; location?: string; job_type?: string; experience?: string; ordering?: string }): Promise<Job[]> {
+  async getJobs(params?: { search?: string; specialization?: string; location?: string; job_type?: string; experience?: string; skill?: string; ordering?: string }): Promise<Job[]> {
     const query = new URLSearchParams()
     if (params?.search) query.append('search', params.search)
     if (params?.specialization && params.specialization !== 'الكل') query.append('specialization', params.specialization)
     if (params?.location && params.location !== 'الكل') query.append('location', params.location)
     if (params?.job_type && params.job_type !== 'الكل') query.append('job_type', params.job_type)
     if (params?.experience && params.experience !== 'الكل') query.append('experience', params.experience)
+    if (params?.skill && params.skill.trim() && params.skill !== 'الكل') query.append('skill', params.skill.trim())
     if (params?.ordering) query.append('ordering', params.ordering)
 
     const endpoint = `/jobs/${query.toString() ? `?${query.toString()}` : ''}`

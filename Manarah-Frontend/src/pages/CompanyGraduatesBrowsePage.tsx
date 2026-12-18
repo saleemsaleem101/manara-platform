@@ -188,7 +188,7 @@ export const CompanyGraduatesBrowsePage: React.FC = () => {
                       <div className="min-w-0">
                         <h3 className="text-sm font-black text-[#0F172A] dark:text-white truncate">{displayName}</h3>
                         <p className="text-[11px] font-bold text-[#0284C7] dark:text-[#38BDF8] truncate">
-                          {grad.specialization || grad.major || 'تقنية معلومات'}
+                          {grad.specialization || grad.major || 'غير محدد'}
                         </p>
                         <p className="text-[11px] text-[#64748B] dark:text-slate-400 truncate">
                           {grad.university || 'جامعة غير محددة'} • {QUAL_LABELS[grad.qualification_level || 'BACHELOR'] || grad.qualification_level}
