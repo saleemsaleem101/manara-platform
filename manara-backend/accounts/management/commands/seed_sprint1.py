@@ -1,6 +1,7 @@
 import os
 import secrets
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from accounts.models import User
 from profiles.models import GraduateProfile
@@ -15,34 +16,41 @@ class Command(BaseCommand):
 
         # 1. إنشاء خريج رئيسي مكتمل البيانات ومؤكد البريد جاهز لتسجيل الدخول فوراً
         email1 = "graduate@manara.edu.ye"
+        now = timezone.now()
         user1, created1 = User.objects.get_or_create(
             email=email1,
             defaults={
-                "name": "سليم شايف سليمان",
+                "name": "سليم شايف سليمان الحربي",
                 "phone": "+967 770 000 001",
                 "role": "GRADUATE",
                 "email_verified": True,
+                "privacy_accepted": True,
+                "privacy_accepted_at": now,
                 "is_active": True,
             }
         )
         if created1:
             user1.set_password(seed_pwd)
+        user1.name = "سليم شايف سليمان الحربي"
         user1.email_verified = True
+        user1.privacy_accepted = True
+        if not user1.privacy_accepted_at:
+            user1.privacy_accepted_at = now
         user1.save()
         Token.objects.get_or_create(user=user1)
 
-        GraduateProfile.objects.get_or_create(
+        GraduateProfile.objects.update_or_create(
             user=user1,
             defaults={
                 "first_name": "سليم",
-                "last_name": "سليمان",
+                "last_name": "شايف سليمان الحربي",
                 "phone": "+967 770 000 001",
-                "city": "اليمن - صنعاء",
+                "city": "صنعاء",
                 "university": "جامعة العلوم والتكنولوجيا",
                 "specialization": "هندسة البرمجيات",
                 "graduation_year": 2026,
-                "gpa": "94% (امتياز مع مرتبة الشرف الأولى)",
-                "years_of_experience": "حديث التخرج (0 - 1 سنة)",
+                "gpa": "94",
+                "years_of_experience": "0",
                 "bio": (
                     "مهندس برمجيات خريج جامعة العلوم والتكنولوجيا لعام 2026 بمعدل امتياز مع مرتبة الشرف الأولى (94%). "
                     "متخصص في بناء وتطوير الأنظمة السحابية والواجهات الخلفية الحديثة، أمتلك شغفاً بالهندسة البرمجية "
@@ -57,31 +65,37 @@ class Command(BaseCommand):
         user2, created2 = User.objects.get_or_create(
             email=email2,
             defaults={
-                "name": "جلال عبد الملك الصوفي",
+                "name": "جلال عبد الملك علي الصوفي",
                 "phone": "+967 770 000 002",
                 "role": "GRADUATE",
                 "email_verified": False,
+                "privacy_accepted": True,
+                "privacy_accepted_at": now,
                 "is_active": True,
             }
         )
         if created2:
             user2.set_password(seed_pwd)
+        user2.name = "جلال عبد الملك علي الصوفي"
         user2.email_verified = False
+        user2.privacy_accepted = True
+        if not user2.privacy_accepted_at:
+            user2.privacy_accepted_at = now
         user2.save()
         otp2 = user2.get_verification_code()
 
-        GraduateProfile.objects.get_or_create(
+        GraduateProfile.objects.update_or_create(
             user=user2,
             defaults={
                 "first_name": "جلال",
-                "last_name": "الصوفي",
+                "last_name": "عبد الملك علي الصوفي",
                 "phone": "+967 770 000 002",
-                "city": "اليمن - صنعاء",
+                "city": "صنعاء",
                 "university": "جامعة العلوم والتكنولوجيا",
                 "specialization": "هندسة البرمجيات",
                 "graduation_year": 2026,
-                "gpa": "92% (ممتاز مع مرتبة الشرف)",
-                "years_of_experience": "حديث التخرج (0 - 1 سنة)",
+                "gpa": "92",
+                "years_of_experience": "0",
                 "bio": "مهندس برمجيات متخصص في بناء واجهات الويب التفاعلية وتطوير تجربة المستخدم الحديثة.",
             }
         )

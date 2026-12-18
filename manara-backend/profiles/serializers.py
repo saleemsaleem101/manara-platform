@@ -1,3 +1,4 @@
+import math
 from rest_framework import serializers
 from .models import (
     Skill,
@@ -185,6 +186,29 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
             data['years_of_experience'] = data['experienceYears']
         if 'experience_years' in data and 'years_of_experience' not in data:
             data['years_of_experience'] = data['experience_years']
+        if 'experience_months' in data and 'years_of_experience' not in data:
+            raw_months = data.get('experience_months')
+            if raw_months not in (None, ''):
+                if isinstance(raw_months, bool):
+                    raise serializers.ValidationError({
+                        'experience_months': 'يجب إدخال عدد أشهر خبرة رقمي صحيح بين 0 و 600.'
+                    })
+                try:
+                    months_val = float(raw_months)
+                except (TypeError, ValueError):
+                    raise serializers.ValidationError({
+                        'experience_months': 'يجب إدخال عدد أشهر خبرة رقمي صحيح بين 0 و 600.'
+                    })
+                if not math.isfinite(months_val) or months_val < 0 or months_val > 600:
+                    raise serializers.ValidationError({
+                        'experience_months': 'يجب أن تكون أشهر الخبرة بين 0 و 600 شهر.'
+                    })
+                if months_val == 0:
+                    data['years_of_experience'] = '0'
+                elif months_val.is_integer():
+                    data['years_of_experience'] = f'{int(months_val)} أشهر'
+                else:
+                    data['years_of_experience'] = f'{round(months_val, 1)} أشهر'
         name_val = data.get('full_name') or data.get('name')
         if name_val:
             parts = str(name_val).strip().split(' ', 1)
@@ -196,18 +220,22 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         name_val = self.initial_data.get('full_name') or self.initial_data.get('name')
         phone_val = self.initial_data.get('phone')
+        clean_phone = str(phone_val).strip() if phone_val is not None else None
         user = getattr(instance, 'user', None) or (request.user if request else None)
-        if user and (name_val or phone_val is not None):
+        if user and (name_val or clean_phone is not None):
             update_fields = []
             if name_val and user.name != str(name_val).strip():
                 user.name = str(name_val).strip()
                 update_fields.append('name')
-            if phone_val is not None and user.phone != str(phone_val).strip():
-                user.phone = str(phone_val).strip()
+            if clean_phone is not None and user.phone != clean_phone:
+                user.phone = clean_phone
                 update_fields.append('phone')
             if update_fields:
                 user.save(update_fields=update_fields)
         updated = super().update(instance, validated_data)
+        if clean_phone is not None and updated.phone != clean_phone:
+            updated.phone = clean_phone
+            updated.save(update_fields=['phone'])
         if 'video_visibility' in validated_data:
             video_cv = getattr(updated, 'video_cv_record', None)
             if video_cv and video_cv.privacy_level != updated.video_visibility:
@@ -259,6 +287,7 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
         data['major'] = instance.specialization
         data['experience_years'] = instance.years_of_experience
         data['experienceYears'] = instance.years_of_experience
+        data['experience_months'] = instance.total_experience_months
         data['graduationYear'] = instance.graduation_year
 
         return data
