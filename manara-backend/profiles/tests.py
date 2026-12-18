@@ -832,3 +832,102 @@ class ProfileBatch3GapTests(TestCase):
             self.assertEqual(del_again.status_code, 200)
 
 
+class GraduateProfileSyncCompatibilityTests(TestCase):
+    """اختبارات مزامنة رقم الهاتف ودعم experience_months التوافقي في GraduateProfileSerializer."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            email='sync_grad@manara.edu.ye',
+            name='ماجد علي حسن سالم',
+            phone='777111222',
+            role='GRADUATE',
+            password='SecurePassword@2026',
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        self.profile, _ = GraduateProfile.objects.get_or_create(
+            user=self.user,
+            defaults={
+                'first_name': 'ماجد',
+                'last_name': 'علي حسن سالم',
+                'phone': '777111222',
+                'city': 'صنعاء',
+                'university': 'جامعة صنعاء',
+                'specialization': 'هندسة البرمجيات',
+                'graduation_year': 2025,
+                'gpa': '90',
+                'years_of_experience': '0',
+            },
+        )
+        self.profile.phone = '777111222'
+        self.profile.save(update_fields=['phone'])
+        self.token, _ = Token.objects.get_or_create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.token.key}')
+
+    def test_profile_me_syncs_and_clears_phone_on_both_models(self):
+        """مزامنة phone بين User وGraduateProfile عند التحديث والمسح لمنع تسرب الرقم القديم."""
+        upd_res = self.client.put(
+            '/api/profiles/graduate/me/',
+            {'phone': '777999888'},
+            format='json',
+        )
+        self.assertEqual(upd_res.status_code, 200)
+        self.user.refresh_from_db()
+        self.profile.refresh_from_db()
+        self.assertEqual(self.user.phone, '777999888')
+        self.assertEqual(self.profile.phone, '777999888')
+        self.assertEqual(upd_res.data['phone'], '777999888')
+
+        clear_res = self.client.put(
+            '/api/profiles/graduate/me/',
+            {'phone': ''},
+            format='json',
+        )
+        self.assertEqual(clear_res.status_code, 200)
+        self.user.refresh_from_db()
+        self.profile.refresh_from_db()
+        self.assertEqual(self.user.phone, '')
+        self.assertEqual(self.profile.phone, '')
+        self.assertEqual(clear_res.data['phone'], '')
+        self.assertEqual(clear_res.data['user_phone'], '')
+
+    def test_profile_me_accepts_and_returns_experience_months(self):
+        """قبول وإرجاع experience_months بتوافق كامل مع years_of_experience وtotal_experience_months."""
+        res = self.client.put(
+            '/api/profiles/graduate/me/',
+            {'experience_months': 18},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.years_of_experience, '18 أشهر')
+        self.assertEqual(res.data['experience_months'], 18.0)
+        self.assertEqual(res.data['total_experience_months'], 18.0)
+
+        zero_res = self.client.patch(
+            '/api/profiles/graduate/me/',
+            {'experience_months': 0},
+            format='json',
+        )
+        self.assertEqual(zero_res.status_code, 200)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.years_of_experience, '0')
+        self.assertEqual(zero_res.data['experience_months'], 0.0)
+
+        bad_neg = self.client.patch(
+            '/api/profiles/graduate/me/',
+            {'experience_months': -5},
+            format='json',
+        )
+        self.assertEqual(bad_neg.status_code, 400)
+
+        bad_str = self.client.patch(
+            '/api/profiles/graduate/me/',
+            {'experience_months': 'abc'},
+            format='json',
+        )
+        self.assertEqual(bad_str.status_code, 400)
+
+
+

@@ -819,3 +819,120 @@ class AccountsSprint1TestCase(TestCase):
             self.assertEqual(reg_fail.status_code, 201)
             self.assertFalse(reg_fail.data.get("email_sent", True))
             self.assertIn("email_warning", reg_fail.data)
+
+    def test_verify_email_rejects_disabled_user(self):
+        """منع تفعيل حساب معطّل (is_active=False) أو إصدار توكن له عبر VerifyEmailView."""
+        disabled_user = User.objects.create_user(
+            email="disabled_verify@manara.edu.ye",
+            name="أحمد علي صالح محسن",
+            role="GRADUATE",
+            password="SecurePassword@2026",
+            email_verified=False,
+            is_active=False,
+            privacy_accepted=True,
+        )
+        otp = disabled_user.get_verification_code(force_new=True)
+        res = self.client.post(
+            "/api/auth/verify-email/",
+            {"email": disabled_user.email, "code": otp},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertIs(res.data.get("is_active"), False)
+        self.assertNotIn("token", res.data)
+        disabled_user.refresh_from_db()
+        self.assertFalse(disabled_user.email_verified)
+        self.assertFalse(Token.objects.filter(user=disabled_user).exists())
+
+    def test_login_rejects_password_with_extra_whitespace(self):
+        """التزام LoginView بمطابقة كلمة المرور حرفياً دون قص المسافات الطرفية."""
+        user = User.objects.create_user(
+            email="strict_pwd@manara.edu.ye",
+            name="طارق محمد سعيد علي",
+            role="GRADUATE",
+            password="SecurePassword@2026",
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        for bad_pwd in ("  SecurePassword@2026  ", "SecurePassword@2026 ", " SecurePassword@2026"):
+            res = self.client.post(
+                "/api/auth/login/",
+                {"email": user.email, "password": bad_pwd},
+                format="json",
+            )
+            self.assertEqual(res.status_code, 401)
+            self.assertNotIn("token", res.data)
+
+        ok_res = self.client.post(
+            "/api/auth/login/",
+            {"email": user.email, "password": "SecurePassword@2026"},
+            format="json",
+        )
+        self.assertEqual(ok_res.status_code, 200)
+        self.assertIn("token", ok_res.data)
+
+    def test_verification_email_encodes_plus_and_uses_non_personal_sender(self):
+        """ترميز البريد في رابط التفعيل (مثل +) وعدم استخدام بريد شخصي كمرسل احتياطي."""
+        import inspect
+        from django.core import mail
+        from django.test import override_settings
+        from accounts.views import send_verification_email
+
+        source = inspect.getsource(send_verification_email)
+        self.assertIn("noreply@manarah-platform.ye", source)
+        self.assertNotIn("jalalmatluq@gmail.com", source)
+
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            mail.outbox.clear()
+            res = self.client.post(
+                "/api/auth/register/",
+                {
+                    "name": "سالم عبد الله علي قاسم",
+                    "email": "grad+plus@manara.edu.ye",
+                    "role": "GRADUATE",
+                    "password": "SecurePassword@2026",
+                    "privacy_accepted": True,
+                },
+                format="json",
+            )
+            self.assertEqual(res.status_code, 201)
+            self.assertGreaterEqual(len(mail.outbox), 1)
+            body = mail.outbox[-1].body
+            self.assertIn("email=grad%2Bplus%40manara.edu.ye", body)
+
+    def test_logout_deletes_token_and_clears_session(self):
+        """إبطال التوكن واستدعاء django_logout لمسح الجلسة عند تسجيل الخروج."""
+        from unittest.mock import patch
+
+        user = User.objects.create_user(
+            email="logout_session@manara.edu.ye",
+            name="نبيل حسن أحمد ناصر",
+            role="GRADUATE",
+            password="SecurePassword@2026",
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        token, _ = Token.objects.get_or_create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        with patch("accounts.views.django_logout") as mock_django_logout:
+            res = self.client.post("/api/auth/logout/")
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(Token.objects.filter(user=user).exists())
+        mock_django_logout.assert_called_once()
+
+    def test_seed_sprint1_command_produces_valid_records(self):
+        """التحقق من أن أمر seed_sprint1 ينشئ بيانات متوافقة تماماً مع مدققات النماذج والواجهة."""
+        import io
+        from django.core.management import call_command
+
+        call_command("seed_sprint1", stdout=io.StringIO())
+        for email in ("graduate@manara.edu.ye", "unverified@manara.edu.ye"):
+            user = User.objects.get(email=email)
+            self.assertGreaterEqual(len(user.name.split()), 4)
+            self.assertTrue(user.privacy_accepted)
+            self.assertIsNotNone(user.privacy_accepted_at)
+            profile = GraduateProfile.objects.get(user=user)
+            self.assertEqual(profile.city, "صنعاء")
+            self.assertEqual(profile.years_of_experience, "0")
+            profile.full_clean()
+
