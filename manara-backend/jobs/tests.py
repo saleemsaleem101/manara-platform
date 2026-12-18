@@ -1577,5 +1577,180 @@ class NFR04ScalabilityTests(TransactionTestCase):
         )
 
 
+class JobsPhase1FiveSprintsFixTests(TestCase):
+    """اختبارات المرحلة 1: إصلاح P1-1 وP1-2 وP2-2 في مهارات الوظائف."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+
+        self.client = APIClient()
+        self.owner_user = User.objects.create_user(
+            email="p1_owner@manara.com",
+            name="Owner Company",
+            role="COMPANY",
+            password="Password123!",
+            email_verified=True,
+        )
+        self.owner_company = Company.objects.create(
+            user=self.owner_user,
+            company_name="Owner Corp",
+            commercial_reg="CR-P1-OWNER-01",
+            cr_document_url="https://cdn.manarah.ye/cr-owner.pdf",
+            verification_status="APPROVED",
+        )
+        self.other_user = User.objects.create_user(
+            email="p1_other@manara.com",
+            name="Other Company",
+            role="COMPANY",
+            password="Password123!",
+            email_verified=True,
+        )
+        self.other_company = Company.objects.create(
+            user=self.other_user,
+            company_name="Other Corp",
+            commercial_reg="CR-P1-OTHER-01",
+            cr_document_url="https://cdn.manarah.ye/cr-other.pdf",
+            verification_status="APPROVED",
+        )
+        self.grad_user = User.objects.create_user(
+            email="p1_grad@manara.com",
+            name="P1 Graduate",
+            role="GRADUATE",
+            password="Password123!",
+            email_verified=True,
+        )
+        GraduateProfile.objects.create(
+            user=self.grad_user,
+            specialization="Computer Science",
+            qualification_level="BACHELOR",
+        )
+        self.tech_skills = [
+            Skill.objects.create(name=f"P1TechSkill{i:02d}", category="TECHNICAL")
+            for i in range(1, 17)
+        ]
+        self.soft_skill_1 = Skill.objects.create(name="P1SoftSkill01", category="SOFT")
+        self.soft_skill_2 = Skill.objects.create(name="P1SoftSkill02", category="SOFT")
+        self.job = Job.objects.create(
+            company=self.owner_company,
+            title="P1 Skills Job",
+            description="Testing JobSkill endpoints",
+            status="OPEN",
+        )
+
+    def test_p1_1_get_job_skills_returns_200_ordered(self):
+        from jobs.models import JobSkill
+
+        js1 = JobSkill.objects.create(job=self.job, skill=self.tech_skills[0])
+        js2 = JobSkill.objects.create(job=self.job, skill=self.tech_skills[1])
+        self.client.force_authenticate(user=self.grad_user)
+        res = self.client.get(f"/api/jobs/{self.job.id}/skills/")
+        self.assertEqual(res.status_code, 200)
+        items = res.data["results"] if isinstance(res.data, dict) else res.data
+        self.assertEqual([item["id"] for item in items], [js1.id, js2.id])
+
+    def test_p1_2_duplicate_job_skill_updates_cleanly_and_non_owner_gets_403(self):
+        from jobs.models import JobSkill
+
+        self.client.force_authenticate(user=self.owner_user)
+        res_create = self.client.post(
+            f"/api/jobs/{self.job.id}/skills/",
+            {
+                "skill": self.tech_skills[0].id,
+                "required_level": "INTERMEDIATE",
+                "weight": 1.0,
+            },
+            format="json",
+        )
+        self.assertEqual(res_create.status_code, 201)
+
+        res_dup = self.client.post(
+            f"/api/jobs/{self.job.id}/skills/",
+            {
+                "skill": self.tech_skills[0].id,
+                "required_level": "EXPERT",
+                "weight": 2.5,
+            },
+            format="json",
+        )
+        self.assertEqual(res_dup.status_code, 200)
+        self.assertEqual(res_dup.data["required_level"], "EXPERT")
+        self.assertEqual(float(res_dup.data["weight"]), 2.5)
+        self.assertEqual(
+            JobSkill.objects.filter(job=self.job, skill=self.tech_skills[0]).count(),
+            1,
+        )
+
+        self.client.force_authenticate(user=self.other_user)
+        res_non_owner = self.client.post(
+            f"/api/jobs/{self.job.id}/skills/",
+            {"skill": self.tech_skills[1].id},
+            format="json",
+        )
+        self.assertEqual(res_non_owner.status_code, 403)
+
+    def test_p2_2_max_15_technical_skills_enforced_across_job_and_skill_endpoints(self):
+        self.client.force_authenticate(user=self.owner_user)
+        base_payload = {
+            "title": "Cap Validation Job",
+            "description": "Enforce max 15 technical skills",
+            "status": "OPEN",
+        }
+
+        res_16 = self.client.post(
+            "/api/jobs/",
+            {**base_payload, "skills": [s.name for s in self.tech_skills]},
+            format="json",
+        )
+        self.assertEqual(res_16.status_code, 400)
+        self.assertIn("skills", res_16.data)
+
+        res_16_alias = self.client.post(
+            "/api/jobs/",
+            {
+                **base_payload,
+                "required_skills": [
+                    {"skill": s.id, "required_level": "INTERMEDIATE"}
+                    for s in self.tech_skills
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(res_16_alias.status_code, 400)
+        self.assertIn("skills", res_16_alias.data)
+
+        valid_skills = [s.name for s in self.tech_skills[:15]] + [self.soft_skill_1.name]
+        res_15_plus_soft = self.client.post(
+            "/api/jobs/",
+            {**base_payload, "skills": valid_skills},
+            format="json",
+        )
+        self.assertEqual(res_15_plus_soft.status_code, 201)
+        new_job_id = res_15_plus_soft.data["id"]
+
+        res_add_16th = self.client.post(
+            f"/api/jobs/{new_job_id}/skills/",
+            {"skill": self.tech_skills[15].id},
+            format="json",
+        )
+        self.assertEqual(res_add_16th.status_code, 400)
+        self.assertIn("skills", res_add_16th.data)
+
+        res_update_existing = self.client.post(
+            f"/api/jobs/{new_job_id}/skills/",
+            {"skill": self.tech_skills[0].id, "weight": 3.0},
+            format="json",
+        )
+        self.assertEqual(res_update_existing.status_code, 200)
+        self.assertEqual(float(res_update_existing.data["weight"]), 3.0)
+
+        res_add_soft = self.client.post(
+            f"/api/jobs/{new_job_id}/skills/",
+            {"skill": self.soft_skill_2.id},
+            format="json",
+        )
+        self.assertEqual(res_add_soft.status_code, 201)
+
+
+
 
 

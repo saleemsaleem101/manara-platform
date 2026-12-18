@@ -1035,4 +1035,171 @@ class SixPointsAlignmentAndTopKTestCase(TestCase):
         self.assertEqual(scores_qtable['qualification_score'], 0.0)
 
 
+class MatchingPhase1FiveSprintsFixTests(TestCase):
+    """اختبارات المرحلة 1: إصلاح P1-5 وP1-6 وP1-7 وP3-1 في محرك ونقاط المطابقة."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from matching.services import MatchingService
+
+        self.client = APIClient()
+        self.service = MatchingService
+        self.company_user = User.objects.create_user(
+            email="mp1_company@manara.com",
+            name="MP1 Company",
+            role="COMPANY",
+            password="Password123!",
+            email_verified=True,
+        )
+        self.company = Company.objects.create(
+            user=self.company_user,
+            company_name="MP1 Corp",
+            commercial_reg="CR-MP1-01",
+            cr_document_url="https://cdn.manarah.ye/cr-mp1.pdf",
+            verification_status="APPROVED",
+        )
+        self.grad1_user = User.objects.create_user(
+            email="mp1_grad1@manara.com",
+            name="MP1 Grad One",
+            role="GRADUATE",
+            password="Password123!",
+            email_verified=True,
+        )
+        self.grad1 = GraduateProfile.objects.create(
+            user=self.grad1_user,
+            specialization="Computer Science",
+            qualification_level="BACHELOR",
+            years_of_experience="1",
+        )
+        self.grad2_user = User.objects.create_user(
+            email="mp1_grad2@manara.com",
+            name="MP1 Grad Two",
+            role="GRADUATE",
+            password="Password123!",
+            email_verified=True,
+        )
+        self.grad2 = GraduateProfile.objects.create(
+            user=self.grad2_user,
+            specialization="Computer Science",
+            qualification_level="DIPLOMA",
+            years_of_experience="1",
+        )
+        self.job = Job.objects.create(
+            company=self.company,
+            title="MP1 Backend Role",
+            description="Backend role",
+            required_major="Computer Science",
+            required_qualification="BACHELOR",
+            minimum_match_score=0.6,
+            status="OPEN",
+        )
+
+    def test_p1_5_rank_candidates_and_endpoint_exclude_withdrawn(self):
+        from matching.models import MatchingResult
+
+        app_active = Application.objects.create(
+            job=self.job, profile=self.grad1, status="SUBMITTED", match_score=0.55
+        )
+        MatchingResult.objects.create(application=app_active, final_score=0.55)
+
+        app_withdrawn = Application.objects.create(
+            job=self.job, profile=self.grad2, status="WITHDRAWN", match_score=0.95
+        )
+        MatchingResult.objects.create(application=app_withdrawn, final_score=0.95)
+
+        ranked_ids = list(
+            self.service.rank_candidates(self.job).values_list("id", flat=True)
+        )
+        self.assertIn(app_active.id, ranked_ids)
+        self.assertNotIn(app_withdrawn.id, ranked_ids)
+
+        self.client.force_authenticate(user=self.company_user)
+        res = self.client.get(f"/api/matching/job/{self.job.id}/candidates/")
+        self.assertEqual(res.status_code, 200)
+        returned_ids = [item["id"] for item in res.data]
+        self.assertEqual(returned_ids, [app_active.id])
+
+    def test_p1_6_qualification_uses_max_of_profile_and_qualifications_table(self):
+        from profiles.models import Major, Qualification
+
+        major = Major.objects.create(major_name="علوم الحاسوب", college="الحاسوب")
+        Qualification.objects.create(
+            graduate=self.grad1,
+            degree="DIPLOMA",
+            major=major,
+            university="معهد تقني",
+            graduation_year=2023,
+        )
+        scores_bachelor = self.service.calculate_match_scores(self.grad1, self.job)
+        self.assertEqual(scores_bachelor["qualification_score"], 1.0)
+        self.assertEqual(
+            scores_bachelor["match_breakdown"]["qualification"]["graduate_level"],
+            "BACHELOR",
+        )
+
+        Qualification.objects.create(
+            graduate=self.grad2,
+            degree="MASTER",
+            major=major,
+            university="جامعة صنعاء",
+            graduation_year=2025,
+        )
+        scores_master = self.service.calculate_match_scores(self.grad2, self.job)
+        self.assertEqual(scores_master["qualification_score"], 1.0)
+        self.assertEqual(
+            scores_master["match_breakdown"]["qualification"]["graduate_level"],
+            "MASTER",
+        )
+
+    def test_p1_7_empty_job_required_major_scores_one_not_required(self):
+        open_job = Job.objects.create(
+            company=self.company,
+            title="General Open Role",
+            description="No specific major required",
+            required_major="",
+            major=None,
+            required_qualification="BACHELOR",
+            status="OPEN",
+        )
+        scores_open = self.service.calculate_match_scores(self.grad1, open_job)
+        self.assertEqual(scores_open["specialization_score"], 1.0)
+        spec_bd = scores_open["match_breakdown"]["specialization"]
+        self.assertEqual(spec_bd["match_type"], "NOT_REQUIRED")
+        self.assertEqual(spec_bd["status"], "MET")
+
+        self.grad2.specialization = ""
+        self.grad2.save(update_fields=["specialization"])
+        scores_grad_empty = self.service.calculate_match_scores(self.grad2, self.job)
+        self.assertEqual(scores_grad_empty["specialization_score"], 0.0)
+
+    def test_p3_1_below_recommended_range_filter_alias(self):
+        from matching.models import MatchingResult
+
+        app_low = Application.objects.create(
+            job=self.job, profile=self.grad1, status="SUBMITTED", match_score=0.35
+        )
+        MatchingResult.objects.create(application=app_low, final_score=0.35)
+
+        app_high = Application.objects.create(
+            job=self.job, profile=self.grad2, status="SUBMITTED", match_score=0.85
+        )
+        MatchingResult.objects.create(application=app_high, final_score=0.85)
+
+        self.client.force_authenticate(user=self.company_user)
+        res_alias = self.client.get(
+            f"/api/matching/job/{self.job.id}/candidates/?range=BELOW_RECOMMENDED"
+        )
+        res_below = self.client.get(
+            f"/api/matching/job/{self.job.id}/candidates/?range=BELOW"
+        )
+        self.assertEqual(res_alias.status_code, 200)
+        self.assertEqual(res_below.status_code, 200)
+        self.assertEqual([item["id"] for item in res_alias.data], [app_low.id])
+        self.assertEqual(
+            [item["id"] for item in res_alias.data],
+            [item["id"] for item in res_below.data],
+        )
+
+
+
 

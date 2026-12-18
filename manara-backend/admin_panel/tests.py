@@ -470,3 +470,175 @@ class AdminDictionaryAndMethodsTestCase(TestCase):
         self.assertIn('text/html', docs_res['Content-Type'])
         self.assertIn('/api/schema/', docs_res.content.decode('utf-8'))
 
+
+class AdminPanelPhase2FiveSprintsFixTests(TestCase):
+    """اختبارات المرحلة 2: P1-3 وP1-4 وP2-1 وP2-7 وP2-8 وP2-9 في لوحة الإدارة."""
+
+    def setUp(self):
+        from profiles.models import GraduateProfile
+
+        self.client = APIClient()
+        self.admin = User.objects.create_user(
+            email='p2_admin@manara.com',
+            name='Phase2 Admin',
+            role='ADMIN',
+            password='Password123!',
+            email_verified=True,
+        )
+        self.company_user = User.objects.create_user(
+            email='p2_company@manara.com',
+            name='Phase2 Company User',
+            role='COMPANY',
+            password='Password123!',
+            email_verified=True,
+        )
+        self.company = Company.objects.create(
+            user=self.company_user,
+            company_name='شركة الرواد التقنية',
+            commercial_reg='CR-P2-ADMIN-01',
+            cr_document_url='https://cdn.manarah.ye/cr-p2.pdf',
+            verification_status='APPROVED',
+        )
+        self.grad_user = User.objects.create_user(
+            email='p2_grad@manara.com',
+            name='Phase2 Graduate',
+            role='GRADUATE',
+            password='Password123!',
+            email_verified=True,
+        )
+        self.grad_profile = GraduateProfile.objects.create(
+            user=self.grad_user,
+            specialization='الأمن السيبراني',
+            qualification_level='BACHELOR',
+        )
+        self.job_open = Job.objects.create(
+            company=self.company,
+            title='مهندس نظم سحابية',
+            description='إدارة البنية التحتية السحابية',
+            required_major='الأمن السيبراني',
+            location='عدن',
+            status='OPEN',
+        )
+        self.job_hidden = Job.objects.create(
+            company=self.company,
+            title='وظيفة مخفية للمراجعة',
+            description='إعلان قيد المراجعة الإدارية',
+            required_major='علوم الحاسوب',
+            location='صنعاء',
+            status='HIDDEN',
+        )
+        self.client.force_authenticate(user=self.admin)
+
+    def test_p1_3_delete_used_skill_returns_400_and_major_handles_protected_error(self):
+        from unittest.mock import patch
+        from django.db.models.deletion import ProtectedError
+        from jobs.models import JobSkill
+        from profiles.models import Major, Skill
+
+        sk_used = Skill.objects.create(name='P2UsedSkill', category='TECHNICAL')
+        sk_unused = Skill.objects.create(name='P2UnusedSkill', category='TECHNICAL')
+        JobSkill.objects.create(job=self.job_open, skill=sk_used)
+
+        res_used = self.client.delete(f'/api/admin-panel/skills/{sk_used.id}/')
+        self.assertEqual(res_used.status_code, 400)
+        self.assertIn('P2UsedSkill', res_used.data.get('error', ''))
+        self.assertTrue(Skill.objects.filter(pk=sk_used.id).exists())
+
+        res_unused = self.client.delete(f'/api/admin-panel/skills/{sk_unused.id}/')
+        self.assertEqual(res_unused.status_code, 204)
+        self.assertFalse(Skill.objects.filter(pk=sk_unused.id).exists())
+
+        major = Major.objects.create(major_name='تخصص اختبار P2', college='الحاسوب')
+        with patch(
+            'admin_panel.views.AdminMajorDetailView.perform_destroy',
+            side_effect=ProtectedError('Protected major', set()),
+        ):
+            res_major_prot = self.client.delete(f'/api/admin-panel/majors/{major.id}/')
+        self.assertEqual(res_major_prot.status_code, 400)
+        self.assertIn('تخصص اختبار P2', res_major_prot.data.get('error', ''))
+
+        res_major_ok = self.client.delete(f'/api/admin-panel/majors/{major.id}/')
+        self.assertEqual(res_major_ok.status_code, 204)
+
+    def test_p1_4_admin_skills_returns_accurate_graduates_and_jobs_counts(self):
+        from jobs.models import JobSkill
+        from profiles.models import GraduateSkill, Skill, SkillAlias
+
+        sk = Skill.objects.create(name='P2CountedSkill', category='TECHNICAL')
+        SkillAlias.objects.create(skill=sk, alias_name='p2cs')
+        GraduateSkill.objects.create(profile=self.grad_profile, skill=sk)
+        JobSkill.objects.create(job=self.job_open, skill=sk)
+
+        res_list = self.client.get('/api/admin-panel/skills/?search=P2CountedSkill')
+        self.assertEqual(res_list.status_code, 200)
+        self.assertEqual(len(res_list.data), 1)
+        row = res_list.data[0]
+        self.assertEqual(row['graduates_count'], 1)
+        self.assertEqual(row['jobs_count'], 1)
+        self.assertEqual(row['aliases_count'], 1)
+
+        res_detail = self.client.get(f'/api/admin-panel/skills/{sk.id}/')
+        self.assertEqual(res_detail.status_code, 200)
+        self.assertEqual(res_detail.data['graduates_count'], 1)
+        self.assertEqual(res_detail.data['jobs_count'], 1)
+
+    def test_p2_1_excel_report_excludes_ai_phrase_and_maps_hidden_status(self):
+        import io
+        import openpyxl
+
+        res = self.client.get('/api/admin-panel/reports/?type=jobs&format=excel')
+        self.assertEqual(res.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(res.content))
+        ws = wb.active
+        row2_text = str(ws['A2'].value or '')
+        self.assertNotIn('للذكاء الاصطناعي', row2_text)
+        self.assertIn('الموزونة', row2_text)
+
+        statuses = [
+            ws.cell(row=r, column=5).value
+            for r in range(5, ws.max_row + 1)
+        ]
+        self.assertIn('مخفية', statuses)
+
+    def test_p2_7_admin_jobs_search_matches_company_major_location_and_title(self):
+        for query in ('الرواد', 'الأمن السيبراني', 'عدن', 'مهندس نظم'):
+            res = self.client.get(f'/api/admin-panel/jobs/?search={query}')
+            self.assertEqual(res.status_code, 200)
+            items = res.data.get('results', res.data) if isinstance(res.data, dict) else res.data
+            ids = [item['id'] for item in items]
+            self.assertIn(self.job_open.id, ids, f'Search failed for query: {query}')
+
+    def test_p2_8_admin_cannot_self_deactivate_or_self_delete(self):
+        res_deact = self.client.patch(
+            f'/api/admin-panel/users/{self.admin.id}/',
+            {'is_active': False},
+            format='json',
+        )
+        self.assertEqual(res_deact.status_code, 400)
+        self.assertIn('error', res_deact.data)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_active)
+
+        res_del = self.client.delete(f'/api/admin-panel/users/{self.admin.id}/')
+        self.assertEqual(res_del.status_code, 400)
+        self.assertTrue(User.objects.filter(pk=self.admin.id).exists())
+
+        res_other = self.client.patch(
+            f'/api/admin-panel/users/{self.company_user.id}/',
+            {'is_active': False},
+            format='json',
+        )
+        self.assertEqual(res_other.status_code, 200)
+        self.company_user.refresh_from_db()
+        self.assertFalse(self.company_user.is_active)
+
+    def test_p2_9_dashboard_includes_hidden_jobs_count(self):
+        res = self.client.get('/api/admin-panel/dashboard/')
+        self.assertEqual(res.status_code, 200)
+        jobs_stats = res.data['jobs']
+        self.assertIn('hidden', jobs_stats)
+        self.assertEqual(jobs_stats['hidden'], 1)
+        self.assertEqual(jobs_stats['open'], 1)
+        self.assertEqual(jobs_stats['total'], 2)
+
+
