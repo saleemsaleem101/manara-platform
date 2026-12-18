@@ -4,10 +4,22 @@ import { Navbar } from '../components/Navbar'
 import { LoadingState } from '../components/LoadingState'
 import { EmptyState } from '../components/EmptyState'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { useProfile } from '../context/ProfileContext'
 import { api } from '../services/api'
 import type { AdminUser } from '../types'
 
+export function isCurrentAdminUser(
+  targetEmail?: string | null,
+  currentEmail?: string | null
+): boolean {
+  const target = (targetEmail || '').trim().toLowerCase()
+  const current = (currentEmail || '').trim().toLowerCase()
+  return Boolean(target && current && target === current)
+}
+
 export const AdminUsersManagementPage: React.FC = () => {
+  const { profile } = useProfile()
+  const currentUserEmail = profile?.email || ''
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -64,6 +76,10 @@ export const AdminUsersManagementPage: React.FC = () => {
   }
 
   const handleToggleStatus = async (user: AdminUser) => {
+    if (isCurrentAdminUser(user.email, currentUserEmail)) {
+      showNotification('لا يمكنك تعطيل حسابك الشخصي كمدير للنظام.', 'error')
+      return
+    }
     try {
       setTogglingUserId(user.id)
       const newStatus = !user.is_active
@@ -267,11 +283,20 @@ export const AdminUsersManagementPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E8DEC8]/60 dark:divide-slate-800">
-                    {users.map((user) => (
+                    {users.map((user) => {
+                      const isSelf = isCurrentAdminUser(user.email, currentUserEmail)
+                      return (
                       <tr key={user.id} className="hover:bg-[#FAF7F2]/60 dark:hover:bg-slate-800/50 transition">
                         {/* Name & Email */}
                         <td className="py-4 px-6">
-                          <div className="font-black text-[#0F172A] dark:text-white text-sm">{user.name}</div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-black text-[#0F172A] dark:text-white text-sm">{user.name}</span>
+                            {isSelf && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#E0F2FE] dark:bg-sky-950/70 text-[#0284C7] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-sky-800">
+                                حسابك الحالي
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[11px] text-[#6C4F3D] dark:text-slate-400 font-mono" dir="ltr">
                             {user.email}
                           </div>
@@ -337,9 +362,10 @@ export const AdminUsersManagementPage: React.FC = () => {
                           <div className="flex items-center justify-center gap-2">
                             <button
                               type="button"
-                              disabled={togglingUserId === user.id}
+                              disabled={isSelf || togglingUserId === user.id}
+                              title={isSelf ? 'لا يمكنك تعطيل حسابك الشخصي كمدير للنظام' : undefined}
                               onClick={() => handleToggleStatus(user)}
-                              className={`px-3 py-1.5 rounded-xl font-bold text-[11px] transition cursor-pointer border ${
+                              className={`px-3 py-1.5 rounded-xl font-bold text-[11px] transition cursor-pointer border disabled:opacity-45 disabled:cursor-not-allowed ${
                                 user.is_active
                                   ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/30 dark:border-amber-700'
                                   : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 dark:border-emerald-700'
@@ -354,15 +380,18 @@ export const AdminUsersManagementPage: React.FC = () => {
 
                             <button
                               type="button"
-                              onClick={() => setUserToDelete(user)}
-                              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 font-bold text-[11px] border border-rose-500/30 dark:border-rose-800 transition cursor-pointer"
+                              disabled={isSelf}
+                              title={isSelf ? 'لا يمكنك حذف حسابك الشخصي كمدير للنظام' : undefined}
+                              onClick={() => !isSelf && setUserToDelete(user)}
+                              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 font-bold text-[11px] border border-rose-500/30 dark:border-rose-800 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                             >
                               حذف ✕
                             </button>
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -168,6 +168,8 @@ export const AdminDashboardReportsPage: React.FC = () => {
   const graduatesCount = stats?.users?.graduates ?? 0
   const approvedCompaniesCount = stats?.companies_verification?.approved ?? 0
   const jobsCount = stats?.jobs?.total ?? 0
+  const openJobsCount = stats?.jobs?.open ?? 0
+  const hiddenJobsCount = stats?.jobs?.hidden ?? 0
   const pendingCount = stats?.companies_verification?.pending ?? pendingCompanies.length
 
   const displayGraduates = graduatesCount.toLocaleString()
@@ -258,6 +260,14 @@ export const AdminDashboardReportsPage: React.FC = () => {
               <div className="text-xs font-bold text-[#6C4F3D] dark:text-slate-400">الشواغر والفرص المعلنة</div>
               <div className="text-2xl sm:text-3xl font-black text-[#0F172A] dark:text-white font-mono">
                 {displayJobs}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70">
+                  مفتوحة: {openJobsCount.toLocaleString()}
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70">
+                  مخفية: {hiddenJobsCount.toLocaleString()}
+                </span>
               </div>
             </div>
             <div className="w-13 h-13 rounded-2xl bg-[#FAF7F2] dark:bg-slate-800 text-[#0284C7] dark:text-[#38BDF8] border border-[#E8DEC8] dark:border-slate-700 flex items-center justify-center shrink-0 shadow-inner">

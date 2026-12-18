@@ -47,33 +47,29 @@ export interface PortfolioCompletionInput {
 export function calculatePortfolioCompletion(input: PortfolioCompletionInput): number {
   let score = 0
 
-  // 1. البيانات الأساسية والأكاديمية (20%)
+  // 1. البيانات الأساسية والأكاديمية والسيرة الذاتية (25%)
   const hasCoreIdentity = Boolean(
     input.name?.trim() &&
       input.university?.trim() &&
       input.major?.trim() &&
       input.qualificationLevel?.trim()
   )
-  if (hasCoreIdentity) score += 10
+  if (hasCoreIdentity) score += 15
   if (input.bio?.trim() || input.cvUrl?.trim()) score += 10
 
   // 2. المهارات التقنية (حتى 25% — 5% لكل مهارة بحد أقصى 5 مهارات)
   score += Math.min(Math.max(input.techSkillsCount, 0), 5) * 5
 
-  // 3. المشاريع البرمجية الموثقة (حتى 25%)
+  // 3. المشاريع البرمجية الموثقة (حتى 30%)
   if (input.totalProjectsCount > 0) score += 15
-  if (input.verifiedProjectsCount > 0) score += 10
+  if (input.verifiedProjectsCount > 0) score += 15
 
-  // 4. الخبرات العملية / التدريب أو المؤهلات الإضافية (15%)
+  // 4. الخبرات العملية / التدريب الميداني أو المؤهلات الإضافية (20%)
+  // ملاحظة: الفيديو التعريفي اختياري بالكامل (0% تأثير على المطابقة أو شريط الاكتمال)
   if (input.experiencesCount > 0 || input.totalExperienceMonths > 0) {
-    score += 15
+    score += 20
   } else if (input.qualificationsCount > 0) {
-    score += 10
-  }
-
-  // 5. الفيديو التعريفي (15% للمتاح للشركات/العامة، 10% للخاص)
-  if (input.videoUrl?.trim()) {
-    score += input.videoVisibility === 'PRIVATE' ? 10 : 15
+    score += 15
   }
 
   return Math.min(100, Math.max(0, Math.round(score)))
