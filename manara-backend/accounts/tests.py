@@ -295,8 +295,9 @@ class AccountsSprint1TestCase(TestCase):
     # =========================================================================
 
     def test_password_reset_request_and_confirm_flow(self):
-        """اختبار دورة استعادة كلمة المرور بالكامل: طلب الرابط، التحقق من التوكن، وتعيين كلمة مرور جديدة والدخول بها."""
-        from django.core.signing import TimestampSigner
+        """اختبار دورة استعادة كلمة المرور بالكامل بالرمز الحقيقي المرسل بالبريد ومنع إعادة استخدامه."""
+        import re
+        from django.core import mail
 
         user = User.objects.create_user(
             email="reset_target@manara.edu.ye",
@@ -306,22 +307,30 @@ class AccountsSprint1TestCase(TestCase):
         )
         user.verify_email()
 
-        # 1. طلب استعادة كلمة المرور
+        # 1. طلب استعادة كلمة المرور واستخراج الرمز الفعلي من البريد
+        mail.outbox.clear()
         req_res = self.client.post("/api/auth/password-reset-request/", {
             "email": "reset_target@manara.edu.ye",
         })
         self.assertEqual(req_res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        match = re.search(r"token=([^\s]+)", mail.outbox[-1].body)
+        self.assertIsNotNone(match)
+        token = match.group(1)
 
-        # 2. إنشاء توكن صالح
-        signer = TimestampSigner(salt="password-reset-salt")
-        token = signer.sign(f"{user.id}:{user.email}")
-
-        # 3. تأكيد وتعيين كلمة المرور الجديدة
+        # 2. تأكيد وتعيين كلمة المرور الجديدة
         confirm_res = self.client.post("/api/auth/password-reset-confirm/", {
             "token": token,
             "new_password": "NewSecurePassword@2026",
         })
         self.assertEqual(confirm_res.status_code, 200)
+
+        # 3. منع إعادة استخدام نفس الرمز مرة أخرى (P0-1)
+        replay_res = self.client.post("/api/auth/password-reset-confirm/", {
+            "token": token,
+            "new_password": "ReplayedPassword@2026",
+        })
+        self.assertEqual(replay_res.status_code, 400)
 
         # 4. تسجيل الدخول بكلمة المرور الجديدة للتأكد
         login_res = self.client.post("/api/auth/login/", {
@@ -935,4 +944,142 @@ class AccountsSprint1TestCase(TestCase):
             self.assertEqual(profile.city, "صنعاء")
             self.assertEqual(profile.years_of_experience, "0")
             profile.full_clean()
+
+    def test_password_reset_p0_single_use_rejects_legacy_and_disabled_accounts(self):
+        """P0-1: منع إعادة استخدام رمز الاستعادة، رفض الرمز الثنائي القديم، وحظر الحسابات المعطلة."""
+        import re
+        from django.core import mail
+        from django.core.signing import TimestampSigner
+        from accounts.views import _password_reset_fingerprint
+
+        active_user = User.objects.create_user(
+            email="p0_active@manara.edu.ye",
+            name="سالم محمد علي صالح",
+            role="GRADUATE",
+            password="InitialPassword@2026",
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        mail.outbox.clear()
+        req = self.client.post("/api/auth/password-reset-request/", {"email": active_user.email}, format="json")
+        self.assertEqual(req.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        match = re.search(r"token=([^\s]+)", mail.outbox[-1].body)
+        self.assertIsNotNone(match)
+        real_token = match.group(1)
+
+        # 1. الاستخدام الأول ينجح
+        first = self.client.post(
+            "/api/auth/password-reset-confirm/",
+            {"token": real_token, "new_password": "ChangedPass@2026"},
+            format="json",
+        )
+        self.assertEqual(first.status_code, 200)
+
+        # 2. إعادة الاستخدام تفشل بـ 400 ولا تغير كلمة المرور
+        replay = self.client.post(
+            "/api/auth/password-reset-confirm/",
+            {"token": real_token, "new_password": "ReplayedPass@2026"},
+            format="json",
+        )
+        self.assertEqual(replay.status_code, 400)
+        active_user.refresh_from_db()
+        self.assertTrue(active_user.check_password("ChangedPass@2026"))
+        self.assertFalse(active_user.check_password("ReplayedPass@2026"))
+
+        # 3. رفض الرمز الثنائي القديم بلا بصمة كلمة مرور
+        signer = TimestampSigner(salt="password-reset-salt")
+        legacy_token = signer.sign(f"{active_user.id}:{active_user.email}")
+        legacy_res = self.client.post(
+            "/api/auth/password-reset-confirm/",
+            {"token": legacy_token, "new_password": "LegacyPass@2026"},
+            format="json",
+        )
+        self.assertEqual(legacy_res.status_code, 400)
+
+        # 4. الحساب المعطّل لا يُرسل له بريد استعادة ويُرفض تأكيده بـ 403
+        disabled_user = User.objects.create_user(
+            email="p0_disabled@manara.edu.ye",
+            name="أحمد علي صالح محسن",
+            role="GRADUATE",
+            password="InitialPassword@2026",
+            email_verified=True,
+            is_active=False,
+            privacy_accepted=True,
+        )
+        mail.outbox.clear()
+        req_dis = self.client.post(
+            "/api/auth/password-reset-request/",
+            {"email": disabled_user.email},
+            format="json",
+        )
+        self.assertEqual(req_dis.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+        valid_dis_token = signer.sign(
+            f"{disabled_user.id}:{disabled_user.email}:{_password_reset_fingerprint(disabled_user)}"
+        )
+        confirm_dis = self.client.post(
+            "/api/auth/password-reset-confirm/",
+            {"token": valid_dis_token, "new_password": "DisabledPass@2026"},
+            format="json",
+        )
+        self.assertEqual(confirm_dis.status_code, 403)
+        self.assertIs(confirm_dis.data.get("is_active"), False)
+        disabled_user.refresh_from_db()
+        self.assertTrue(disabled_user.check_password("InitialPassword@2026"))
+
+    def test_password_reset_rate_throttle_and_empty_from_email_fallback(self):
+        """التحقق من تقييد معدل طلبات استعادة المرور (5/hour) والعودة للمرسل الاحتياطي عند DEFAULT_FROM_EMAIL=''."""
+        from django.core import mail
+        from django.core.cache import cache
+        from django.test import override_settings
+
+        user = User.objects.create_user(
+            email="throttle_reset@manara.edu.ye",
+            name="ناصر حسن سالم قاسم",
+            role="GRADUATE",
+            password="InitialPassword@2026",
+            email_verified=True,
+            privacy_accepted=True,
+        )
+
+        with override_settings(DEFAULT_FROM_EMAIL=""):
+            cache.clear()
+            mail.outbox.clear()
+            for _ in range(5):
+                res = self.client.post("/api/auth/password-reset-request/", {"email": user.email}, format="json")
+                self.assertEqual(res.status_code, 200)
+            self.assertEqual(len(mail.outbox), 5)
+            self.assertIn("noreply@manarah-platform.ye", mail.outbox[-1].from_email)
+
+            sixth = self.client.post("/api/auth/password-reset-request/", {"email": user.email}, format="json")
+            self.assertEqual(sixth.status_code, 429)
+
+    def test_company_registration_persists_website(self):
+        """P1-4: حفظ حقل الموقع الإلكتروني website عند تسجيل الشركة الجديدة."""
+        from profiles.models import Company
+
+        res = self.client.post(
+            "/api/auth/register/",
+            {
+                "name": "مسؤول شركة منارة",
+                "email": "company_website_test@manara.edu.ye",
+                "phone": "777555444",
+                "role": "COMPANY",
+                "password": "CompanyPassword@2026",
+                "company_name": "شركة منارة للتقنية",
+                "commercial_reg": "CR-WEB-2026",
+                "industry": "تقنية المعلومات والبرمجيات",
+                "location": "صنعاء",
+                "website": "https://manarah-tech.ye",
+                "privacy_accepted": True,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201)
+        co = Company.objects.get(user__email="company_website_test@manara.edu.ye")
+        self.assertEqual(co.website, "https://manarah-tech.ye")
+
+
 

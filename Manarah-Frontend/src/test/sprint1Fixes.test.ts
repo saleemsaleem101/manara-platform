@@ -231,6 +231,6 @@ describe('Phase 2 Frontend Fixes (Auth, Dark Mode, Universities, Sync, Bio & Pro
     )
     expect(profileViewHtml).toContain('مؤشر اكتمال الملف المهني')
     expect(profileViewHtml).toContain('role="progressbar"')
-    expect(profileViewHtml).toContain('ACCEPTED / HIRED')
+    expect(profileViewHtml).toContain('قبول طلبك أو التعيين الرسمي')
   })
 })

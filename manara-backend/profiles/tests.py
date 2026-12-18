@@ -929,5 +929,252 @@ class GraduateProfileSyncCompatibilityTests(TestCase):
         )
         self.assertEqual(bad_str.status_code, 400)
 
+    def test_qualification_accepts_yemeni_percentage_gpa_and_rejects_above_100(self):
+        """P1-1: قبول المعدل المئوي (0-100) والتراكمي (0-5) في Qualification.gpa ورفض ما فوق 100."""
+        res_pct = self.client.post(
+            '/api/profiles/graduate/qualifications/',
+            {'degree': 'BACHELOR', 'university': 'جامعة صنعاء', 'graduation_year': 2025, 'gpa': '92.50'},
+            format='json',
+        )
+        self.assertEqual(res_pct.status_code, 201)
+        self.assertEqual(str(res_pct.data['gpa']), '92.50')
+
+        res_scale4 = self.client.post(
+            '/api/profiles/graduate/qualifications/',
+            {'degree': 'MASTER', 'university': 'جامعة عدن', 'graduation_year': 2026, 'gpa': '3.85'},
+            format='json',
+        )
+        self.assertEqual(res_scale4.status_code, 201)
+
+        res_over = self.client.post(
+            '/api/profiles/graduate/qualifications/',
+            {'degree': 'DIPLOMA', 'university': 'جامعة تعز', 'graduation_year': 2024, 'gpa': '105.00'},
+            format='json',
+        )
+        self.assertEqual(res_over.status_code, 400)
+
+    def test_media_url_fields_support_500_chars_local_paths_and_reject_unsafe(self):
+        """P2-3 & P1-3: قبول روابط حتى 500 حرف والمسارات المحلية الآمنة ورفض البروتوكولات الخطرة."""
+        from django.core.exceptions import ValidationError
+        from profiles.models import Company, Project
+
+        long_url = (
+            'https://example.supabase.co/storage/v1/object/public/manarah-assets/docs/'
+            + ('a' * 190)
+            + '.pdf'
+        )
+        self.assertGreater(len(long_url), 250)
+
+        self.profile.video_cv_url = long_url
+        self.profile.full_clean()
+
+        co_user = User.objects.create_user(
+            email='long_url_co@manara.edu.ye',
+            name='شركة روابط طويلة',
+            role='COMPANY',
+            password='CompanyPassword@2026',
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        company = Company.objects.create(
+            user=co_user,
+            company_name='شركة روابط طويلة',
+            commercial_reg='CR-LONG-500',
+            cr_document_url=long_url,
+            logo_url=long_url,
+        )
+        company.full_clean()
+
+        # التحقق من مواءمة submit_for_verification بدون اشتراط description (P2-6)
+        company.description = ''
+        company.verification_status = 'REJECTED'
+        company.save(update_fields=['description', 'verification_status'])
+        company.submit_for_verification()
+        company.refresh_from_db()
+        self.assertEqual(company.verification_status, 'PENDING')
+
+        company.commercial_reg = ''
+        with self.assertRaises(ValidationError):
+            company.submit_for_verification()
+
+        # مشروع برابط محلي /media/projects/... ينجح عبر الـ API والـ model، وبروتوكول javascript: يُرفض
+        proj_local = self.client.post(
+            '/api/profiles/graduate/projects/',
+            {
+                'title': 'مشروع بصورة محلية',
+                'description': 'وصف تجريبي للمشروع',
+                'technologies': 'React, Django',
+                'github_url': 'https://github.com/manarah/demo',
+                'image_url': '/media/projects/proj_demo_1234.png',
+            },
+            format='json',
+        )
+        self.assertEqual(proj_local.status_code, 201)
+        Project.objects.get(pk=proj_local.data['id']).full_clean()
+
+        proj_unsafe = self.client.post(
+            '/api/profiles/graduate/projects/',
+            {
+                'title': 'مشروع برابط خطر',
+                'description': 'وصف تجريبي',
+                'technologies': 'Python',
+                'image_url': 'javascript:alert(1)',
+            },
+            format='json',
+        )
+        self.assertEqual(proj_unsafe.status_code, 400)
+
+    def test_video_upload_throttle_configured(self):
+        """P2-5: تعريف معدل video_upload وتفعيل ScopedRateThrottle في VideoUploadView."""
+        from django.conf import settings
+        from rest_framework.throttling import ScopedRateThrottle
+        from profiles.views import VideoUploadView
+
+        rates = settings.REST_FRAMEWORK.get('DEFAULT_THROTTLE_RATES', {})
+        self.assertIn('video_upload', rates)
+        self.assertIn('password_reset', rates)
+        self.assertIn(ScopedRateThrottle, VideoUploadView.throttle_classes)
+
+    def test_single_duplicate_skill_updates_without_integrity_error(self):
+        """P1-2: معالجة إضافة مهارة مكررة بصيغة مفردة عبر update_or_create دون خطأ 500."""
+        from profiles.models import GraduateSkill
+
+        skill, _ = Skill.objects.get_or_create(name='DjangoPhase2Test', defaults={'category': 'TECHNICAL'})
+        r1 = self.client.post(
+            '/api/profiles/graduate/skills/',
+            {'skill': skill.id, 'proficiency_level': 'INTERMEDIATE'},
+            format='json',
+        )
+        self.assertEqual(r1.status_code, 201)
+
+        r2 = self.client.post(
+            '/api/profiles/graduate/skills/',
+            {'skill': skill.id, 'proficiency_level': 'EXPERT'},
+            format='json',
+        )
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.data['proficiency_level'], 'EXPERT')
+        self.assertEqual(GraduateSkill.objects.filter(profile=self.profile, skill=skill).count(), 1)
+
+    def test_image_upload_returns_absolute_url_and_project_saves_it(self):
+        """P1-3: إرجاع رابط مطلق صالح في ImageUploadView وحفظه بنجاح في Project.image_url."""
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        png_bytes = (
+            b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
+            b'\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0'
+            b'\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82'
+        )
+        with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
+            img = SimpleUploadedFile('proj_abs.png', png_bytes, content_type='image/png')
+            up = self.client.post(
+                '/api/profiles/upload/image/',
+                {'image': img, 'type': 'project'},
+                format='multipart',
+            )
+            self.assertEqual(up.status_code, 201)
+            image_url = up.data['image_url']
+            self.assertTrue(image_url.startswith(('http://', 'https://')))
+            self.assertIn('/media/projects/', image_url)
+
+            proj = self.client.post(
+                '/api/profiles/graduate/projects/',
+                {
+                    'title': 'مشروع بصورة مرفوعة',
+                    'description': 'وصف تجريبي',
+                    'technologies': 'Django, React',
+                    'github_url': 'https://github.com/manarah/abs-img',
+                    'image_url': image_url,
+                },
+                format='json',
+            )
+            self.assertEqual(proj.status_code, 201)
+            self.assertEqual(proj.data['image_url'], image_url)
+
+    def test_video_settings_returns_zero_without_video_and_enforces_180s_cap(self):
+        """P2-1: إرجاع 0 ثانية بلا فيديو ورفض أي مدة تتجاوز 180 ثانية أو سالبة في PATCH."""
+        res_get = self.client.get('/api/profiles/graduate/video/')
+        self.assertEqual(res_get.status_code, 200)
+        self.assertEqual(res_get.data['video_duration_seconds'], 0)
+
+        res_over = self.client.patch(
+            '/api/profiles/graduate/video/',
+            {'video_duration_seconds': 9999},
+            format='json',
+        )
+        self.assertEqual(res_over.status_code, 400)
+
+        res_neg = self.client.patch(
+            '/api/profiles/graduate/video/',
+            {'video_duration_seconds': -10},
+            format='json',
+        )
+        self.assertEqual(res_neg.status_code, 400)
+
+        res_ok = self.client.patch(
+            '/api/profiles/graduate/video/',
+            {'video_duration_seconds': 180},
+            format='json',
+        )
+        self.assertEqual(res_ok.status_code, 200)
+        self.assertEqual(res_ok.data['video_duration_seconds'], 180)
+
+    def test_upload_cr_preserves_rejected_status_until_explicit_resubmit(self):
+        """P1-6: إبقاء حالة REJECTED عند رفع وثيقة جديدة حتى ترسل الشركة رقم السجل المصحح."""
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from profiles.models import Company
+
+        co_user = User.objects.create_user(
+            email='rejected_co@manara.edu.ye',
+            name='شركة مرفوضة للاختبار',
+            role='COMPANY',
+            password='CompanyPassword@2026',
+            email_verified=True,
+            privacy_accepted=True,
+        )
+        company = Company.objects.create(
+            user=co_user,
+            company_name='شركة مرفوضة للاختبار',
+            commercial_reg='CR-OLD-REJECTED',
+            verification_status='REJECTED',
+            rejection_reason='الوثيقة غير واضحة',
+        )
+        co_client = APIClient()
+        co_client.force_authenticate(user=co_user)
+
+        with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
+            pdf_file = SimpleUploadedFile(
+                'new_cr.pdf',
+                b'%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n',
+                content_type='application/pdf',
+            )
+            up_res = co_client.post(
+                '/api/profiles/company/upload-cr/',
+                {'cr_document': pdf_file},
+                format='multipart',
+            )
+            self.assertEqual(up_res.status_code, 200)
+            self.assertEqual(up_res.data['verification_status'], 'REJECTED')
+            company.refresh_from_db()
+            self.assertEqual(company.verification_status, 'REJECTED')
+            self.assertIn('/media/cr_docs/', company.cr_document_url)
+
+        sub_res = co_client.post(
+            '/api/profiles/company/submit-verification/',
+            {'commercial_reg': 'CR-FIXED-2026'},
+            format='json',
+        )
+        self.assertEqual(sub_res.status_code, 200)
+        self.assertEqual(sub_res.data['verification_status'], 'PENDING')
+        company.refresh_from_db()
+        self.assertEqual(company.verification_status, 'PENDING')
+        self.assertEqual(company.commercial_reg, 'CR-FIXED-2026')
+
+
+
 
 

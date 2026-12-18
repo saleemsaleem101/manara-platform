@@ -822,12 +822,13 @@ class GraduationDocRequirementsTestCase(TestCase):
 
     def test_password_reset_flow_fr25(self):
         """التحقق من دورة استعادة كلمة المرور عند نسيانها (FR-25)."""
+        import re
         from django.core import mail
-        from django.core.signing import TimestampSigner
 
         self.grad_user.verify_email()
 
-        # 1. طلب رمز الاستعادة
+        # 1. طلب رمز الاستعادة واستخراج الرمز الحقيقي من البريد
+        mail.outbox.clear()
         req_resp = self.client.post('/api/auth/password-reset-request/', {
             'email': self.grad_user.email
         })
@@ -835,8 +836,9 @@ class GraduationDocRequirementsTestCase(TestCase):
         self.assertNotIn('reset_token', req_resp.data)
         self.assertEqual(len(mail.outbox), 1)
 
-        signer = TimestampSigner(salt="password-reset-salt")
-        reset_token = signer.sign(f"{self.grad_user.id}:{self.grad_user.email}")
+        match = re.search(r"token=([^\s]+)", mail.outbox[-1].body)
+        self.assertIsNotNone(match)
+        reset_token = match.group(1)
 
         # 2. تأكيد كلمة المرور الجديدة
         new_pwd = 'NewStrongPassword2026!'
