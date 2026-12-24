@@ -228,7 +228,6 @@ describe('Phase 3 (5-Sprints Audit) Frontend Fixes', () => {
       major: 'هندسة البرمجيات',
       qualificationLevel: 'BACHELOR',
       bio: 'مهندس برمجيات متكامل',
-      cvUrl: '',
       techSkillsCount: 5,
       totalProjectsCount: 1,
       verifiedProjectsCount: 1,

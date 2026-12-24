@@ -31,7 +31,6 @@ export interface PortfolioCompletionInput {
   major?: string
   qualificationLevel?: string
   bio?: string
-  cvUrl?: string | null
   techSkillsCount: number
   totalProjectsCount: number
   verifiedProjectsCount: number
@@ -45,7 +44,7 @@ export interface PortfolioCompletionInput {
 export function calculatePortfolioCompletion(input: PortfolioCompletionInput): number {
   let score = 0
 
-  // 1. البيانات الأساسية والأكاديمية والسيرة الذاتية (25%)
+  // 1. البيانات الأساسية والأكاديمية والنبذة التعريفية (25%)
   const hasCoreIdentity = Boolean(
     input.name?.trim() &&
       input.university?.trim() &&
@@ -53,7 +52,7 @@ export function calculatePortfolioCompletion(input: PortfolioCompletionInput): n
       input.qualificationLevel?.trim()
   )
   if (hasCoreIdentity) score += 15
-  if (input.bio?.trim() || input.cvUrl?.trim()) score += 10
+  if (input.bio?.trim()) score += 10
 
   // 2. المهارات التقنية (حتى 25% — 5% لكل مهارة بحد أقصى 5 مهارات)
   score += Math.min(Math.max(input.techSkillsCount, 0), 5) * 5

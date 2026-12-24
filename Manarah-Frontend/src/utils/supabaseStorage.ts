@@ -1,6 +1,6 @@
 /**
  * Supabase Storage Client-to-Storage Direct Uploader
- * رفع الملفات (الفيديو، صور المشاريع والملف الشخصي، السيرة الذاتية، والسجل التجاري)
+ * رفع الملفات (الفيديو، صور المشاريع والملف الشخصي، الشعارات، والسجل التجاري)
  * مباشرة إلى Supabase Storage لتجاوز قيود نظام الملفات المؤقت على Vercel Serverless،
  * مع دعم الرجوع التلقائي للرفع عبر Django في البيئة المحلية عند تعذر السحابة.
  */
@@ -23,7 +23,6 @@ export type SupabaseAssetCategory =
   | 'profile_image'
   | 'project_image'
   | 'company_logo'
-  | 'cv_file'
   | 'cr_document'
 
 interface AssetRule {
@@ -73,15 +72,6 @@ const ASSET_RULES: Record<SupabaseAssetCategory, AssetRule> = {
     defaultMimeType: 'image/png',
     bucket: DEFAULT_ASSETS_BUCKET,
   },
-  cv_file: {
-    folder: 'cvs',
-    prefix: 'cv',
-    maxSizeBytes: 10 * 1024 * 1024,
-    allowedExtensions: ['pdf', 'doc', 'docx'],
-    defaultExtension: 'pdf',
-    defaultMimeType: 'application/pdf',
-    bucket: DEFAULT_ASSETS_BUCKET,
-  },
   cr_document: {
     folder: 'cr_docs',
     prefix: 'cr',
@@ -129,12 +119,6 @@ function isPdfMagicBytes(bytes: Uint8Array): boolean {
   return bytesStartWith(bytes, [0x25, 0x50, 0x44, 0x46]) // %PDF
 }
 
-function isOfficeDocMagicBytes(bytes: Uint8Array): boolean {
-  const isZipDocx = bytesStartWith(bytes, [0x50, 0x4b, 0x03, 0x04]) // PK\x03\x04
-  const isOleDoc = bytesStartWith(bytes, [0xd0, 0xcf, 0x11, 0xe0]) // DOC
-  return isZipDocx || isOleDoc
-}
-
 function isVideoMagicBytes(bytes: Uint8Array): boolean {
   const isMp4OrMov =
     bytes.length >= 8 &&
@@ -159,8 +143,6 @@ export function validateMagicBytes(bytes: Uint8Array, category: SupabaseAssetCat
     case 'project_image':
     case 'company_logo':
       return isImageMagicBytes(bytes)
-    case 'cv_file':
-      return isPdfMagicBytes(bytes) || isOfficeDocMagicBytes(bytes)
     case 'cr_document':
       return isPdfMagicBytes(bytes) || isImageMagicBytes(bytes)
     case 'video_cv':

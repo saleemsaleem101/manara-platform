@@ -533,32 +533,20 @@ class ProfileBatch3GapTests(TestCase):
         del_res = self.client.delete(f'/api/profiles/graduate/qualifications/{qual_id}/')
         self.assertEqual(del_res.status_code, 204)
 
-    def test_cv_upload_url_patch_and_delete(self):
-        """المرحلة 3/5: رفع السيرة الذاتية PDF وحفظ رابط خارجي وحذفها مع مزامنة cv_url."""
-        from django.core.files.uploadedfile import SimpleUploadedFile
-
-        pdf_bytes = b'%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF'
-        pdf_file = SimpleUploadedFile('grad_resume.pdf', pdf_bytes, content_type='application/pdf')
-
-        upload_res = self.client.post('/api/profiles/graduate/cv/upload/', {'cv': pdf_file}, format='multipart')
-        self.assertEqual(upload_res.status_code, 200)
-        self.assertTrue(upload_res.data.get('cv_url'))
+    def test_cv_upload_endpoint_removed_and_fields_absent(self):
+        """التحقق من إزالة مسار رفع ملف السيرة الذاتية (PDF/DOCX) وحقلي cv_file/cv_file_url مطابقاً لملف الوورد."""
+        res_post = self.client.post('/api/profiles/graduate/cv/upload/', {}, format='json')
+        self.assertEqual(res_post.status_code, 404)
+        res_patch = self.client.patch('/api/profiles/graduate/cv/upload/', {}, format='json')
+        self.assertEqual(res_patch.status_code, 404)
+        res_delete = self.client.delete('/api/profiles/graduate/cv/upload/')
+        self.assertEqual(res_delete.status_code, 404)
 
         me_res = self.client.get('/api/profiles/graduate/me/')
         self.assertEqual(me_res.status_code, 200)
-        self.assertEqual(me_res.data.get('cv_url'), upload_res.data.get('cv_url'))
-
-        patch_res = self.client.patch('/api/profiles/graduate/cv/upload/', {
-            'cv_file_url': 'https://drive.google.com/file/d/grad-cv-link',
-        }, format='json')
-        self.assertEqual(patch_res.status_code, 200)
-        self.assertEqual(patch_res.data.get('cv_url'), 'https://drive.google.com/file/d/grad-cv-link')
-
-        del_res = self.client.delete('/api/profiles/graduate/cv/upload/')
-        self.assertEqual(del_res.status_code, 200)
-        self.profile.refresh_from_db()
-        self.assertFalse(bool(self.profile.cv_file))
-        self.assertFalse(bool(self.profile.cv_file_url))
+        self.assertNotIn('cv_url', me_res.data)
+        self.assertNotIn('cv_file', me_res.data)
+        self.assertNotIn('cv_file_url', me_res.data)
 
     def test_company_graduates_directory_and_detail_permissions_and_filters(self):
         """المرحلة 3/5: دليل الخريجين /api/profiles/graduates/ للشركات المعتمدة وحظر الخريجين والشركات المعلقة."""

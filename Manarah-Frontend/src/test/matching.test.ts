@@ -270,12 +270,6 @@ describe('Candidate Matching & Ranking Logic', () => {
         headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ results: [{ id: 12, full_name: 'سالم', specialization: 'علوم الحاسوب' }] }),
       } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'content-type': 'application/json' }),
-        json: async () => ({ message: 'ok', cv_url: 'https://cdn.example.com/cv.pdf' }),
-      } as Response)
     global.fetch = fetchSpy
 
     const withdrawRes = await api.withdrawApplication(88)
@@ -289,10 +283,6 @@ describe('Candidate Matching & Ranking Logic', () => {
     const grads = await api.getGraduates({ specialization: 'علوم الحاسوب' })
     expect(grads).toHaveLength(1)
     expect(String(fetchSpy.mock.calls[2][0])).toContain('/profiles/graduates/')
-
-    const cv = await api.saveGraduateCVUrl('https://cdn.example.com/cv.pdf')
-    expect(cv.cv_url).toBe('https://cdn.example.com/cv.pdf')
-    expect(String(fetchSpy.mock.calls[3][0])).toContain('/profiles/graduate/cv/upload/')
 
     expect(DEFAULT_CANONICAL_MAJORS).toContain('علوم الحاسوب')
     expect(DEFAULT_CANONICAL_MAJORS).toContain('هندسة البرمجيات')
@@ -316,7 +306,6 @@ describe('Candidate Matching & Ranking Logic', () => {
       major: '',
       qualificationLevel: 'BACHELOR',
       bio: '',
-      cvUrl: null,
       techSkillsCount: 0,
       totalProjectsCount: 0,
       verifiedProjectsCount: 0,
@@ -334,7 +323,6 @@ describe('Candidate Matching & Ranking Logic', () => {
       major: 'علوم الحاسوب',
       qualificationLevel: 'BACHELOR',
       bio: 'مطور نظم خلفية',
-      cvUrl: 'https://cdn.example.com/cv.pdf',
       techSkillsCount: 5,
       totalProjectsCount: 2,
       verifiedProjectsCount: 1,
@@ -352,7 +340,6 @@ describe('Candidate Matching & Ranking Logic', () => {
       major: 'علوم الحاسوب',
       qualificationLevel: 'BACHELOR',
       bio: 'مطور نظم خلفية',
-      cvUrl: 'https://cdn.example.com/cv.pdf',
       techSkillsCount: 5,
       totalProjectsCount: 2,
       verifiedProjectsCount: 1,

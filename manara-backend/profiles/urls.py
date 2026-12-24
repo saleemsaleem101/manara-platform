@@ -20,7 +20,6 @@ from .views import (
     ProjectDetailView,
     VideoUploadView,
     VideoStreamView,
-    CVUploadView,
     ImageUploadView,
     GraduateVideoSettingsView,
 )
@@ -117,6 +116,4 @@ urlpatterns = [
         VideoStreamView.as_view(),
         name="graduate-video-stream",
     ),
-    # رفع ملف السيرة الذاتية (FR-05)
-    path("graduate/cv/upload/", CVUploadView.as_view(), name="graduate-cv-upload"),
 ]

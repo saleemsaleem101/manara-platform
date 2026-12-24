@@ -381,21 +381,11 @@ export const CompanyCandidateProfilePage: React.FC = () => {
               )}
             </div>
 
-            {/* 1.7 Academic Qualifications & CV Document */}
-            {((candidate.qualifications && candidate.qualifications.length > 0) || candidate.cv_url) && (
+            {/* 1.7 Academic Qualifications */}
+            {candidate.qualifications && candidate.qualifications.length > 0 && (
               <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-lg font-black text-[#0F172A] dark:text-white">المؤهلات العلمية والسيرة الذاتية</h2>
-                  {candidate.cv_url && (
-                    <a
-                      href={candidate.cv_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-black flex items-center gap-1.5 shadow-xs transition"
-                    >
-                      <span>📄 فتح السيرة الذاتية (CV) ↗</span>
-                    </a>
-                  )}
+                  <h2 className="text-lg font-black text-[#0F172A] dark:text-white">المؤهلات العلمية</h2>
                 </div>
                 {candidate.qualifications && candidate.qualifications.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

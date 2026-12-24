@@ -94,14 +94,7 @@ describe('Phase 2 Frontend Fixes (Auth, Dark Mode, Universities, Sync, Bio & Pro
       React.createElement(ProfileBioResumeSection, {
         bio: over151,
         wordCount: 151,
-        cvUrl: '',
-        cvLinkInput: '',
-        cvBusy: false,
         onBioChange: noop,
-        onCvUpload: noop,
-        onCvLinkInputChange: noop,
-        onSaveCvLink: noop,
-        onDeleteCv: noop,
       })
     )
     expect(html).not.toContain('id="input-bio" required')
@@ -160,7 +153,6 @@ describe('Phase 2 Frontend Fixes (Auth, Dark Mode, Universities, Sync, Bio & Pro
       totalExperienceMonths: 24,
       bio: 'نبذة قديمة',
       profileImage: '/media/p.png',
-      cvUrl: '/media/cv.pdf',
       isVerified: true,
     }
 
@@ -170,7 +162,6 @@ describe('Phase 2 Frontend Fixes (Auth, Dark Mode, Universities, Sync, Bio & Pro
         city: '',
         gpa: '',
         bio: '',
-        cv_url: '',
         profile_image: '',
       },
       prev
@@ -180,7 +171,6 @@ describe('Phase 2 Frontend Fixes (Auth, Dark Mode, Universities, Sync, Bio & Pro
     expect(cleared.city).toBe('')
     expect(cleared.gpa).toBe('')
     expect(cleared.bio).toBe('')
-    expect(cleared.cvUrl).toBeNull()
     expect(cleared.profileImage).toBeNull()
     expect(cleared.name).toBe(prev.name)
     expect(cleared.isVerified).toBe(true)

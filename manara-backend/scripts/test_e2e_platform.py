@@ -402,10 +402,6 @@ def run_e2e_verification():
     }, format='json')
     check("إضافة مؤهل أكاديمي للخريج", qual_res.status_code == 201, f"Status: {qual_res.status_code}")
 
-    cv_pdf = SimpleUploadedFile("e2e_resume.pdf", dummy_pdf_bytes, content_type="application/pdf")
-    cv_res = grad_client.post('/api/profiles/graduate/cv/upload/', {"cv": cv_pdf}, format='multipart')
-    check("رفع ملف السيرة الذاتية CV للخريج", cv_res.status_code == 200 and bool(cv_res.data.get('cv_url')), f"Status: {cv_res.status_code}")
-
     dir_res = comp_client.get('/api/profiles/graduates/?specialization=تقنية')
     check("استعراض دليل الخريجين للشركة المعتمدة", dir_res.status_code == 200, f"Status: {dir_res.status_code}")
 

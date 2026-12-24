@@ -139,7 +139,6 @@ export interface GraduateProfile {
   bio: string
   isVerified: boolean
   profileImage?: string | null
-  cvUrl?: string | null
 }
 
 export interface QualificationItem {
@@ -186,9 +185,6 @@ export interface BackendProfile {
   skills?: GraduateSkill[]
   projects?: ProjectItem[]
   bio?: string
-  cv_file?: string | null
-  cv_file_url?: string | null
-  cv_url?: string | null
   profile_image?: string | null
   email_verified?: boolean
   video_cv_url?: string
@@ -595,7 +591,6 @@ export interface CandidateProfile {
   weights?: MatchWeightsSummary
   github_url?: string | null
   linkedin_url?: string | null
-  cv_url?: string | null
   qualifications?: QualificationItem[]
   contact_unlocked?: boolean
   messaging_unlocked?: boolean
@@ -646,9 +641,6 @@ export interface GraduateDirectoryItem {
   github_url?: string | null
   linkedin_url?: string | null
   profile_image?: string | null
-  cv_url?: string | null
-  cv_file_url?: string | null
-  cv_file?: string | null
   video_cv_url?: string | null
   video_visibility?: 'PUBLIC' | 'COMPANIES_ONLY' | 'PRIVATE'
   skills?: GraduateSkill[]

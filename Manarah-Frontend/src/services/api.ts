@@ -385,7 +385,7 @@ export const api = {
     })
   },
 
-  // 9.6 التخصصات الأكاديمية والمؤهلات والسيرة الذاتية CV واستعراض الخريجين (FR-05 / US-07)
+  // 9.6 التخصصات الأكاديمية والمؤهلات واستعراض الخريجين (FR-05 / US-07)
   async getMajors(): Promise<MajorItem[]> {
     const data = await request<MajorItem[] | { results: MajorItem[] }>('/profiles/majors/')
     return Array.isArray(data) ? data : data.results || []
@@ -412,42 +412,6 @@ export const api = {
 
   async deleteGraduateQualification(id: number): Promise<void> {
     await request(`/profiles/graduate/qualifications/${id}/`, {
-      method: 'DELETE',
-    })
-  },
-
-  async uploadGraduateCV(file: File): Promise<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }> {
-    const formData = new FormData()
-    formData.append('cv', file)
-    return request<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }>('/profiles/graduate/cv/upload/', {
-      method: 'POST',
-      body: formData,
-    })
-  },
-
-  async uploadGraduateCVWithCloudFallback(
-    file: File
-  ): Promise<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }> {
-    if (isSupabaseStorageConfigured()) {
-      try {
-        const publicUrl = await uploadAssetToSupabase(file, 'cv_file')
-        return await this.saveGraduateCVUrl(publicUrl)
-      } catch {
-        // Fallback transparently to Django multipart upload
-      }
-    }
-    return this.uploadGraduateCV(file)
-  },
-
-  async saveGraduateCVUrl(cv_file_url: string): Promise<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }> {
-    return request<{ message: string; cv_file: string; cv_file_url: string; cv_url: string }>('/profiles/graduate/cv/upload/', {
-      method: 'PATCH',
-      body: JSON.stringify({ cv_file_url }),
-    })
-  },
-
-  async deleteGraduateCV(): Promise<{ message: string }> {
-    return request<{ message: string }>('/profiles/graduate/cv/upload/', {
       method: 'DELETE',
     })
   },

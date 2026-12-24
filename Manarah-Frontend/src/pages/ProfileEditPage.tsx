@@ -45,9 +45,6 @@ export const ProfileEditPage: React.FC = () => {
 
   const [profileImagePreview, setProfileImagePreview] = useState<string>(profile.profileImage || '')
   const [photoUploading, setPhotoUploading] = useState(false)
-  const [cvUrl, setCvUrl] = useState<string>(profile.cvUrl || '')
-  const [cvLinkInput, setCvLinkInput] = useState('')
-  const [cvBusy, setCvBusy] = useState(false)
 
   const [qualifications, setQualifications] = useState<QualificationItem[]>([])
   const [qualAdding, setQualAdding] = useState(false)
@@ -60,8 +57,7 @@ export const ProfileEditPage: React.FC = () => {
 
   useEffect(() => {
     setProfileImagePreview(profile.profileImage || '')
-    setCvUrl(profile.cvUrl || '')
-  }, [profile.profileImage, profile.cvUrl])
+  }, [profile.profileImage])
 
   // مزامنة حقول النموذج تلقائياً عند وصول بيانات الملف من الخادم مع حماية تعديلات المستخدم الجارية
   useEffect(() => {
@@ -122,64 +118,6 @@ export const ProfileEditPage: React.FC = () => {
       setError(msg || 'فشل رفع الصورة الشخصية.')
     } finally {
       setPhotoUploading(false)
-    }
-  }
-
-  const handleCvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    if (file.size > 10 * 1024 * 1024) {
-      setError('حجم ملف السيرة الذاتية يتجاوز الحد الأقصى (10 ميجابايت).')
-      return
-    }
-    try {
-      setCvBusy(true)
-      setError('')
-      const res = await api.uploadGraduateCVWithCloudFallback(file)
-      setCvUrl(res.cv_url || res.cv_file_url || res.cv_file || '')
-      await refreshProfile()
-    } catch (err: unknown) {
-      const msg = (err as { message?: string })?.message
-      setError(msg || 'فشل رفع ملف السيرة الذاتية (PDF/DOCX).')
-    } finally {
-      setCvBusy(false)
-    }
-  }
-
-  const handleSaveCvLink = async () => {
-    const url = cvLinkInput.trim()
-    if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) {
-      setError('يرجى إدخال رابط سيرة ذاتية صحيح يبدأ بـ http:// أو https://')
-      return
-    }
-    try {
-      setCvBusy(true)
-      setError('')
-      const res = await api.saveGraduateCVUrl(url)
-      setCvUrl(res.cv_url || res.cv_file_url || url)
-      setCvLinkInput('')
-      await refreshProfile()
-    } catch (err: unknown) {
-      const msg = (err as { message?: string })?.message
-      setError(msg || 'تعذّر حفظ رابط السيرة الذاتية.')
-    } finally {
-      setCvBusy(false)
-    }
-  }
-
-  const handleDeleteCv = async () => {
-    try {
-      setCvBusy(true)
-      setError('')
-      await api.deleteGraduateCV()
-      setCvUrl('')
-      await refreshProfile()
-    } catch (err: unknown) {
-      const msg = (err as { message?: string })?.message
-      setError(msg || 'تعذّر حذف السيرة الذاتية.')
-    } finally {
-      setCvBusy(false)
     }
   }
 
@@ -389,17 +327,10 @@ export const ProfileEditPage: React.FC = () => {
           <ProfileBioResumeSection
             bio={form.bio}
             wordCount={wordCount}
-            cvUrl={cvUrl}
-            cvLinkInput={cvLinkInput}
-            cvBusy={cvBusy}
             onBioChange={(val) => {
               setIsDirty(true)
               setForm((prev) => ({ ...prev, bio: val }))
             }}
-            onCvUpload={handleCvUpload}
-            onCvLinkInputChange={setCvLinkInput}
-            onSaveCvLink={handleSaveCvLink}
-            onDeleteCv={handleDeleteCv}
           />
 
           <ProfileExperiencesSection

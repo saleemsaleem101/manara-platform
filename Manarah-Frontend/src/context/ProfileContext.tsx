@@ -31,14 +31,6 @@ export function mergeBackendProfileToGraduate(
       : be.user_name) ||
     prev.name
 
-  const hasCvField =
-    be.cv_url !== undefined ||
-    be.cv_file_url !== undefined ||
-    be.cv_file !== undefined
-  const resolvedCvUrl = hasCvField
-    ? be.cv_url || be.cv_file_url || be.cv_file || null
-    : (prev.cvUrl ?? null)
-
   return {
     ...prev,
     name: resolvedName,
@@ -59,7 +51,6 @@ export function mergeBackendProfileToGraduate(
       be.profile_image !== undefined
         ? be.profile_image || null
         : (prev.profileImage ?? null),
-    cvUrl: resolvedCvUrl,
     isVerified:
       be.email_verified !== undefined ? Boolean(be.email_verified) : prev.isVerified,
   }

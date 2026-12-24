@@ -56,7 +56,6 @@ export const GraduateDirectoryDetailModal: React.FC<GraduateDirectoryDetailModal
 
   const displayName = graduate.full_name || graduate.name || 'خريج منارة'
   const avatarUrl = resolveMediaAssetUrl(graduate.profile_image)
-  const cvUrl = resolveMediaAssetUrl(graduate.cv_url || graduate.cv_file_url || graduate.cv_file)
   const githubUrl = resolveMediaAssetUrl(graduate.github_url)
   const linkedinUrl = resolveMediaAssetUrl(graduate.linkedin_url)
 
@@ -159,23 +158,8 @@ export const GraduateDirectoryDetailModal: React.FC<GraduateDirectoryDetailModal
             </div>
           )}
 
-          {/* Quick Links Row: CV + GitHub + LinkedIn */}
+          {/* Quick Links Row: GitHub + LinkedIn */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {cvUrl ? (
-              <a
-                href={cvUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-black shadow-xs transition"
-              >
-                <span>📄 فتح السيرة الذاتية (CV) ↗</span>
-              </a>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF7F2] dark:bg-slate-800/70 border border-[#E8DEC8] dark:border-slate-700 text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
-                📄 لم تُرفق سيرة ذاتية بعد
-              </span>
-            )}
-
             {githubUrl && (
               <a
                 href={githubUrl}

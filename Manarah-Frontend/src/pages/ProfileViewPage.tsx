@@ -12,7 +12,6 @@ export const ProfileViewPage: React.FC = () => {
   }, [refreshProfile])
 
   const avatarUrl = backendProfile?.profile_image || profile.profileImage
-  const cvLink = backendProfile?.cv_url || backendProfile?.cv_file_url || backendProfile?.cv_file || profile.cvUrl
 
   const skills = backendProfile?.skills ?? []
   const projects = backendProfile?.projects ?? []
@@ -29,7 +28,6 @@ export const ProfileViewPage: React.FC = () => {
     major: profile.major,
     qualificationLevel: profile.qualification_level,
     bio: profile.bio,
-    cvUrl: cvLink,
     techSkillsCount,
     totalProjectsCount: projects.length,
     verifiedProjectsCount,
@@ -395,23 +393,6 @@ export const ProfileViewPage: React.FC = () => {
                   <span>إدارة المهارات والمشاريع</span>
                   <span>←</span>
                 </Link>
-                {cvLink ? (
-                  <a
-                    href={cvLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#E8DEC8] dark:border-slate-700 text-[#0284C7] dark:text-sky-300 text-[12px] font-black hover:underline"
-                  >
-                    <span>📄 السيرة الذاتية CV ↗</span>
-                  </a>
-                ) : (
-                  <Link
-                    to="/profile/edit"
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#E8DEC8] dark:border-slate-700 text-[#64748B] dark:text-slate-300 text-[12px] font-bold hover:text-[#0284C7]"
-                  >
-                    <span>📄 إرفاق السيرة الذاتية</span>
-                  </Link>
-                )}
               </div>
             </div>
 

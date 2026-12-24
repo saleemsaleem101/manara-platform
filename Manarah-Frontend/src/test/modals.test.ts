@@ -163,7 +163,6 @@ describe('Responsive Modal Scroll & Viewport Contracts', () => {
           total_experience_months: 9,
           bio: 'مصمم أنظمة وتطوير ويب',
           profile_image: 'https://cdn.example.com/avatar.jpg',
-          cv_url: 'https://cdn.example.com/cv.pdf',
           github_url: 'https://github.com/grad-test',
           linkedin_url: 'https://linkedin.com/in/grad-test',
           skills: [
@@ -235,7 +234,6 @@ describe('Responsive Modal Scroll & Viewport Contracts', () => {
     expect(singleProjectHtml).toContain('React')
     expect(singleProjectHtml).toContain('تطوير واجهات React وAPIs')
     expect(singleProjectHtml).toContain('عرض الشهادة ↗')
-    expect(singleProjectHtml).toContain('فتح السيرة الذاتية (CV) ↗')
     expect(singleProjectHtml).toContain('https://github.com/grad-test')
     expect(singleProjectHtml).toContain('https://linkedin.com/in/grad-test')
     expect(singleProjectHtml).toContain('بيانات التواصل المباشر (البريد والهاتف) محمية')

@@ -105,7 +105,7 @@ npm run build
 
 - **التوثيق (`OpenAPI`)**: `GET /api/schema/` و`GET /api/docs/`
 - **المصادقة والحسابات (`/api/auth/`)**: `register/`, `login/`, `logout/`, `verify-email/`, `resend-otp/`, `password-reset-request/`, `password-reset-confirm/`, `change-password/`
-- **الملفات المهنية والمنشآت (`/api/profiles/`)**: `graduate/me/`, `graduates/`, `graduate/skills/`, `graduate/qualifications/`, `graduate/experiences/`, `graduate/internships/`, `graduate/projects/`, `graduate/video/`, `graduate/video/upload/`, `graduate/video/stream/<id>/`, `graduate/cv/upload/`, `upload/image/`, `company/me/`, `company/submit-verification/`, `company/upload-cr/`, `majors/`, `skills/`
+- **الملفات المهنية والمنشآت (`/api/profiles/`)**: `graduate/me/`, `graduates/`, `graduate/skills/`, `graduate/qualifications/`, `graduate/experiences/`, `graduate/internships/`, `graduate/projects/`, `graduate/video/`, `graduate/video/upload/`, `graduate/video/stream/<id>/`, `upload/image/`, `company/me/`, `company/submit-verification/`, `company/upload-cr/`, `majors/`, `skills/`
 - **الوظائف والتقديم والمراسلات (`/api/jobs/`)**: قائمة ونشر وتفاصيل الوظائف، `apply/`, `my-applications/`, `applications/<id>/status/`, `applications/<id>/withdraw/`, `applications/<id>/history/`, `applications/<id>/messages/`, `company/hiring-funnel/`
 - **المطابقة الذكية (`/api/matching/`)**: حساب مطابقة الوظيفة، وترتيب المتقدمين وتفصيل الدرجات الخماسية
 - **الإشعارات (`/api/notifications/`)**: عرض الإشعارات وعدد غير المقروء وتحديث القراءة

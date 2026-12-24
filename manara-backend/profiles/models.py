@@ -261,12 +261,9 @@ class GraduateProfile(models.Model):
     city = models.CharField(max_length=50, blank=True, default='')
     phone = models.CharField(max_length=30, blank=True, default='')
     gpa = models.CharField(max_length=50, blank=True, default='', validators=[gpa_validator])
-    cv_file_url = models.CharField(max_length=255, blank=True, default='')
     video_verified = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
-
-    cv_file = models.CharField(max_length=255, blank=True, null=True)
 
     video_cv_url = models.CharField(
         max_length=500, blank=True, null=True, validators=[validate_safe_url_or_media_path]
@@ -445,7 +442,7 @@ class GraduateProfile(models.Model):
         'first_name', 'last_name', 'birth_date', 'gender', 'city',
         'phone', 'gpa', 'specialization', 'qualification_level',
         'university', 'graduation_year', 'years_of_experience',
-        'bio', 'github_url', 'linkedin_url', 'cv_file', 'cv_file_url',
+        'bio', 'github_url', 'linkedin_url',
         'profile_image', 'video_cv_url', 'video_duration_seconds', 'video_visibility',
     )
 

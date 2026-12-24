@@ -887,7 +887,6 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
     bio = serializers.CharField(source="profile.bio", read_only=True)
     github_url = serializers.CharField(source="profile.github_url", read_only=True)
     linkedin_url = serializers.CharField(source="profile.linkedin_url", read_only=True)
-    cv_url = serializers.SerializerMethodField()
     video_cv_url = serializers.CharField(source="profile.video_cv_url", read_only=True)
     video_duration_seconds = serializers.IntegerField(
         source="profile.video_duration_seconds", read_only=True
@@ -932,7 +931,6 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
             "bio",
             "github_url",
             "linkedin_url",
-            "cv_url",
             "video_cv_url",
             "video_duration_seconds",
             "video_visibility",
@@ -986,9 +984,6 @@ class CandidateApplicationProfileSerializer(serializers.ModelSerializer):
 
     def get_phone(self, obj):
         return obj.profile.phone or obj.profile.user.phone or ""
-
-    def get_cv_url(self, obj):
-        return obj.profile.cv_file_url or obj.profile.cv_file or None
 
     def get_skills(self, obj):
         skills_qs = obj.profile.skills.select_related("skill").all()

@@ -148,7 +148,6 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
     user_phone     = serializers.ReadOnlyField(source='user.phone')
     email          = serializers.ReadOnlyField(source='user.email')
     name           = serializers.ReadOnlyField(source='user.name')
-    cv_url         = serializers.SerializerMethodField()
 
     class Meta:
         model = GraduateProfile
@@ -158,20 +157,11 @@ class GraduateProfileSerializer(serializers.ModelSerializer):
             'specialization', 'university', 'graduation_year', 'gpa',
             'qualification_level', 'years_of_experience',
             'work_experience_months', 'internship_months', 'total_experience_months',
-            'bio', 'github_url', 'linkedin_url', 'cv_file', 'cv_file_url', 'cv_url', 'profile_image',
+            'bio', 'github_url', 'linkedin_url', 'profile_image',
             'video_url', 'video_cv_url', 'video_duration_seconds', 'video_visibility',
             'skills', 'projects', 'qualifications', 'experiences',
         )
         read_only_fields = ('user', 'video_url', 'video_cv_url', 'video_duration_seconds')
-
-    def get_cv_url(self, obj):
-        return obj.cv_file_url or obj.cv_file or ''
-
-    def validate_cv_file_url(self, value):
-        raw = str(value or '').strip()
-        if raw.lower().startswith(('javascript:', 'data:', 'vbscript:')):
-            raise serializers.ValidationError('رابط السيرة الذاتية غير آمن أو غير صالح.')
-        return raw
 
     def to_internal_value(self, data):
         if hasattr(data, 'copy'):

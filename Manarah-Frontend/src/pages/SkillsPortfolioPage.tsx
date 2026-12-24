@@ -587,7 +587,6 @@ export const SkillsPortfolioPage: React.FC = () => {
     major: profile.major,
     qualificationLevel: profile.qualification_level,
     bio: profile.bio,
-    cvUrl: profile.cvUrl,
     techSkillsCount: techSkills.length,
     totalProjectsCount: projects.length,
     verifiedProjectsCount,
