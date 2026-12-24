@@ -80,6 +80,21 @@ export const CompanyProfilePage: React.FC = () => {
     }
   }
 
+  const handleLogoDelete = async () => {
+    try {
+      setIsUploadingLogo(true)
+      setFeedback(null)
+      await api.deleteImage('logo')
+      setProfile((prev) => (prev ? { ...prev, logo_url: '', logo: '' } : prev))
+      setFeedback({ text: 'تمت إزالة شعار المنشأة بنجاح ✓', type: 'success' })
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message
+      setFeedback({ text: msg || 'تعذّرت إزالة شعار المنشأة', type: 'error' })
+    } finally {
+      setIsUploadingLogo(false)
+    }
+  }
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
@@ -230,20 +245,32 @@ export const CompanyProfilePage: React.FC = () => {
                   <div>
                     <div className="text-xs font-black text-[#0F172A] dark:text-white">شعار المنشأة الرسمي</div>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
-                      يظهر في بطاقات الوظائف والملف التعريفي للمنشأة (PNG, JPG, WEBP بحد أقصى 5MB).
+                      يظهر في بطاقات الوظائف والملف التعريفي للمنشأة (PNG, JPG, WEBP بحد أقصى 5MB — تُضغط الصور الكبيرة تلقائياً).
                     </p>
                   </div>
                 </div>
-                <label className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-[#38BDF8] text-xs font-black hover:bg-[#E0F2FE]/60 dark:hover:bg-sky-950/40 transition cursor-pointer shrink-0">
-                  <span>{isUploadingLogo ? 'جاري رفع الشعار...' : profile?.logo_url || profile?.logo ? 'تغيير الشعار' : 'رفع شعار المنشأة'}</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    disabled={isUploadingLogo}
-                    onChange={handleLogoUpload}
-                    className="hidden"
-                  />
-                </label>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <label className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-[#38BDF8] text-xs font-black hover:bg-[#E0F2FE]/60 dark:hover:bg-sky-950/40 transition cursor-pointer">
+                    <span>{isUploadingLogo ? 'جاري المعالجة...' : profile?.logo_url || profile?.logo ? 'تغيير الشعار' : 'رفع شعار المنشأة'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      disabled={isUploadingLogo}
+                      onChange={handleLogoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {(profile?.logo_url || profile?.logo) && (
+                    <button
+                      type="button"
+                      disabled={isUploadingLogo}
+                      onClick={handleLogoDelete}
+                      className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-xs font-black text-rose-700 dark:text-rose-300 transition cursor-pointer disabled:opacity-50"
+                    >
+                      إزالة الشعار
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">

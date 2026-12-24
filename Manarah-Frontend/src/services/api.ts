@@ -9,6 +9,7 @@ import {
   isSupabaseStorageConfigured,
   uploadAssetToSupabase,
 } from '../utils/supabaseStorage'
+import { compressImageIfNeeded } from '../utils/imageCompress'
 import type {
   AuthUser,
   BackendProfile,
@@ -85,10 +86,25 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
     headers.set('X-CSRFToken', csrf)
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  })
+  let response: Response
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+    })
+  } catch (err: unknown) {
+    const isNetworkError =
+      err instanceof TypeError ||
+      (err instanceof Error && /failed to fetch|networkerror|load failed/i.test(err.message))
+    if (isNetworkError) {
+      throw new ApiError(
+        'تعذر الاتصال بالخادم أو تجاوز حجم الملف الحد المسموح. يرجى التحقق من الاتصال بالإنترنت والمحاولة مجدداً.',
+        0,
+        err
+      )
+    }
+    throw err
+  }
 
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
@@ -339,24 +355,51 @@ export const api = {
     file: File,
     type: 'general' | 'profile' | 'logo' | 'project' = 'project'
   ): Promise<{ message: string; image_url: string; file_size: number }> {
+    const preparedFile = await compressImageIfNeeded(
+      file,
+      type === 'project'
+        ? { thresholdBytes: 1.5 * 1024 * 1024, maxDimension: 1600, quality: 0.84 }
+        : { thresholdBytes: 1.5 * 1024 * 1024, maxDimension: 1200, quality: 0.82 }
+    )
     if (isSupabaseStorageConfigured()) {
       const category =
         type === 'profile' ? 'profile_image' : type === 'logo' ? 'company_logo' : 'project_image'
       try {
-        const publicUrl = await uploadAssetToSupabase(file, category)
+        const publicUrl = await uploadAssetToSupabase(preparedFile, category)
         if (type === 'profile' || type === 'logo') {
           return await this.saveImageUrl(publicUrl, type)
         }
         return {
           message: 'تم رفع الصورة إلى التخزين السحابي بنجاح ✓',
           image_url: publicUrl,
-          file_size: file.size,
+          file_size: preparedFile.size,
         }
-      } catch {
-        // Fallback transparently to Django multipart upload
+      } catch (cloudErr: unknown) {
+        const reason = cloudErr instanceof Error ? cloudErr.message : String(cloudErr)
+        console.warn('[Manarah Storage] فشل رفع الصورة مباشرة إلى Supabase:', reason)
+        // عدم إخفاء أخطاء التحقق الأمني أو صلاحيات RLS أو تجاوز الحجم بصمت
+        const isClientValidationOrPolicyError =
+          /التوقيع الرقمي|غير صالح|غير مدعوم|الحد الأقصى|يتجاوز|403|row-level security|not allowed|invalid/i.test(
+            reason
+          )
+        if (isClientValidationOrPolicyError) {
+          throw cloudErr instanceof Error ? cloudErr : new Error(reason)
+        }
+        // إذا كان خطأ اتصال/سحابة مؤقت فقط نرجع للرفع عبر Django
       }
     }
-    return this.uploadImage(file, type)
+    return this.uploadImage(preparedFile, type)
+  },
+
+  async deleteImage(
+    type: 'profile' | 'logo'
+  ): Promise<{ message: string; image_url: string }> {
+    return request<{ message: string; image_url: string }>(
+      `/profiles/upload/image/?type=${encodeURIComponent(type)}`,
+      {
+        method: 'DELETE',
+      }
+    )
   },
 
   // 9.5 الخبرات العملية وسجلات التدريب الميداني بالأشهر (FR-05, FR-15)
@@ -471,8 +514,17 @@ export const api = {
             method: 'POST',
             body: JSON.stringify({ ...payload, cr_document_url: publicUrl }),
           })
-        } catch {
-          // Fallback cleanly to multipart registration upload
+        } catch (cloudErr: unknown) {
+          const reason = cloudErr instanceof Error ? cloudErr.message : String(cloudErr)
+          console.warn('[Manarah Storage] فشل رفع السجل التجاري مباشرة إلى Supabase:', reason)
+          const isClientValidationOrPolicyError =
+            /التوقيع الرقمي|غير صالح|غير مدعوم|الحد الأقصى|يتجاوز|403|row-level security/i.test(
+              reason
+            )
+          if (isClientValidationOrPolicyError) {
+            throw cloudErr instanceof Error ? cloudErr : new Error(reason)
+          }
+          // Fallback cleanly to multipart registration upload on transient network issues
         }
       }
       const formData = new FormData()

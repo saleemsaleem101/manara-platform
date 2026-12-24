@@ -121,6 +121,21 @@ export const ProfileEditPage: React.FC = () => {
     }
   }
 
+  const handlePhotoDelete = async () => {
+    try {
+      setPhotoUploading(true)
+      setError('')
+      await api.deleteImage('profile')
+      setProfileImagePreview('')
+      await refreshProfile()
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message
+      setError(msg || 'تعذّرت إزالة الصورة الشخصية.')
+    } finally {
+      setPhotoUploading(false)
+    }
+  }
+
   const handleAddQualification = async (payload: Partial<QualificationItem>): Promise<boolean> => {
     if (!payload.university?.trim()) {
       setError('يرجى إدخال اسم الجامعة لإضافة المؤهل الأكاديمي.')
@@ -297,6 +312,7 @@ export const ProfileEditPage: React.FC = () => {
               setForm((prev) => ({ ...prev, [field]: value }))
             }}
             onPhotoUpload={handlePhotoUpload}
+            onPhotoDelete={handlePhotoDelete}
           />
 
           <ProfileQualificationsSection

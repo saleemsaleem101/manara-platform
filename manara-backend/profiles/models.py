@@ -271,7 +271,7 @@ class GraduateProfile(models.Model):
 
     linkedin_url = models.URLField(blank=True, null=True)
 
-    profile_image = models.CharField(max_length=255, blank=True, null=True)
+    profile_image = models.CharField(max_length=500, blank=True, null=True)
 
     # الحقول السابقة مع التوافق التام
 

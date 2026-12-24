@@ -1137,6 +1137,58 @@ class ImageUploadView(APIView):
             status=status.HTTP_201_CREATED,
         )
 
+    def delete(self, request):
+        """إزالة الصورة الشخصية للخريج أو شعار المنشأة بأمان مع التحقق من الدور."""
+        from .cloud_storage import safe_delete_local_media
+
+        upload_type = (
+            str(
+                request.query_params.get("type")
+                or request.data.get("type")
+                or "profile"
+            )
+            .strip()
+            .lower()
+        )
+        user_role = getattr(request.user, "role", "")
+
+        if upload_type == "profile":
+            if user_role not in ("GRADUATE", "ADMIN"):
+                return Response(
+                    {"error": "إزالة الصورة الشخصية متاحة لحسابات الخريجين فقط."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            profile = getattr(request.user, "graduate_profile", None)
+            if profile is not None:
+                safe_delete_local_media(profile.profile_image)
+                profile.profile_image = ""
+                profile.save(update_fields=["profile_image"])
+            return Response(
+                {"message": "تمت إزالة الصورة الشخصية بنجاح.", "image_url": ""},
+                status=status.HTTP_200_OK,
+            )
+
+        if upload_type == "logo":
+            if user_role != "COMPANY":
+                return Response(
+                    {"error": "إزالة شعار المنشأة متاحة لحسابات الشركات فقط."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            company = getattr(request.user, "company_profile", None)
+            if company is not None:
+                safe_delete_local_media(company.logo_url)
+                company.logo_url = ""
+                company.save(update_fields=["logo_url"])
+            return Response(
+                {"message": "تمت إزالة شعار المنشأة بنجاح.", "image_url": ""},
+                status=status.HTTP_200_OK,
+            )
+
+        return Response(
+            {"error": "نوع الصورة غير مدعوم. القيم المسموحة: profile أو logo."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
 
 class UploadCRDocumentView(APIView):
     """

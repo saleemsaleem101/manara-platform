@@ -1264,6 +1264,85 @@ class GraduateProfileSyncCompatibilityTests(TestCase):
         company.refresh_from_db()
         self.assertEqual(company.logo_url, long_url)
 
+    def test_profile_image_max_length_500_and_delete_permissions(self):
+        """التحقق من توسعة profile_image إلى 500 حرف ودعم DELETE لإزالة الصورة والشعار مع حماية الدور."""
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+        from profiles.models import Company, GraduateProfile
+
+        self.assertEqual(GraduateProfile._meta.get_field('profile_image').max_length, 500)
+
+        User = get_user_model()
+        grad_user = User.objects.create_user(
+            email='del_grad@manara.ye',
+            name='سالم محمد علي صالح',
+            password='Password123!',
+            role='GRADUATE',
+            email_verified=True,
+        )
+        grad_profile = GraduateProfile.objects.create(user=grad_user)
+
+        comp_user = User.objects.create_user(
+            email='del_comp@manara.ye',
+            name='شركة إزالة الشعار',
+            password='Password123!',
+            role='COMPANY',
+            email_verified=True,
+        )
+        company = Company.objects.create(
+            user=comp_user,
+            company_name='شركة النور',
+            commercial_reg='CR-DEL-001',
+            verification_status='APPROVED',
+            logo_url='https://cdn.manarah.ye/logos/sample.png',
+        )
+
+        grad_client = APIClient()
+        grad_client.force_authenticate(user=grad_user)
+        comp_client = APIClient()
+        comp_client.force_authenticate(user=comp_user)
+
+        # 1. قبول رابط profile_image بطول > 255 وأقل من 500 حرف
+        long_avatar_url = 'https://cdn.manarah.ye/profiles/' + ('p' * 280) + '.webp'
+        res_save = grad_client.post(
+            '/api/profiles/upload/image/',
+            {'image_url': long_avatar_url, 'type': 'profile'},
+            format='json',
+        )
+        self.assertEqual(res_save.status_code, 201)
+        grad_profile.refresh_from_db()
+        self.assertEqual(grad_profile.profile_image, long_avatar_url)
+
+        # 2. منع الشركة من حذف صورة خريج بـ 403 ومنع الخريج من حذف شعار شركة بـ 403
+        self.assertEqual(
+            comp_client.delete('/api/profiles/upload/image/?type=profile').status_code,
+            403,
+        )
+        self.assertEqual(
+            grad_client.delete('/api/profiles/upload/image/?type=logo').status_code,
+            403,
+        )
+
+        # 3. نوع غير مدعوم يرجع 400
+        self.assertEqual(
+            grad_client.delete('/api/profiles/upload/image/?type=invalid').status_code,
+            400,
+        )
+
+        # 4. حذف الصورة الشخصية بنجاح
+        res_del_grad = grad_client.delete('/api/profiles/upload/image/?type=profile')
+        self.assertEqual(res_del_grad.status_code, 200)
+        self.assertEqual(res_del_grad.data.get('image_url'), '')
+        grad_profile.refresh_from_db()
+        self.assertEqual(grad_profile.profile_image, '')
+
+        # 5. حذف شعار الشركة بنجاح
+        res_del_comp = comp_client.delete('/api/profiles/upload/image/?type=logo')
+        self.assertEqual(res_del_comp.status_code, 200)
+        self.assertEqual(res_del_comp.data.get('image_url'), '')
+        company.refresh_from_db()
+        self.assertEqual(company.logo_url, '')
+
 
 
 

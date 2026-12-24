@@ -10,6 +10,7 @@ interface ProfilePersonalSectionProps {
   photoUploading: boolean
   onFieldChange: (field: 'name' | 'phone' | 'city', value: string) => void
   onPhotoUpload: (e: React.ChangeEvent<HTMLInputElement>) => void
+  onPhotoDelete: () => void
 }
 
 export const ProfilePersonalSection: React.FC<ProfilePersonalSectionProps> = ({
@@ -21,6 +22,7 @@ export const ProfilePersonalSection: React.FC<ProfilePersonalSectionProps> = ({
   photoUploading,
   onFieldChange,
   onPhotoUpload,
+  onPhotoDelete,
 }) => {
   return (
     <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl border border-[#E8DEC8] dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5 transition-all">
@@ -43,19 +45,31 @@ export const ProfilePersonalSection: React.FC<ProfilePersonalSectionProps> = ({
         <div className="flex-1 min-w-[200px]">
           <div className="text-xs font-black text-[#0F172A] dark:text-white">الصورة الشخصية الرسمية</div>
           <div className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
-            صيغ PNG أو JPG أو WEBP بحد أقصى 5 ميجابايت — تظهر للشركات المعتمدة
+            صيغ PNG أو JPG أو WEBP بحد أقصى 5 ميجابايت (تُضغط الصور الكبيرة تلقائياً) — تظهر للشركات المعتمدة
           </div>
         </div>
-        <label className="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#E8DEC8] dark:border-slate-700 hover:border-[#0284C7] text-xs font-black text-[#0284C7] dark:text-sky-300 cursor-pointer transition">
-          <span>{photoUploading ? 'جاري الرفع...' : 'رفع / تغيير الصورة'}</span>
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            disabled={photoUploading}
-            onChange={onPhotoUpload}
-            className="hidden"
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <label className="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#E8DEC8] dark:border-slate-700 hover:border-[#0284C7] text-xs font-black text-[#0284C7] dark:text-sky-300 cursor-pointer transition">
+            <span>{photoUploading ? 'جاري المعالجة...' : profileImagePreview ? 'تغيير الصورة' : 'رفع الصورة'}</span>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              disabled={photoUploading}
+              onChange={onPhotoUpload}
+              className="hidden"
+            />
+          </label>
+          {profileImagePreview && (
+            <button
+              type="button"
+              disabled={photoUploading}
+              onClick={onPhotoDelete}
+              className="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-xs font-black text-rose-700 dark:text-rose-300 transition cursor-pointer disabled:opacity-50"
+            >
+              إزالة الصورة
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
