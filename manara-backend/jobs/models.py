@@ -114,7 +114,6 @@ class Job(models.Model):
         ("HIDDEN", "Hidden"),
     )
     QUALIFICATION_CHOICES = (
-        ("HIGH_SCHOOL", "High School"),
         ("DIPLOMA", "Diploma"),
         ("BACHELOR", "Bachelor"),
         ("MASTER", "Master"),

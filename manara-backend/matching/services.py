@@ -17,7 +17,6 @@ class MatchingService:
     }
 
     QUALIFICATION_LEVELS = {
-        "HIGH_SCHOOL": 0,
         "DIPLOMA": 1,
         "BACHELOR": 2,
         "MASTER": 3,
@@ -557,9 +556,9 @@ class MatchingService:
     @classmethod
     def _resolve_qualification_level(cls, raw_code):
         """
-        تحويل رمز المؤهل إلى رقم ترتيبي (ثانوية=0 .. دكتوراه=4):
+        تحويل رمز المؤهل إلى رقم ترتيبي (دبلوم=1 .. دكتوراه=4):
         - الفارغ (None / '') يأخذ الافتراضي BACHELOR (2) للتوافق مع الملفات غير المحددة.
-        - القيمة غير المعروفة الصريحة تأخذ 0 ولا تُعامل كبكالوريوس.
+        - القيمة غير المعروفة الصريحة (أو قيمة قديمة غير مدرجة) تأخذ 0 ولا تُعامل كبكالوريوس.
         """
         cleaned = str(raw_code).strip().upper() if raw_code is not None else ""
         if not cleaned:
@@ -570,7 +569,7 @@ class MatchingService:
     def _evaluate_qualification_with_breakdown(cls, profile, job, qual_records=None):
         """
         حساب توافق المؤهل العلمي الثنائي Sq وفق الشكل (3-5) والفقرة (12.2.2):
-        1.0 إذا استوفى أو تجاوز السلم الترتيبي المطلوب (ثانوية عامة=0..دكتوراه=4)، و 0.0 خلاف ذلك.
+        1.0 إذا استوفى أو تجاوز السلم الترتيبي المطلوب (دبلوم=1..دكتوراه=4)، و 0.0 خلاف ذلك.
         يأخذ أعلى مؤهل بين qualification_level الأساسي في الملف الشخصي وسجلات جدول المؤهلات.
         """
         if qual_records is None:

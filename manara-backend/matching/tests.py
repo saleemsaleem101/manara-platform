@@ -982,56 +982,71 @@ class SixPointsAlignmentAndTopKTestCase(TestCase):
         self.assertIsNone(MatchingResultSerializer(mr, context={'request': req}).data['video_cv_url'])
 
     def test_phase2_min_score_zero_trap_and_high_school_unknown_qualification(self):
-        """المرحلة 2: إصلاح فخ الصفر لـ minimum_match_score، ودعم HIGH_SCHOOL (=0)، ورفض الدرجات المجهولة بـ 0."""
+        """المرحلة 2: إصلاح فخ الصفر لـ minimum_match_score، وبداية السلم من DIPLOMA (=1) إلى DOCTORATE (=4)، ومعاملة القيم القديمة/المجهولة بـ 0."""
         from matching.models import MatchingResult
-        from profiles.models import Major, Qualification
+        from matching.services import MatchingService
+        from profiles.models import GraduateProfile, Major, Qualification
 
-        job_zero = Job.objects.create(
+        # 0. التحقق من إزالة HIGH_SCHOOL من السلم الرسمي وخيارات النماذج (مطابق للوورد: دبلوم=1 .. دكتوراه=4)
+        self.assertEqual(
+            MatchingService.QUALIFICATION_LEVELS,
+            {'DIPLOMA': 1, 'BACHELOR': 2, 'MASTER': 3, 'DOCTORATE': 4},
+        )
+        self.assertNotIn('HIGH_SCHOOL', dict(GraduateProfile.QUALIFICATION_CHOICES))
+        self.assertNotIn('HIGH_SCHOOL', dict(Qualification.DEGREE_CHOICES))
+        self.assertNotIn('HIGH_SCHOOL', dict(Job.QUALIFICATION_CHOICES))
+
+        job_dip_zero = Job.objects.create(
             company=self.company,
-            title='Open Entry Job',
+            title='Diploma Entry Job',
             description='Accepts 0 min score',
             required_major='علوم الحاسوب',
-            required_qualification='HIGH_SCHOOL',
-            minimum_match_score=0.0,
-        )
-        self.profile.specialization = 'إدارة أعمال'
-        self.profile.qualification_level = 'HIGH_SCHOOL'
-        self.profile.save(update_fields=['specialization', 'qualification_level'])
-
-        # 1. خريج HIGH_SCHOOL يطابق وظيفة HIGH_SCHOOL -> 1.0 ويكون مؤهلاً عند minimum_match_score=0.0
-        scores_hs = self.service.calculate_match_scores(self.profile, job_zero)
-        self.assertEqual(scores_hs['qualification_score'], 1.0)
-        self.assertEqual(scores_hs['match_breakdown']['minimum_match_score'], 0.0)
-        self.assertTrue(scores_hs['match_breakdown']['is_eligible'])
-
-        app = Application.objects.create(job=job_zero, profile=self.profile)
-        mr = MatchingResult.objects.create(application=app, final_score=0.25)
-        self.assertTrue(mr.is_eligible())
-
-        # 2. وظيفة تتطلب DIPLOMA (1): خريج HIGH_SCHOOL (0) يحصل على 0.0
-        job_dip = Job.objects.create(
-            company=self.company,
-            title='Diploma Job',
-            description='d',
             required_qualification='DIPLOMA',
             minimum_match_score=0.0,
         )
-        scores_hs_vs_dip = self.service.calculate_match_scores(self.profile, job_dip)
-        self.assertEqual(scores_hs_vs_dip['qualification_score'], 0.0)
-        self.assertEqual(scores_hs_vs_dip['match_breakdown']['minimum_match_score'], 0.0)
+        self.profile.specialization = 'إدارة أعمال'
+        self.profile.qualification_level = 'DIPLOMA'
+        self.profile.save(update_fields=['specialization', 'qualification_level'])
 
-        # 3. قيمة مؤهل مجهولة صريحة تأخذ 0 لا 2 (بينما None يستمر بأخذ 2)
+        # 1. خريج DIPLOMA (1) يطابق وظيفة DIPLOMA (1) -> 1.0 ويكون مؤهلاً عند minimum_match_score=0.0
+        scores_dip = self.service.calculate_match_scores(self.profile, job_dip_zero)
+        self.assertEqual(scores_dip['qualification_score'], 1.0)
+        self.assertEqual(scores_dip['match_breakdown']['minimum_match_score'], 0.0)
+        self.assertTrue(scores_dip['match_breakdown']['is_eligible'])
+
+        app = Application.objects.create(job=job_dip_zero, profile=self.profile)
+        mr = MatchingResult.objects.create(application=app, final_score=0.25)
+        self.assertTrue(mr.is_eligible())
+
+        # 2. وظيفة تتطلب BACHELOR (2): خريج DIPLOMA (1) يحصل على 0.0
+        job_bach = Job.objects.create(
+            company=self.company,
+            title='Bachelor Job',
+            description='b',
+            required_qualification='BACHELOR',
+            minimum_match_score=0.0,
+        )
+        scores_dip_vs_bach = self.service.calculate_match_scores(self.profile, job_bach)
+        self.assertEqual(scores_dip_vs_bach['qualification_score'], 0.0)
+        self.assertEqual(scores_dip_vs_bach['match_breakdown']['minimum_match_score'], 0.0)
+
+        # 3. توافق خلفي: قيمة قديمة غير مدرجة (مثل HIGH_SCHOOL) أو مجهولة صريحة تأخذ 0 لا 2 أمام DIPLOMA (1)
+        self.profile.qualification_level = 'HIGH_SCHOOL'
+        self.profile.save(update_fields=['qualification_level'])
+        scores_legacy_hs = self.service.calculate_match_scores(self.profile, job_dip_zero)
+        self.assertEqual(scores_legacy_hs['qualification_score'], 0.0)
+
         self.profile.qualification_level = 'CUSTOM_UNLISTED_CERT'
         self.profile.save(update_fields=['qualification_level'])
-        scores_unknown = self.service.calculate_match_scores(self.profile, job_dip)
+        scores_unknown = self.service.calculate_match_scores(self.profile, job_dip_zero)
         self.assertEqual(scores_unknown['qualification_score'], 0.0)
 
-        # في جدول Qualifications المرفق: قيمة HIGH_SCHOOL أو غير معروفة تأخذ 0
+        # في جدول Qualifications المرفق: قيمة HIGH_SCHOOL القديمة أو غير المعروفة تأخذ 0 أمام DIPLOMA (1)
         m = Major.objects.create(major_name='عام', college='عام')
         Qualification.objects.create(
-            graduate=self.profile, degree='HIGH_SCHOOL', major=m, university='ثانوية صنعاء', graduation_year=2025
+            graduate=self.profile, degree='HIGH_SCHOOL', major=m, university='مؤسسة سابقة', graduation_year=2025
         )
-        scores_qtable = self.service.calculate_match_scores(self.profile, job_dip)
+        scores_qtable = self.service.calculate_match_scores(self.profile, job_dip_zero)
         self.assertEqual(scores_qtable['qualification_score'], 0.0)
 
 

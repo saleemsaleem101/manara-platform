@@ -254,6 +254,17 @@ class JobSerializer(serializers.ModelSerializer):
         data["match_score"] = getattr(instance, "match_score", None)
         return data
 
+    def validate_required_qualification(self, value):
+        if value is None or str(value).strip() == "":
+            return "BACHELOR"
+        normalized = str(value).strip().upper()
+        allowed = {"DIPLOMA", "BACHELOR", "MASTER", "DOCTORATE"}
+        if normalized not in allowed:
+            raise serializers.ValidationError(
+                "المؤهل العلمي غير معتمد. القيم المسموحة فقط: دبلوم (DIPLOMA)، بكالوريوس (BACHELOR)، ماجستير (MASTER)، دكتوراه (DOCTORATE)."
+            )
+        return normalized
+
     def validate(self, attrs):
         """
         يتحقق من أن كل وزن يقع بين 0 و 1 وأن مجموع أوزان المطابقة الخمسة يساوي 1.0 بالضبط (FR-18: w ∈ [0, 1], ∑w = 1).

@@ -298,9 +298,15 @@ describe('Candidate Matching & Ranking Logic', () => {
     expect(DEFAULT_CANONICAL_MAJORS).toContain('هندسة البرمجيات')
   })
 
-  it('supports HIGH_SCHOOL qualification, dynamic portfolio completion, and aligned admin report endpoints', async () => {
-    expect(QUALIFICATION_OPTIONS.some((o) => o.value === 'HIGH_SCHOOL')).toBe(true)
-    expect(getQualificationLabel('HIGH_SCHOOL')).toBe('ثانوية عامة')
+  it('restricts qualifications to DIPLOMA..DOCTORATE, computes dynamic portfolio completion, and aligns admin report endpoints', async () => {
+    expect(QUALIFICATION_OPTIONS.map((o) => o.value)).toEqual([
+      'DIPLOMA',
+      'BACHELOR',
+      'MASTER',
+      'DOCTORATE',
+    ])
+    expect(QUALIFICATION_OPTIONS.some((o) => String(o.value) === 'HIGH_SCHOOL')).toBe(false)
+    expect(getQualificationLabel('HIGH_SCHOOL')).toBe('غير محدد')
     expect(getQualificationLabel('DIPLOMA', true)).toBe('دبلوم متوسط')
 
     // مؤشر اكتمال الملف ديناميكي وليس 96% ثابتاً

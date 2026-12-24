@@ -120,7 +120,7 @@ export interface HiringFunnelReport {
   companies?: Array<HiringFunnelJobSummary & { company_id: number; jobs_count: number }>
 }
 
-export type QualificationLevel = 'HIGH_SCHOOL' | 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
+export type QualificationLevel = 'DIPLOMA' | 'BACHELOR' | 'MASTER' | 'DOCTORATE'
 
 export interface GraduateProfile {
   name: string

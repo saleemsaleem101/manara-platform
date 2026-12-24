@@ -245,7 +245,7 @@ export const ProfileQualificationsSection: React.FC<ProfileQualificationsSection
       <div className="pt-4 border-t border-[#E8DEC8]/60 dark:border-slate-800 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-black text-[#0F172A] dark:text-white">
-            الشهادات والمؤهلات العلمية الإضافية (ثانوية عامة / دبلوم / بكالوريوس / ماجستير / دكتوراه)
+            الشهادات والمؤهلات العلمية الإضافية (دبلوم / بكالوريوس / ماجستير / دكتوراه)
           </h3>
           <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
             تُربط مع دليل التخصصات المعتمد

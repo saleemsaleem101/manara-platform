@@ -217,8 +217,6 @@ class GraduateProfile(models.Model):
 
     QUALIFICATION_CHOICES = (
 
-        ('HIGH_SCHOOL', 'High School'),
-
         ('DIPLOMA', 'Diploma'),
 
         ('BACHELOR', 'Bachelor'),
@@ -790,8 +788,6 @@ class Qualification(models.Model):
     """المؤهلات الأكاديمية للخريج (qualifications في ERD الجديد)."""
 
     DEGREE_CHOICES = (
-
-        ('HIGH_SCHOOL', 'High School'),
 
         ('DIPLOMA', 'Diploma'),
 

@@ -1,7 +1,6 @@
 import type { QualificationLevel } from '../types'
 
 export const QUALIFICATION_LABELS: Record<string, string> = {
-  HIGH_SCHOOL: 'ثانوية عامة',
   DIPLOMA: 'دبلوم',
   BACHELOR: 'بكالوريوس',
   MASTER: 'ماجستير',
@@ -13,7 +12,6 @@ export const QUALIFICATION_OPTIONS: ReadonlyArray<{
   label: string
   detailedLabel: string
 }> = [
-  { value: 'HIGH_SCHOOL', label: 'ثانوية عامة', detailedLabel: 'ثانوية عامة' },
   { value: 'DIPLOMA', label: 'دبلوم', detailedLabel: 'دبلوم متوسط' },
   { value: 'BACHELOR', label: 'بكالوريوس', detailedLabel: 'بكالوريوس' },
   { value: 'MASTER', label: 'ماجستير', detailedLabel: 'ماجستير' },
@@ -24,7 +22,7 @@ export function getQualificationLabel(level?: string | null, detailed = false): 
   if (!level) return 'بكالوريوس'
   const normalized = level.trim().toUpperCase()
   if (detailed && normalized === 'DIPLOMA') return 'دبلوم متوسط'
-  return QUALIFICATION_LABELS[normalized] || level
+  return QUALIFICATION_LABELS[normalized] || 'غير محدد'
 }
 
 export interface PortfolioCompletionInput {
