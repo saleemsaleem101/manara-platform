@@ -2,9 +2,15 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
 import { ProfilePersonalSection } from '../components/profile/ProfilePersonalSection'
-import { ProfileQualificationsSection } from '../components/profile/ProfileQualificationsSection'
+import {
+  ProfileQualificationsSection,
+  type ProfileQualificationsSectionHandle,
+} from '../components/profile/ProfileQualificationsSection'
 import { ProfileBioResumeSection } from '../components/profile/ProfileBioResumeSection'
-import { ProfileExperiencesSection } from '../components/profile/ProfileExperiencesSection'
+import {
+  ProfileExperiencesSection,
+  type ProfileExperiencesSectionHandle,
+} from '../components/profile/ProfileExperiencesSection'
 import { useProfile } from '../context/ProfileContext'
 import { useMajors } from '../hooks/useMajors'
 import { api } from '../services/api'
@@ -16,6 +22,8 @@ export const ProfileEditPage: React.FC = () => {
   const { profile, updateProfile, refreshProfile } = useProfile()
   const { majors, majorNames } = useMajors()
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const qualSectionRef = useRef<ProfileQualificationsSectionHandle | null>(null)
+  const expSectionRef = useRef<ProfileExperiencesSectionHandle | null>(null)
 
   useEffect(() => {
     return () => {
@@ -146,6 +154,7 @@ export const ProfileEditPage: React.FC = () => {
       setError('')
       const created = await api.createGraduateQualification(payload)
       setQualifications((prev) => [created, ...prev])
+      await refreshProfile()
       return true
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
@@ -183,6 +192,7 @@ export const ProfileEditPage: React.FC = () => {
       setQualDeletingId(qualId)
       await api.deleteGraduateQualification(qualId)
       setQualifications((prev) => prev.filter((q) => q.id !== qualId))
+      await refreshProfile()
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
       setError(msg || 'تعذّر حذف المؤهل الأكاديمي.')
@@ -201,6 +211,7 @@ export const ProfileEditPage: React.FC = () => {
       setError('')
       const created = await api.createGraduateExperience(payload)
       setExperiences((prev) => [created, ...prev])
+      await refreshProfile()
       return true
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
@@ -238,6 +249,7 @@ export const ProfileEditPage: React.FC = () => {
       setExpLoading(true)
       await api.deleteGraduateExperience(expId)
       setExperiences((prev) => prev.filter((item) => item.id !== expId))
+      await refreshProfile()
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message
       setError(msg || 'تعذر حذف السجل المحدد.')
@@ -258,6 +270,17 @@ export const ProfileEditPage: React.FC = () => {
     setIsSaving(true)
     setError('')
     try {
+      // حفظ أي مسودة مكتوبة في قسم المؤهلات الإضافية أو الخبرات تلقائياً قبل الحفظ والانتقال
+      const qualOk = qualSectionRef.current
+        ? await qualSectionRef.current.commitPending()
+        : true
+      if (!qualOk) return
+
+      const expOk = expSectionRef.current
+        ? await expSectionRef.current.commitPending()
+        : true
+      if (!expOk) return
+
       await updateProfile(form)
       setIsDirty(false)
       setSavedSuccess(true)
@@ -316,6 +339,7 @@ export const ProfileEditPage: React.FC = () => {
           />
 
           <ProfileQualificationsSection
+            ref={qualSectionRef}
             university={form.university}
             major={form.major}
             qualificationLevel={form.qualification_level}
@@ -350,6 +374,7 @@ export const ProfileEditPage: React.FC = () => {
           />
 
           <ProfileExperiencesSection
+            ref={expSectionRef}
             experiences={experiences}
             expLoading={expLoading}
             expAdding={expAdding}
@@ -373,7 +398,7 @@ export const ProfileEditPage: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <span>حفظ البيانات الأساسية</span>
+                  <span>حفظ التعديلات بالكامل</span>
                   <span>✓</span>
                 </>
               )}

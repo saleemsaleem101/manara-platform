@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { forwardRef, useImperativeHandle, useState } from 'react'
 import type { ExperienceItem } from '../../types'
 
 interface ProfileExperiencesSectionProps {
@@ -21,7 +21,14 @@ interface EditingExpState {
   description: string
 }
 
-export const ProfileExperiencesSection: React.FC<ProfileExperiencesSectionProps> = ({
+export interface ProfileExperiencesSectionHandle {
+  commitPending: () => Promise<boolean>
+}
+
+export const ProfileExperiencesSection = forwardRef<
+  ProfileExperiencesSectionHandle,
+  ProfileExperiencesSectionProps
+>(({
   experiences,
   expLoading,
   expAdding,
@@ -29,16 +36,17 @@ export const ProfileExperiencesSection: React.FC<ProfileExperiencesSectionProps>
   onAddExperience,
   onUpdateExperience,
   onDeleteExperience,
-}) => {
+}, ref) => {
   const [newExpTitle, setNewExpTitle] = useState('')
   const [newExpCompany, setNewExpCompany] = useState('')
   const [newExpType, setNewExpType] = useState<'WORK' | 'INTERNSHIP'>('INTERNSHIP')
   const [newExpMonths, setNewExpMonths] = useState<number>(3)
   const [newExpCertificateUrl, setNewExpCertificateUrl] = useState('')
   const [newExpDesc, setNewExpDesc] = useState('')
+  const [justAdded, setJustAdded] = useState(false)
   const [editingExp, setEditingExp] = useState<EditingExpState | null>(null)
 
-  const handleCreate = async () => {
+  const handleCreate = async (): Promise<boolean> => {
     const ok = await onAddExperience({
       job_title: newExpTitle.trim(),
       company_name: newExpCompany.trim(),
@@ -53,8 +61,24 @@ export const ProfileExperiencesSection: React.FC<ProfileExperiencesSectionProps>
       setNewExpMonths(3)
       setNewExpCertificateUrl('')
       setNewExpDesc('')
+      setJustAdded(true)
+      setTimeout(() => setJustAdded(false), 3500)
     }
+    return ok
   }
+
+  useImperativeHandle(ref, () => ({
+    commitPending: async () => {
+      const hasDraft = Boolean(
+        newExpTitle.trim() ||
+          newExpCompany.trim() ||
+          newExpCertificateUrl.trim() ||
+          newExpDesc.trim()
+      )
+      if (!hasDraft) return true
+      return handleCreate()
+    },
+  }))
 
   const handleSaveEdit = async () => {
     if (!editingExp) return
@@ -81,7 +105,13 @@ export const ProfileExperiencesSection: React.FC<ProfileExperiencesSectionProps>
           </h2>
         </div>
         <span className="text-[11px] font-bold text-[#0284C7] dark:text-sky-300 bg-[#E0F2FE]/60 dark:bg-sky-950/60 px-3 py-1 rounded-xl border border-[#BAE6FD] dark:border-sky-800">
-          تُجمع أشهر العمل + أشهر التدريب الميداني آلياً في المطابقة
+          {justAdded ? (
+            <span className="text-emerald-700 dark:text-emerald-300 font-black">
+              ✓ تمت إضافة السجل وحفظه بنجاح
+            </span>
+          ) : (
+            'تُجمع أشهر العمل + أشهر التدريب آلياً (وتُحفظ المسوّدة تلقائياً عند الحفظ)'
+          )}
         </span>
       </div>
 
@@ -140,7 +170,7 @@ export const ProfileExperiencesSection: React.FC<ProfileExperiencesSectionProps>
         </div>
         <div className="sm:col-span-6">
           <label className="block text-[11px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">
-            رابط شهادة التدريب الميداني أو إثبات الخبرة (اختياري — certificate_url)
+            رابط شهادة التدريب الميداني أو إثبات الخبرة (اختياري)
           </label>
           <input
             type="url"
@@ -312,4 +342,6 @@ export const ProfileExperiencesSection: React.FC<ProfileExperiencesSectionProps>
       )}
     </div>
   )
-}
+})
+
+ProfileExperiencesSection.displayName = 'ProfileExperiencesSection'

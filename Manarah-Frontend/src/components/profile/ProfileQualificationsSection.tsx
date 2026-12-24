@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { forwardRef, useImperativeHandle, useState } from 'react'
 import type { MajorItem, QualificationItem, QualificationLevel } from '../../types'
 import { QUALIFICATION_OPTIONS, getQualificationLabel } from '../../utils/qualifications'
 import { YEMEN_UNIVERSITIES, isCustomOptionValue } from '../../utils/universities'
@@ -57,7 +57,14 @@ interface EditingQualState {
   gpa: string
 }
 
-export const ProfileQualificationsSection: React.FC<ProfileQualificationsSectionProps> = ({
+export interface ProfileQualificationsSectionHandle {
+  commitPending: () => Promise<boolean>
+}
+
+export const ProfileQualificationsSection = forwardRef<
+  ProfileQualificationsSectionHandle,
+  ProfileQualificationsSectionProps
+>(({
   university,
   major,
   qualificationLevel,
@@ -74,15 +81,16 @@ export const ProfileQualificationsSection: React.FC<ProfileQualificationsSection
   onAddQualification,
   onUpdateQualification,
   onDeleteQualification,
-}) => {
+}, ref) => {
   const [newQualDegree, setNewQualDegree] = useState<QualificationLevel>('BACHELOR')
   const [newQualMajorId, setNewQualMajorId] = useState<string>('')
   const [newQualUniversity, setNewQualUniversity] = useState('')
   const [newQualGradYear, setNewQualGradYear] = useState<number>(2026)
   const [newQualGpa, setNewQualGpa] = useState('')
+  const [justAdded, setJustAdded] = useState(false)
   const [editingQual, setEditingQual] = useState<EditingQualState | null>(null)
 
-  const handleCreate = async () => {
+  const handleCreate = async (): Promise<boolean> => {
     const ok = await onAddQualification({
       degree: newQualDegree,
       major: newQualMajorId ? Number(newQualMajorId) : null,
@@ -95,8 +103,21 @@ export const ProfileQualificationsSection: React.FC<ProfileQualificationsSection
       setNewQualUniversity('')
       setNewQualGradYear(2026)
       setNewQualGpa('')
+      setJustAdded(true)
+      setTimeout(() => setJustAdded(false), 3500)
     }
+    return ok
   }
+
+  useImperativeHandle(ref, () => ({
+    commitPending: async () => {
+      const hasDraft = Boolean(
+        newQualUniversity.trim() || newQualGpa.trim() || newQualMajorId
+      )
+      if (!hasDraft) return true
+      return handleCreate()
+    },
+  }))
 
   const handleSaveEdit = async () => {
     if (!editingQual) return
@@ -305,26 +326,35 @@ export const ProfileQualificationsSection: React.FC<ProfileQualificationsSection
           </div>
           <div className="sm:col-span-2">
             <label className="block text-[11px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">المعدل</label>
-            <div className="flex gap-1.5">
-              <input
-                type="number"
-                min={0}
-                max={100}
-                step="0.01"
-                value={newQualGpa}
-                onChange={(e) => setNewQualGpa(e.target.value)}
-                placeholder="3.8 / 90"
-                className="w-full px-2.5 py-2 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold"
-              />
-              <button
-                type="button"
-                disabled={qualAdding}
-                onClick={handleCreate}
-                className="px-3 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-black shrink-0 cursor-pointer disabled:opacity-60"
-              >
-                {qualAdding ? '...' : '+'}
-              </button>
-            </div>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step="0.01"
+              value={newQualGpa}
+              onChange={(e) => setNewQualGpa(e.target.value)}
+              placeholder="3.8 / 90"
+              className="w-full px-2.5 py-2 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-bold"
+            />
+          </div>
+          <div className="sm:col-span-12 flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
+              {justAdded ? (
+                <span className="text-emerald-700 dark:text-emerald-300 font-black">
+                  ✓ تمت إضافة المؤهل العلمي وحفظه بنجاح
+                </span>
+              ) : (
+                'اضغط «+ إضافة مؤهل» لإدراجه فوراً، أو سيُحفظ تلقائياً عند الضغط على «حفظ التعديلات بالكامل».'
+              )}
+            </span>
+            <button
+              type="button"
+              disabled={qualAdding}
+              onClick={handleCreate}
+              className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-black shrink-0 cursor-pointer disabled:opacity-60 transition"
+            >
+              {qualAdding ? 'جاري الإضافة...' : '+ إضافة مؤهل'}
+            </button>
           </div>
         </div>
 
@@ -454,4 +484,6 @@ export const ProfileQualificationsSection: React.FC<ProfileQualificationsSection
       </div>
     </div>
   )
-}
+})
+
+ProfileQualificationsSection.displayName = 'ProfileQualificationsSection'

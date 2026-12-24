@@ -17,6 +17,7 @@ import { mergeBackendProfileToGraduate, ProfileProvider } from '../context/Profi
 import { ThemeProvider } from '../context/ThemeContext'
 import { ProfileBioResumeSection } from '../components/profile/ProfileBioResumeSection'
 import { ProfileQualificationsSection } from '../components/profile/ProfileQualificationsSection'
+import { ProfileExperiencesSection } from '../components/profile/ProfileExperiencesSection'
 import { LoginPage } from '../pages/LoginPage'
 import { RegisterPage } from '../pages/RegisterPage'
 import { ProfileViewPage } from '../pages/ProfileViewPage'
@@ -222,5 +223,46 @@ describe('Phase 2 Frontend Fixes (Auth, Dark Mode, Universities, Sync, Bio & Pro
     expect(profileViewHtml).toContain('مؤشر اكتمال الملف المهني')
     expect(profileViewHtml).toContain('role="progressbar"')
     expect(profileViewHtml).toContain('قبول طلبك أو التعيين الرسمي')
+  })
+
+  it('renders clear add-qualification button and clean experience certificate label with auto-save hints', () => {
+    const noop = () => {}
+    const qualHtml = renderToStaticMarkup(
+      React.createElement(ProfileQualificationsSection, {
+        university: 'جامعة العلوم والتكنولوجيا',
+        major: 'هندسة البرمجيات',
+        qualificationLevel: 'BACHELOR',
+        graduationYear: 2026,
+        gpa: '85.01',
+        experienceYears: '1',
+        majorNames: ['هندسة البرمجيات'],
+        majors: [],
+        qualifications: [],
+        qualAdding: false,
+        qualUpdating: false,
+        qualDeletingId: null,
+        onFieldChange: noop,
+        onAddQualification: async () => true,
+        onUpdateQualification: async () => true,
+        onDeleteQualification: async () => {},
+      })
+    )
+    expect(qualHtml).toContain('+ إضافة مؤهل')
+    expect(qualHtml).toContain('حفظ التعديلات بالكامل')
+
+    const expHtml = renderToStaticMarkup(
+      React.createElement(ProfileExperiencesSection, {
+        experiences: [],
+        expLoading: false,
+        expAdding: false,
+        expUpdating: false,
+        onAddExperience: async () => true,
+        onUpdateExperience: async () => true,
+        onDeleteExperience: async () => {},
+      })
+    )
+    expect(expHtml).toContain('+ إضافة')
+    expect(expHtml).toContain('تُحفظ المسوّدة تلقائياً عند الحفظ')
+    expect(expHtml).not.toContain('certificate_url')
   })
 })
