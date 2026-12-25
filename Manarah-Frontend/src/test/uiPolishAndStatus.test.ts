@@ -54,7 +54,9 @@ describe('Chapter 4 UI polish & company verification gating regressions', () => 
       'utf-8'
     )
 
-    expect(jobFields).toMatch(/type="date"\s+dir="ltr"/)
+    expect(jobFields).toContain('placeholder="سنة / شهر / يوم (اختياري)"')
+    expect(jobFields).toContain("type={isDeadlineDateMode ? 'date' : 'text'}")
+    expect(jobFields).toContain("dir={isDeadlineDateMode ? 'ltr' : 'rtl'}")
     for (const reportType of [
       "'jobs'",
       "'match_scores'",

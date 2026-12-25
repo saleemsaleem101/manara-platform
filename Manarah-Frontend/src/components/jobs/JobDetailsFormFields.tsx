@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import React, { useId, useState } from 'react'
 import type { QualificationLevel } from '../../types'
 import { QUALIFICATION_OPTIONS } from '../../utils/qualifications'
 import { YEMEN_CITIES, isCustomOptionValue } from '../../utils/universities'
@@ -57,6 +57,8 @@ export const JobDetailsFormFields: React.FC<JobDetailsFormFieldsProps> = ({
   majorNames,
 }) => {
   const titleInputId = useId()
+  const [isDeadlineFocused, setIsDeadlineFocused] = useState(false)
+  const isDeadlineDateMode = Boolean(deadline) || isDeadlineFocused
   const majorSelectId = useId()
   const allowRelatedId = useId()
   const expSelectId = useId()
@@ -232,14 +234,46 @@ export const JobDetailsFormFields: React.FC<JobDetailsFormFieldsProps> = ({
           <label htmlFor={deadlineInputId} className="block text-xs font-bold text-[#6C4F3D] dark:text-slate-300 mb-1.5">
             آخر موعد لاستقبال الطلبات
           </label>
-          <input
-            id={deadlineInputId}
-            type="date"
-            dir="ltr"
-            value={deadline}
-            onChange={(e) => onDeadlineChange(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white text-right focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
-          />
+          <div className="relative">
+            <input
+              id={deadlineInputId}
+              type={isDeadlineDateMode ? 'date' : 'text'}
+              dir={isDeadlineDateMode ? 'ltr' : 'rtl'}
+              lang={isDeadlineDateMode ? 'en' : 'ar'}
+              value={deadline}
+              placeholder="سنة / شهر / يوم (اختياري)"
+              onFocus={(e) => {
+                setIsDeadlineFocused(true)
+                const inputEl = e.currentTarget
+                requestAnimationFrame(() => {
+                  try {
+                    inputEl.showPicker?.()
+                  } catch {
+                    // Some browsers block showPicker outside direct click gestures
+                  }
+                })
+              }}
+              onBlur={() => setIsDeadlineFocused(false)}
+              onChange={(e) => onDeadlineChange(e.target.value)}
+              className={`w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white placeholder:text-[#94A3B8] text-right focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs ${
+                isDeadlineDateMode ? '' : 'pl-10'
+              }`}
+            />
+            {!isDeadlineDateMode && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-slate-400"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+                  />
+                </svg>
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </>
