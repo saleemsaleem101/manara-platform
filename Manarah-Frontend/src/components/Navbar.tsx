@@ -8,7 +8,8 @@ import { api } from '../services/api'
 
 export const Navbar: React.FC = () => {
   const location = useLocation()
-  const { isAuthenticated, role } = useProfile()
+  const { isAuthenticated, role, companyStatus } = useProfile()
+  const isApprovedCompany = role === 'COMPANY' && companyStatus === 'APPROVED'
   const [unreadCount, setUnreadCount] = useState<number>(0)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
@@ -155,27 +156,31 @@ export const Navbar: React.FC = () => {
                   وظائفي
                 </Link>
 
-                <Link
-                  to="/company/graduates"
-                  className={`px-3.5 py-1.5 rounded-xl transition ${
-                    isActive('/company/graduates')
-                      ? 'bg-white dark:bg-slate-900 text-[#0284C7] dark:text-[#38BDF8] font-black shadow-xs border border-[#BAE6FD] dark:border-[#0284C7]/50'
-                      : 'text-[#475569] dark:text-slate-300 hover:text-[#0284C7] dark:hover:text-[#38BDF8] hover:bg-white/70 dark:hover:bg-slate-700/60'
-                  }`}
-                >
-                  الخريجون
-                </Link>
+                {isApprovedCompany && (
+                  <>
+                    <Link
+                      to="/company/graduates"
+                      className={`px-3.5 py-1.5 rounded-xl transition ${
+                        isActive('/company/graduates')
+                          ? 'bg-white dark:bg-slate-900 text-[#0284C7] dark:text-[#38BDF8] font-black shadow-xs border border-[#BAE6FD] dark:border-[#0284C7]/50'
+                          : 'text-[#475569] dark:text-slate-300 hover:text-[#0284C7] dark:hover:text-[#38BDF8] hover:bg-white/70 dark:hover:bg-slate-700/60'
+                      }`}
+                    >
+                      الخريجون
+                    </Link>
 
-                <Link
-                  to="/company/jobs/new"
-                  className={`px-3.5 py-1.5 rounded-xl transition font-black ${
-                    isActive('/company/jobs/new')
-                      ? 'bg-[#0284C7] text-white shadow-xs'
-                      : 'bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:brightness-105 text-white shadow-xs'
-                  }`}
-                >
-                  + نشر وظيفة
-                </Link>
+                    <Link
+                      to="/company/jobs/new"
+                      className={`px-3.5 py-1.5 rounded-xl transition font-black ${
+                        isActive('/company/jobs/new')
+                          ? 'bg-[#0284C7] text-white shadow-xs'
+                          : 'bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:brightness-105 text-white shadow-xs'
+                      }`}
+                    >
+                      + نشر وظيفة
+                    </Link>
+                  </>
+                )}
               </>
             )}
 
@@ -328,8 +333,12 @@ export const Navbar: React.FC = () => {
               <Link to="/company/status" className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">لوحة الشركة</Link>
               <Link to="/company/profile" className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">ملف المنشأة</Link>
               <Link to="/company/jobs" className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">وظائفي</Link>
-              <Link to="/company/graduates" className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">استعراض الخريجين</Link>
-              <Link to="/company/jobs/new" className="block py-2 px-3 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] text-white font-black shadow-xs">+ نشر وظيفة</Link>
+              {isApprovedCompany && (
+                <>
+                  <Link to="/company/graduates" className="block py-2 px-3 rounded-xl hover:bg-[#FAF7F2] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100">استعراض الخريجين</Link>
+                  <Link to="/company/jobs/new" className="block py-2 px-3 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] text-white font-black shadow-xs">+ نشر وظيفة</Link>
+                </>
+              )}
             </>
           )}
 

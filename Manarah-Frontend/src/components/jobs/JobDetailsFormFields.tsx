@@ -235,9 +235,10 @@ export const JobDetailsFormFields: React.FC<JobDetailsFormFieldsProps> = ({
           <input
             id={deadlineInputId}
             type="date"
+            dir="ltr"
             value={deadline}
             onChange={(e) => onDeadlineChange(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
+            className="w-full px-4 py-2.5 rounded-xl border border-[#E8DEC8] dark:border-slate-700 bg-[#FAF7F2] dark:bg-slate-800 text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white text-right focus:outline-none focus:border-[#38BDF8] focus:bg-white dark:focus:bg-slate-900 transition shadow-xs"
           />
         </div>
       </div>

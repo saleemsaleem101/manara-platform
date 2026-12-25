@@ -6,10 +6,13 @@ import { EmptyState } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { useProfile } from '../context/ProfileContext'
 import { api } from '../services/api'
 import type { CompanyJob } from '../types'
 
 export const CompanyJobsPage: React.FC = () => {
+  const { companyStatus } = useProfile()
+  const isApprovedCompany = companyStatus === 'APPROVED'
   const [jobs, setJobs] = useState<CompanyJob[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -72,12 +75,14 @@ export const CompanyJobsPage: React.FC = () => {
               استعراض شواغر المنشأة، متابعة أعداد المتقدمين، وضبط حالات التقديم
             </p>
           </div>
-          <Link
-            to="/company/jobs/new"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-black transition self-start sm:self-auto shadow-sm"
-          >
-            <span>+ نشر شاغر وظيفي جديد</span>
-          </Link>
+          {isApprovedCompany && (
+            <Link
+              to="/company/jobs/new"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-black transition self-start sm:self-auto shadow-sm"
+            >
+              <span>+ نشر شاغر وظيفي جديد</span>
+            </Link>
+          )}
         </div>
 
         {/* Feedback Alert */}
@@ -144,9 +149,13 @@ export const CompanyJobsPage: React.FC = () => {
         ) : filteredJobs.length === 0 ? (
           <EmptyState
             title="لا توجد شواغر وظيفية حالياً"
-            description="يمكنك البدء بنشر أول شاغر وظيفي وتحديد أوزان معايير التوافق لاستقبال المرشحين."
-            actionLabel="+ نشر وظيفة جديدة"
-            actionTo="/company/jobs/new"
+            description={
+              isApprovedCompany
+                ? 'يمكنك البدء بنشر أول شاغر وظيفي وتحديد أوزان معايير التوافق لاستقبال المرشحين.'
+                : 'نشر الشواغر الوظيفية متاح فقط بعد اعتماد السجل التجاري للمنشأة من قِبل الإدارة.'
+            }
+            actionLabel={isApprovedCompany ? '+ نشر وظيفة جديدة' : 'متابعة حالة الاعتماد'}
+            actionTo={isApprovedCompany ? '/company/jobs/new' : '/company/status'}
           />
         ) : (
           <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 shadow-sm overflow-hidden transition-all">

@@ -607,7 +607,7 @@ export const AdminDashboardReportsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Report 4: Hiring Funnel (FR-21) */}
+              {/* Report 6: Hiring Funnel (FR-21) */}
               <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl border border-[#E8DEC8] dark:border-slate-800 p-5 shadow-sm space-y-3 hover:border-[#10B981] transition">
                 <div className="flex items-start justify-between gap-2">
                   <div>

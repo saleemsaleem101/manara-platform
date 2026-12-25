@@ -289,7 +289,9 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                       <div className="text-2xl font-black text-emerald-700 dark:text-emerald-300 font-mono">
                         <bdi dir="ltr">{getScoreNumber(candidate.score_breakdown?.skills_score, wsMax)}/{wsMax}</bdi>
                       </div>
-                      <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium mt-1 block">|A∩B|_w / |B|_w</span>
+                      <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium mt-1 block">
+                        <bdi dir="ltr">|A∩B|_w / |B|_w</bdi>
+                      </span>
                     </div>
 
                     <div className="p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 text-center">
@@ -741,9 +743,13 @@ export const CompanyCandidateProfilePage: React.FC = () => {
                             : item.new_status === 'HIRED'
                             ? 'تم التعيين'
                             : item.new_status === 'ACCEPTED'
-                            ? 'قبول'
+                            ? 'قبول رسمي'
                             : item.new_status === 'REJECTED'
                             ? 'رفض'
+                            : item.new_status === 'WITHDRAWN'
+                            ? 'تم سحب الطلب'
+                            : item.new_status === 'SUBMITTED'
+                            ? 'تم التقديم'
                             : 'قيد المراجعة'}
                         </div>
                         <div className="text-[#6C4F3D] dark:text-slate-400 font-mono text-[10px] mt-0.5">

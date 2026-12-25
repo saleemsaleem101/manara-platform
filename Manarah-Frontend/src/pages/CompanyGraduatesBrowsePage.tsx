@@ -4,6 +4,7 @@ import { Navbar } from '../components/Navbar'
 import { LoadingState } from '../components/LoadingState'
 import { EmptyState } from '../components/EmptyState'
 import { api } from '../services/api'
+import { useProfile } from '../context/ProfileContext'
 import { useMajors } from '../hooks/useMajors'
 import {
   GraduateDirectoryDetailModal,
@@ -14,6 +15,7 @@ import { getErrorMessage } from '../types'
 import { QUALIFICATION_LABELS as QUAL_LABELS, QUALIFICATION_OPTIONS } from '../utils/qualifications'
 
 export const CompanyGraduatesBrowsePage: React.FC = () => {
+  const { companyStatus } = useProfile()
   const { majorNames } = useMajors()
   const [graduates, setGraduates] = useState<GraduateDirectoryItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -86,12 +88,14 @@ export const CompanyGraduatesBrowsePage: React.FC = () => {
               استكشف ملفات الخريجين المؤهلين ومشاريعهم وتدريبهم الميداني وشهاداتهم الموثقة في المنصة.
             </p>
           </div>
-          <Link
-            to="/company/jobs/new"
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] text-white text-xs font-black shadow-sm hover:brightness-105 transition self-start md:self-center"
-          >
-            + نشر وظيفة جديدة
-          </Link>
+          {companyStatus === 'APPROVED' && (
+            <Link
+              to="/company/jobs/new"
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] text-white text-xs font-black shadow-sm hover:brightness-105 transition self-start md:self-center"
+            >
+              + نشر وظيفة جديدة
+            </Link>
+          )}
         </div>
 
         {/* Filters */}

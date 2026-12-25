@@ -260,13 +260,13 @@ export const AdminTaxonomyManagementPage: React.FC = () => {
         <div className="glass-silk-card bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl rounded-3xl p-6 sm:p-8 border border-[#E8DEC8] dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <span className="inline-block px-3 py-1 rounded-full bg-[#E0F2FE] dark:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-800 text-[#0284C7] dark:text-[#38BDF8] text-[11px] font-black mb-2">
-              مخطط الأصناف (الشكل 3-1 و 3-8) • manageSkillDictionary
+              إدارة القاموس المعياري والتخصصات
             </span>
             <h1 className="text-xl sm:text-2xl font-black text-[#0F172A] dark:text-white">
               إدارة قاموس المهارات والمترادفات والتخصصات
             </h1>
             <p className="text-xs sm:text-sm text-[#64748B] dark:text-slate-400 mt-1">
-              التحكم المركزي بالمهارات المعيارية (`Skill`) وربط مترادفاتها (`SkillAlias`) وشجرة التخصصات الهرمية (`Major`) لضمان دقة المطابقة الذكية.
+              التحكم المركزي بالمهارات المعيارية وربط مترادفاتها وشجرة التخصصات الهرمية لضمان دقة المطابقة الذكية.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs font-black">

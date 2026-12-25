@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useProfile } from '../context/ProfileContext'
 
 export const UserMenu: React.FC = () => {
-  const { profile, role, logout } = useProfile()
+  const { profile, role, companyStatus, logout } = useProfile()
   const [isOpen, setIsOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
@@ -39,7 +39,11 @@ export const UserMenu: React.FC = () => {
 
   const roleLabel =
     role === 'COMPANY'
-      ? 'منشأة معتمدة'
+      ? companyStatus === 'APPROVED'
+        ? 'منشأة معتمدة'
+        : companyStatus === 'REJECTED'
+        ? 'طلب الاعتماد مرفوض'
+        : 'منشأة قيد التدقيق'
       : role === 'ADMIN'
       ? 'مدير النظام'
       : 'مرشح معتمد'
@@ -141,14 +145,16 @@ export const UserMenu: React.FC = () => {
                 <span>إدارة الشواغر (وظائفي)</span>
               </Link>
 
-              <Link
-                to="/company/graduates"
-                onClick={() => setIsOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[#0F172A] dark:text-slate-200 hover:bg-[#FAF7F2] dark:hover:bg-slate-800 transition"
-              >
-                <span>🎓</span>
-                <span>استعراض الخريجين</span>
-              </Link>
+              {companyStatus === 'APPROVED' && (
+                <Link
+                  to="/company/graduates"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[#0F172A] dark:text-slate-200 hover:bg-[#FAF7F2] dark:hover:bg-slate-800 transition"
+                >
+                  <span>🎓</span>
+                  <span>استعراض الخريجين</span>
+                </Link>
+              )}
             </div>
           )}
 
