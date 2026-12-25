@@ -53,8 +53,8 @@ class Major(models.Model):
         'network', 'data', 'artificial intelligence', 'ai', 'it', 'cs', 'se', 'is', 'mis',
     )
 
-    major_name = models.CharField(max_length=100, unique=True)
-    college = models.CharField(max_length=100, blank=True, default='')
+    major_name = models.CharField(max_length=120, unique=True)
+    college = models.CharField(max_length=120, blank=True, default='')
     parent_major = models.ForeignKey(
         'self',
         on_delete=models.SET_NULL,
@@ -190,23 +190,40 @@ class SkillAlias(models.Model):
         super().save(*args, **kwargs)
 
     @classmethod
+    def resolve_canonical(cls, skill_obj):
+        """إرجاع المهارة القياسية إذا كان اسم المهارة مسجلاً كمترادف لمهارة معيارية أخرى."""
+        if not isinstance(skill_obj, Skill):
+            return skill_obj
+        seen = {skill_obj.pk}
+        current = skill_obj
+        for _ in range(5):
+            norm = cls.normalize_text(current.name)
+            alias_obj = cls.objects.filter(normalized_alias=norm).select_related('skill').first()
+            if not alias_obj or alias_obj.skill_id == current.pk or alias_obj.skill_id in seen:
+                break
+            current = alias_obj.skill
+            seen.add(current.pk)
+        return current
+
+    @classmethod
     def resolve_skill(cls, identifier):
         """إرجاع المهارة القياسية انطلاقاً من المعرف الرقمي أو الاسم أو أحد المترادفات."""
         if identifier is None:
             return None
         if isinstance(identifier, Skill):
-            return identifier
+            return cls.resolve_canonical(identifier)
         if isinstance(identifier, int) or (isinstance(identifier, str) and identifier.strip().isdigit()):
-            return Skill.objects.filter(pk=int(str(identifier).strip())).first()
+            sk = Skill.objects.filter(pk=int(str(identifier).strip())).first()
+            return cls.resolve_canonical(sk) if sk else None
         raw = str(identifier).strip()
         if not raw:
             return None
-        direct = Skill.objects.filter(name__iexact=raw).first()
-        if direct:
-            return direct
         norm = cls.normalize_text(raw)
         alias_obj = cls.objects.filter(normalized_alias=norm).select_related('skill').first()
-        return alias_obj.skill if alias_obj else None
+        if alias_obj:
+            return cls.resolve_canonical(alias_obj.skill)
+        direct = Skill.objects.filter(name__iexact=raw).first()
+        return cls.resolve_canonical(direct) if direct else None
 
     def __str__(self) -> str:
         return f"{self.alias_name} -> {self.skill.name}"
@@ -285,9 +302,16 @@ class GraduateProfile(models.Model):
 
     years_of_experience = models.CharField(max_length=50, blank=True, default='0', validators=[years_validator])
 
+    experience_months = models.PositiveIntegerField(
+        default=0,
+        db_index=True,
+        validators=[MaxValueValidator(600)],
+        verbose_name='إجمالي أشهر الخبرة والتدريب',
+    )
+
     bio = models.TextField(blank=True, null=True)
 
-    github_url = models.URLField(blank=True, null=True)
+    github_url = models.URLField(max_length=500, blank=True, null=True)
 
     video_duration_seconds = models.IntegerField(default=0)
 
@@ -336,10 +360,41 @@ class GraduateProfile(models.Model):
     def major(self, value):
         self.specialization = value or ''
 
-    @property
-    def experience_months(self):
-        """مرادف توافقي لحقل experience_months في مخطط ERD."""
-        return self.total_experience_months
+    def sync_experience_months(self, persist=True):
+        """مزامنة العمود الرقمي experience_months مع مجموع الخبرات والتدريب والحقل النصي."""
+        computed = self.total_experience_months if self.pk else self.scalar_work_experience_months
+        clamped = max(0, min(600, int(round(computed))))
+        if self.experience_months != clamped:
+            self.experience_months = clamped
+            if persist and self.pk:
+                GraduateProfile.objects.filter(pk=self.pk).update(experience_months=clamped)
+        return clamped
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get('update_fields')
+        should_sync = update_fields is None or any(
+            f in update_fields for f in ('years_of_experience', 'experience_months')
+        )
+        if should_sync:
+            if not self.pk:
+                scalar_m = max(0, min(600, int(round(self.scalar_work_experience_months))))
+                if self.experience_months and scalar_m == 0:
+                    self.years_of_experience = f'{int(self.experience_months)} أشهر'
+                else:
+                    self.experience_months = scalar_m
+            else:
+                computed = max(0, min(600, int(round(self.total_experience_months))))
+                if (
+                    update_fields is not None
+                    and 'experience_months' in update_fields
+                    and 'years_of_experience' not in update_fields
+                ):
+                    self.experience_months = max(0, min(600, int(self.experience_months or 0)))
+                else:
+                    self.experience_months = computed
+                    if update_fields is not None and 'experience_months' not in update_fields:
+                        kwargs['update_fields'] = list(update_fields) + ['experience_months']
+        super().save(*args, **kwargs)
 
     @property
     def numeric_gpa(self):
@@ -441,7 +496,7 @@ class GraduateProfile(models.Model):
     ALLOWED_UPDATE_FIELDS = (
         'first_name', 'last_name', 'birth_date', 'gender', 'city',
         'phone', 'gpa', 'specialization', 'qualification_level',
-        'university', 'graduation_year', 'years_of_experience',
+        'university', 'graduation_year', 'years_of_experience', 'experience_months',
         'bio', 'github_url', 'linkedin_url',
         'profile_image', 'video_cv_url', 'video_duration_seconds', 'video_visibility',
     )
@@ -802,7 +857,7 @@ class Qualification(models.Model):
 
     major = models.ForeignKey(Major, on_delete=models.SET_NULL, null=True, blank=True, related_name='qualifications')
 
-    university = models.CharField(max_length=100)
+    university = models.CharField(max_length=200)
 
     graduation_year = models.IntegerField()
 
@@ -828,8 +883,8 @@ class Experience(models.Model):
     )
 
     graduate = models.ForeignKey(GraduateProfile, on_delete=models.CASCADE, related_name='experiences')
-    job_title = models.CharField(max_length=100)
-    company_name = models.CharField(max_length=100)
+    job_title = models.CharField(max_length=150)
+    company_name = models.CharField(max_length=150)
     experience_type = models.CharField(
         max_length=20,
         choices=EXPERIENCE_TYPE_CHOICES,
@@ -879,6 +934,15 @@ class Experience(models.Model):
     def save(self, *args, **kwargs):
         self.clean()
         super().save(*args, **kwargs)
+        if self.graduate_id:
+            self.graduate.sync_experience_months(persist=True)
+
+    def delete(self, *args, **kwargs):
+        grad = self.graduate if self.graduate_id else None
+        result = super().delete(*args, **kwargs)
+        if grad is not None:
+            grad.sync_experience_months(persist=True)
+        return result
 
     def __str__(self):
         kind = 'تدريب ميداني' if self.experience_type == 'INTERNSHIP' else 'خبرة عمل'
@@ -946,11 +1010,11 @@ class Project(models.Model):
 
     description = models.TextField()
 
-    technologies = models.CharField(max_length=255)
+    technologies = models.CharField(max_length=300)
 
-    project_url = models.URLField(blank=True, null=True)
+    project_url = models.URLField(max_length=500, blank=True, null=True)
 
-    github_url = models.URLField(blank=True, null=True)
+    github_url = models.URLField(max_length=500, blank=True, null=True)
 
     image_url = models.CharField(
         max_length=500, blank=True, null=True, validators=[validate_safe_url_or_media_path]

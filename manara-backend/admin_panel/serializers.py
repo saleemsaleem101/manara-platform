@@ -122,6 +122,15 @@ class SkillAdminSerializer(serializers.ModelSerializer):
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
             raise serializers.ValidationError('هذه المهارة مسجلة بالفعل في القاموس الموحد.')
+        norm = SkillAlias.normalize_text(clean)
+        alias_qs = SkillAlias.objects.filter(normalized_alias=norm).select_related('skill')
+        if self.instance is not None:
+            alias_qs = alias_qs.exclude(skill_id=self.instance.pk)
+        alias_hit = alias_qs.first()
+        if alias_hit:
+            raise serializers.ValidationError(
+                f'لا يمكن إضافة «{clean}» كمهارة مستقلة لأنها مسجلة بالفعل كمترادف للمهارة المعيارية «{alias_hit.skill.name}».'
+            )
         return clean
 
 

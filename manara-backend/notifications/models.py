@@ -27,6 +27,11 @@ class Notification(models.Model):
     is_read: bool = models.BooleanField(default=False)  # type: ignore
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "is_read"], name="notif_user_read_idx"),
+        ]
+
     @property
     def notification_id(self):
         """مطابقة اسم الحقل notification_id في ERD ومخطط الأصناف."""

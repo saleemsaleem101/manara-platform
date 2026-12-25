@@ -1343,6 +1343,80 @@ class GraduateProfileSyncCompatibilityTests(TestCase):
         company.refresh_from_db()
         self.assertEqual(company.logo_url, '')
 
+    def test_migration_0011_experience_months_column_expanded_lengths_and_dedup(self):
+        """التحقق من Migration 0011: عمود experience_months المزامن وتوسعة الأطوال ودمج المهارات المكررة."""
+        from io import StringIO
+        from django.contrib.auth import get_user_model
+        from django.core.management import call_command
+        from profiles.models import (
+            Experience,
+            GraduateProfile,
+            GraduateSkill,
+            Major,
+            Project,
+            Qualification,
+            Skill,
+            SkillAlias,
+        )
+
+        # 1. التحقق من توسعة max_length للحقول السبعة في النماذج
+        self.assertEqual(GraduateProfile._meta.get_field('github_url').max_length, 500)
+        self.assertEqual(Project._meta.get_field('github_url').max_length, 500)
+        self.assertEqual(Project._meta.get_field('project_url').max_length, 500)
+        self.assertEqual(Project._meta.get_field('technologies').max_length, 300)
+        self.assertEqual(Qualification._meta.get_field('university').max_length, 200)
+        self.assertEqual(Experience._meta.get_field('job_title').max_length, 150)
+        self.assertEqual(Experience._meta.get_field('company_name').max_length, 150)
+        self.assertEqual(Major._meta.get_field('major_name').max_length, 120)
+        self.assertEqual(Major._meta.get_field('college').max_length, 120)
+
+        User = get_user_model()
+        u = User.objects.create_user(
+            email='m0011_grad@manara.ye',
+            name='خالد علي محمد السالم',
+            password='Password123!',
+            role='GRADUATE',
+            email_verified=True,
+        )
+        long_gh = 'https://github.com/manarah/' + ('r' * 240)
+        gp = GraduateProfile.objects.create(
+            user=u,
+            years_of_experience='12 أشهر',
+            github_url=long_gh,
+        )
+        gp.refresh_from_db()
+        self.assertEqual(gp.experience_months, 12)
+        self.assertTrue(GraduateProfile.objects.filter(pk=gp.pk, experience_months__gte=12).exists())
+
+        # إضافة تدريب 6 أشهر يرفع experience_months تلقائياً إلى 18 في القاعدة
+        exp = Experience.objects.create(
+            graduate=gp,
+            job_title='م' * 130,
+            company_name='ش' * 130,
+            experience_type='INTERNSHIP',
+            duration_months=6,
+        )
+        gp.refresh_from_db()
+        self.assertEqual(gp.experience_months, 18)
+
+        # حذف التدريب يعيد experience_months إلى 12 تلقائياً
+        exp.delete()
+        gp.refresh_from_db()
+        self.assertEqual(gp.experience_months, 12)
+
+        # اختبار أمر deduplicate_skills في دمج مهارة مكررة مع مترادفها
+        canon = Skill.objects.create(name='CanonicalFrameworkX', category='TECHNICAL')
+        dup = Skill.objects.create(name='AliasFrameworkX', category='TECHNICAL')
+        SkillAlias.objects.create(skill=canon, alias_name='AliasFrameworkX')
+        GraduateSkill.objects.create(profile=gp, skill=dup, proficiency_level='EXPERT')
+
+        out = StringIO()
+        call_command('deduplicate_skills', stdout=out)
+        self.assertFalse(Skill.objects.filter(pk=dup.pk).exists())
+        self.assertTrue(
+            GraduateSkill.objects.filter(profile=gp, skill=canon, proficiency_level='EXPERT').exists()
+        )
+
 
 
 

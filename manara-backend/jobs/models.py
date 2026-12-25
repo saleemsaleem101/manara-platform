@@ -183,6 +183,11 @@ class Job(models.Model):
 
     objects = JobManager()
 
+    class Meta:
+        indexes = [
+            models.Index(fields=["status"], name="jobs_job_status_idx"),
+        ]
+
     @staticmethod
     def _apply_legacy_projects_weight_fallback(translated, is_create=True):
         """دعم التوافق العكسي للنداءات الرباعية القديمة التي لا تمرر projects_weight وتجمع 1.0."""
@@ -515,6 +520,9 @@ class Application(models.Model):
 
     class Meta:
         unique_together = ("job", "profile")
+        indexes = [
+            models.Index(fields=["job", "-match_score"], name="jobs_app_job_score_idx"),
+        ]
 
     def save(self, *args, **kwargs):
         is_new = self.pk is None

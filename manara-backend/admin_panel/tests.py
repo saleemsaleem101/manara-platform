@@ -641,4 +641,17 @@ class AdminPanelPhase2FiveSprintsFixTests(TestCase):
         self.assertEqual(jobs_stats['open'], 1)
         self.assertEqual(jobs_stats['total'], 2)
 
+    def test_admin_cannot_create_skill_colliding_with_existing_alias(self):
+        from profiles.models import Skill, SkillAlias
+
+        sk = Skill.objects.create(name='React.js', category='TECHNICAL')
+        SkillAlias.objects.create(skill=sk, alias_name='ReactJS')
+        res = self.client.post(
+            '/api/admin-panel/skills/',
+            {'name': 'reactjs', 'category': 'TECHNICAL'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('name', res.data)
+
 

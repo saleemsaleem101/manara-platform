@@ -37,11 +37,11 @@ class JobSkillSerializer(serializers.ModelSerializer):
             data = dict(data)
         if "skill_id" in data and "skill" not in data:
             data["skill"] = data["skill_id"]
-        elif "skill" not in data and "skill_name" in data:
+        if "skill" not in data and "skill_name" in data:
             sk = SkillAlias.resolve_skill(data["skill_name"])
             if sk:
                 data["skill"] = sk.id
-        elif isinstance(data.get("skill"), str) and not data["skill"].isdigit():
+        elif data.get("skill") is not None:
             sk = SkillAlias.resolve_skill(data["skill"])
             if sk:
                 data["skill"] = sk.id
